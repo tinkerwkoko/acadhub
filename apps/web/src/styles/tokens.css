@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* AcadHub v3.1 Restrained Warm Ivory & Editorial Wine Tokens */
+  --color-body: #FCF9EF;
+  --color-card: #FFFFFF;
+  --color-oat: #F3ECDA;
+  --color-oatSoft: #F8F4E8;
+  --color-oxblood: #44020F;
+  --color-wine: #8E2D3E;
+  --color-wineHover: #732230;
+  --color-wineSoft: #F7E8EB;
+  --color-wineSoftInk: #7A2232;
+  --color-wineMuted: #DFBAC1;
+  --color-ink: #1D1917;
+  --color-slateWarm: #5E5650;
+  --color-stoneWarm: #877E77;
+  --color-divider: #E4DCCB;
+}
+
+:root {
+  --shadow-card: 0 4px 20px -4px rgba(29, 25, 23, 0.055), 0 1px 3px rgba(29, 25, 23, 0.025);
+  --shadow-card-hover: 0 16px 34px -10px rgba(68, 2, 15, 0.10), 0 4px 10px rgba(29, 25, 23, 0.03);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #FCF9EF;
+  color: #1D1917;
+  font-family: var(--font-sans);
+}
+
+body {
+  background-color: #FCF9EF;
+  color: #1D1917;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card-float {
+  background-color: #FFFFFF;
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-float-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card-soft-wine {
+  background-color: #F7E8EB;
+  border-radius: 18px;
+  box-shadow: 0 4px 18px -4px rgba(142, 45, 62, 0.08);
+}
+
+.card-oxblood {
+  background-color: #44020F;
+  border-radius: 18px;
+  box-shadow: 0 14px 32px -10px rgba(68, 2, 15, 0.28);
+}
+
+.google-gsi-btn {
+  background-color: #FFFFFF;
+  border: 1px solid #747775;
+  color: #1F1F1F;
+  font-family: "Roboto", system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 14px;
+  border-radius: 9999px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.google-gsi-btn:hover {
+  background-color: #F8F9FA;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.flip-tile {
+  position: relative;
+  background: #231817;
+  color: #FCF9EF;
+  border-radius: 16px;
+  box-shadow: 0 10px 24px -8px rgba(29, 25, 23, 0.32);
+  overflow: hidden;
+}
+
+.flip-tile::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: rgba(252, 249, 239, 0.14);
+  pointer-events: none;
+}
+
+.illus-blend {
+  mix-blend-mode: multiply;
+}
+
+.watermark-grid {
+  background-image: repeating-linear-gradient(
+    -24deg,
+    transparent,
+    transparent 68px,
+    rgba(142, 45, 62, 0.04) 68px,
+    rgba(142, 45, 62, 0.04) 70px
+  );
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+
+@keyframes floatAlt {
+  0%, 100% { transform: translateY(0px) rotate(1.5deg); }
+  50% { transform: translateY(10px) rotate(-1deg); }
+}
+
+@keyframes stepEnter {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.float-slow { animation: floatSlow 6.8s ease-in-out infinite; }
+.float-alt { animation: floatAlt 7.6s ease-in-out infinite; }
+.step-enter { animation: stepEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .float-slow, .float-alt, .step-enter { animation: none !important; }
+  .card-float, .card-float-hover:hover { transition: none !important; transform: none !important; }
+}

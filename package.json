@@ -1,0 +1,21 @@
+{
+  "name": "acadhub-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @acadhub/web run dev",
+    "build": "npm --workspace @acadhub/shared run build && npm --workspace @acadhub/web run build",
+    "typecheck": "npm --workspace @acadhub/shared run typecheck && npm --workspace @acadhub/web run typecheck",
+    "test": "npm --workspace @acadhub/shared run test && npm --workspace @acadhub/web run test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0"
+  }
+}

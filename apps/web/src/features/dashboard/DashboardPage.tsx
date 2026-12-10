@@ -1,0 +1,430 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { COURSE_CATALOG } from '../../lib/seedData';
+import { useSession } from '../../context/SessionContext';
+import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+export function DashboardPage() {
+  const {
+    profile,
+    threads,
+    timers,
+    partners,
+    studyLogs,
+    savedFiles,
+    completeMatchingOnboarding,
+    togglePartnerRequest
+  } = useSession();
+
+  const [timetableOpen, setTimetableOpen] = useState(false);
+
+  const podThreads = threads.filter((t) => t.kind === 'pod');
+  const enrolledCourses = useMemo(
+    () => COURSE_CATALOG.filter((c) => profile.enrolledCourseCodes.includes(c.code)),
+    [profile.enrolledCourseCodes]
+  );
+
+  const totalHours = useMemo(() => {
+    const secs = studyLogs.reduce((acc, log) => acc + log.durationSeconds, 0);
+    return +(secs / 3600).toFixed(1);
+  }, [studyLogs]);
+
+  const activeWeekdaySet = useMemo(() => {
+    const set = new Set<string>();
+    const map = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (const log of studyLogs) {
+      const idx = new Date(log.recordedAtIso).getDay();
+      const label = map[idx];
+      if (label) set.add(label);
+    }
+    return set;
+  }, [studyLogs]);
+
+  const nextTimer = timers[0] ?? null;
+  const onbPct = Math.round((profile.onboardingCompletedSteps / profile.onboardingTotalSteps) * 100);
+  const remaining = Math.max(0, profile.onboardingTotalSteps - profile.onboardingCompletedSteps);
+  const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || podThreads.length > 0;
+  const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
+
+  return (
+    <div className="space-y-12">
+      {/* Chapter 1: Greeting + Optional Complete Onboarding Progress + 3 Real Metrics */}
+      <section className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-ink">
+              {hasActivity ? `Welcome back, ${profile.firstName}` : `Welcome, ${profile.firstName}`}
+            </h1>
+            <p className="text-sm sm:text-base text-slateWarm mt-1.5">
+              {enrolledCourses.length > 0
+                ? `${enrolledCourses.length} ${enrolledCourses.length === 1 ? 'course' : 'courses'} on your shelf · ${podThreads.length} ${podThreads.length === 1 ? 'Course Pod' : 'Course Pods'} · ${totalHours.toFixed(1)} hrs logged.`
+                : 'Pick your courses, open verified past papers, and start your first study block whenever you are ready.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/app/pods-partners"
+              className="px-5 py-2.5 rounded-full bg-white text-ink text-xs font-semibold card-float hover:bg-oatSoft"
+            >
+              Study Partners &amp; Pods
+            </Link>
+            <Link
+              to={enrolledCourses[0] ? `/app/courses/${enrolledCourses[0].slug}` : '/app/courses'}
+              className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+            >
+              {enrolledCourses[0] ? `Open ${enrolledCourses[0].code} Materials` : 'Pick Your Courses'}
+            </Link>
+          </div>
+        </div>
+
+        {/* Complete Your Onboarding Card (real progress remaining) */}
+        {remaining > 0 ? (
+          <div className="card-float p-6 border border-wineMuted/60 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-bold text-ink">Complete your onboarding</h2>
+                <p className="text-xs text-slateWarm mt-0.5">
+                  {remaining} quick {remaining === 1 ? 'step' : 'steps'} remaining to finish personalizing your semester.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold font-mono">
+                  {profile.onboardingCompletedSteps}/{profile.onboardingTotalSteps} · {onbPct}%
+                </span>
+                <div className="w-28 h-2 rounded-full bg-oat overflow-hidden">
+                  <div className="h-full bg-wine rounded-full transition-all duration-300" style={{ width: `${onbPct}%` }} />
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-ink">Study Style &amp; Partner Matching</p>
+                  <p className="text-xs text-slateWarm mt-0.5">
+                    {profile.matchingOptIn ? 'Opted in for 1-to-1 partner matching.' : 'Set your reading style and opt in when ready.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!profile.matchingOptIn) completeMatchingOnboarding();
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
+                    profile.matchingOptIn ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
+                  }`}
+                >
+                  {profile.matchingOptIn ? 'Done ✓' : 'Set up'}
+                </button>
+              </div>
+              <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-ink">Add Your Exam Timetable</p>
+                  <p className="text-xs text-slateWarm mt-0.5">
+                    {profile.hasExamTimetable ? 'Timetable saved. Courses prioritized.' : 'Optional: add dates whenever released.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTimetableOpen(true)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
+                    profile.hasExamTimetable ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
+                  }`}
+                >
+                  {profile.hasExamTimetable ? 'Edit dates' : 'Add dates'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* 3 Real Metrics */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="card-soft-wine p-6 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {profile.tier}</span>
+              <span className="text-xs font-semibold text-wineSoftInk">{activeWeekdaySet.size} of 3 days</span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {WEEK_DAYS.map((day) => {
+                const done = activeWeekdaySet.has(day);
+                return (
+                  <span
+                    key={day}
+                    className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                      done ? 'bg-wine text-white' : 'bg-white text-slateWarm'
+                    }`}
+                  >
+                    {day}
+                    {done ? ' ✓' : ''}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card-float p-6">
+            <div className="flex justify-between">
+              <span className="text-xs font-bold uppercase text-stoneWarm">Offline Library</span>
+              <Link to="/app/library" className="text-xs font-semibold text-wine hover:underline">
+                Open
+              </Link>
+            </div>
+            <p className="mt-2 font-serif text-3xl font-semibold text-ink">
+              {savedFiles.length} {savedFiles.length === 1 ? 'file' : 'files'} saved
+            </p>
+            <p className="mt-1 text-xs text-slateWarm">
+              {savedFiles.length > 0
+                ? 'Readable on your phone without data'
+                : 'Open a course to save past papers offline'}
+            </p>
+          </div>
+
+          <div className="card-float p-6">
+            <div className="flex justify-between">
+              <span className="text-xs font-bold uppercase text-stoneWarm">Focus Volume</span>
+              <Link to="/app/analytics" className="text-xs font-semibold text-wine hover:underline">
+                Analytics
+              </Link>
+            </div>
+            <p className="mt-2 font-serif text-3xl font-semibold text-ink">{totalHours.toFixed(1)} hrs</p>
+            <p className="mt-1 text-xs text-slateWarm">
+              {studyLogs.length > 0 ? 'Logged from your real study timer sessions' : 'Start a Study Timer to log your first block'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Chapter 2: Continue Studying */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl font-semibold text-ink">Your Courses</h2>
+            <p className="text-sm text-slateWarm mt-0.5">
+              Open past papers, topic checklists, or practice quizzes from week one.
+            </p>
+          </div>
+          <Link to="/app/courses" className="text-xs font-bold text-wine hover:underline">
+            Manage courses →
+          </Link>
+        </div>
+
+        {enrolledCourses.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {enrolledCourses.map((c) => {
+              const topicMap = profile.topicProgressByCourse[c.code] ?? {};
+              const covered = Object.values(topicMap).filter(Boolean).length;
+              const pct = Math.min(100, Math.round((covered / 4) * 100));
+              const savedCount = savedFiles.filter((f) => f.courseCode === c.code).length;
+              return (
+                <div key={c.slug} className="card-float card-float-hover p-6 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
+                      <span className="text-xs text-stoneWarm">{savedCount} saved offline</span>
+                    </div>
+                    <h3 className="text-base font-bold text-ink">{c.title}</h3>
+                    <div className="mt-4 h-1.5 rounded-full bg-oat overflow-hidden">
+                      <div className="h-full bg-wine rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                    <p className="mt-2 text-xs text-slateWarm">{pct}% syllabus covered</p>
+                  </div>
+                  <div className="mt-6 flex gap-2">
+                    <Link
+                      to={`/app/courses/${c.slug}`}
+                      className="flex-1 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
+                    >
+                      Past Papers
+                    </Link>
+                    <Link
+                      to={`/app/courses/${c.slug}?tab=quiz`}
+                      className="flex-1 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+                    >
+                      Quiz
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="card-float p-8 text-center space-y-3">
+            <h3 className="font-serif text-xl font-semibold text-ink">No courses added yet</h3>
+            <p className="text-xs text-slateWarm max-w-md mx-auto">
+              Add your {profile.programmeLabel} courses to organize past papers, syllabus checklists, and practice quizzes.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/app/courses"
+                className="inline-flex px-6 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+              >
+                + Pick Your Courses
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Chapter 3: Pods & 1-to-1 Study Partners */}
+      <section className="space-y-5">
+        <div className="flex items-end justify-between">
+          <h2 className="font-serif text-2xl font-semibold text-ink">Course Pods &amp; Study Partners</h2>
+          <Link to="/app/messages" className="text-xs font-bold text-wine hover:underline">
+            Open Messages Inbox →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          <div className="lg:col-span-7 card-float p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-ink">Your Course Pods</h3>
+              <Link to="/app/pods-partners" className="text-xs font-bold text-wine hover:underline">
+                Discover or Create Pod
+              </Link>
+            </div>
+            {podThreads.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {podThreads.slice(0, 2).map((p) => {
+                  const last = p.messages[p.messages.length - 1];
+                  return (
+                    <Link
+                      key={p.id}
+                      to={`/app/messages?thread=${p.id}`}
+                      className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors"
+                    >
+                      <div className="flex justify-between mb-1.5">
+                        <span className="font-mono text-xs font-bold text-wine">{p.code}</span>
+                        <span className="text-xs font-semibold text-wineSoftInk">
+                          {p.members?.length ?? 1}/{p.cap ?? 5}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-ink">{p.name}</p>
+                      <p className="mt-2 text-xs text-slateWarm truncate">
+                        {last
+                          ? last.kind === 'voice_note'
+                            ? `Voice note (${last.duration})`
+                            : last.text
+                          : 'Open group chat'}
+                      </p>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-6 rounded-2xl bg-body text-center space-y-2.5">
+                <p className="text-sm font-bold text-ink">You haven&apos;t joined a Course Pod yet</p>
+                <p className="text-xs text-slateWarm">
+                  Start your own 5-person study pod for any course or browse open pods from classmates.
+                </p>
+                <Link
+                  to="/app/pods-partners"
+                  className="inline-flex px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                >
+                  Create or Discover a Pod
+                </Link>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-5 card-float p-6 flex flex-col justify-between">
+            <div>
+              <h3 className="text-base font-bold text-ink">1-to-1 Study Partner</h3>
+              <p className="text-xs text-slateWarm mt-0.5 mb-4">
+                Private matching based on shared courses, schedule overlap, and study grit.
+              </p>
+              {suggestedPartner ? (
+                <div className="p-4 rounded-2xl bg-body flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold">
+                      {suggestedPartner.initials}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold">{suggestedPartner.name}</p>
+                      <p className="text-xs text-slateWarm">{suggestedPartner.sharedCourses}</p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white text-[11px] font-semibold">
+                    {suggestedPartner.tier}
+                  </span>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-body text-xs text-slateWarm leading-relaxed">
+                  {profile.matchingOptIn
+                    ? 'You are opted in. Suggestions appear automatically once at least 4 classmates in your programme join the matching pool.'
+                    : 'Opt into partner matching above whenever you want private 1-to-1 classmate suggestions.'}
+                </div>
+              )}
+            </div>
+            {suggestedPartner ? (
+              <button
+                type="button"
+                onClick={() => togglePartnerRequest(suggestedPartner.id)}
+                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer ${
+                  suggestedPartner.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
+                }`}
+              >
+                {suggestedPartner.requested ? 'Request Sent ✓' : 'Send 1-to-1 Request'}
+              </button>
+            ) : (
+              <Link
+                to="/app/pods-partners"
+                className="mt-4 w-full py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+              >
+                Open Pods &amp; Partners
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Chapter 4: Study Timer Preview */}
+      <section className="space-y-5">
+        <div className="flex items-end justify-between">
+          <h2 className="font-serif text-2xl font-semibold text-ink">Flip Study Timer</h2>
+          <Link to="/app/timer" className="text-xs font-bold text-wine hover:underline">
+            Open Study Timer →
+          </Link>
+        </div>
+        <div className="card-float p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-center gap-5">
+            <div className="flip-tile px-5 py-3.5 shrink-0">
+              <span className="font-mono text-2xl font-bold">
+                {nextTimer ? `${String(nextTimer.targetMin).padStart(2, '0')} : 00` : '00 : 00'}
+              </span>
+            </div>
+            <div>
+              <span className="font-mono text-xs font-bold text-wine">
+                {nextTimer ? `${nextTimer.code} · ALLOCATED GOAL` : 'READY WHEN YOU ARE'}
+              </span>
+              <h3 className="text-base font-bold text-ink mt-0.5">
+                {nextTimer
+                  ? `${nextTimer.title} (${nextTimer.targetMin} min planned)`
+                  : 'Create up to 5 course timers or run an Open Stopwatch'}
+              </h3>
+              <p className="text-xs text-slateWarm mt-0.5">
+                {timers.length} of 5 course timers set up. Every finished block updates your Analytics automatically.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <Link
+              to="/app/timer"
+              className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+            >
+              {nextTimer ? `Start ${nextTimer.code}` : 'Set Up Course Timer'}
+            </Link>
+            <Link
+              to="/app/timer?mode=stopwatch"
+              className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+            >
+              Open Stopwatch
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <ExamTimetableModal open={timetableOpen} onClose={() => setTimetableOpen(false)} />
+    </div>
+  );
+}

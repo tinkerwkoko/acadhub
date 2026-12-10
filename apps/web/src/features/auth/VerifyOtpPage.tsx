@@ -1,0 +1,180 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { Check } from 'lucide-react';
+import { ACADHUB_CONFIG } from '@acadhub/shared';
+import { useSession } from '../../context/SessionContext';
+import { supabase } from '../../lib/supabase';
+
+interface PendingSignup {
+  email: string;
+  fullName: string;
+  password: string;
+}
+
+export function VerifyOtpPage() {
+  const { registerAccount, showToast } = useSession();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const pending = useMemo<PendingSignup | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('acadhub_pending_signup');
+      return raw ? (JSON.parse(raw) as PendingSignup) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const email = (pending?.email || searchParams.get('email') || '').trim();
+  const fullName = (pending?.fullName || searchParams.get('name') || '').trim();
+  const password = pending?.password || '';
+  const nextUrl = searchParams.get('next') || '/app';
+
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [cooldown, setCooldown] = useState<number>(ACADHUB_CONFIG.otpResendCooldownSeconds);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = window.setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [cooldown]);
+
+  const handleDigitChange = (idx: number, val: string) => {
+    const clean = val.replace(/[^0-9]/g, '').slice(0, 1);
+    setDigits((prev) => {
+      const next = [...prev];
+      next[idx] = clean;
+      return next;
+    });
+    if (clean && idx < 5) {
+      inputsRef.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleDone = async () => {
+    const code = digits.join('');
+    if (code.length < 6) {
+      setError('Enter all 6 digits from your verification email.');
+      return;
+    }
+    if (!email || !fullName) {
+      setError('Missing signup details. Please start from Create Account.');
+      return;
+    }
+
+    setError(null);
+    if (supabase) {
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        email,
+        token: code,
+        type: 'signup'
+      });
+      if (otpErr) {
+        setError(otpErr.message);
+        return;
+      }
+    }
+
+    const result = registerAccount({ email, fullName, password });
+    if (!result.ok) {
+      setError(result.error ?? 'Could not complete registration.');
+      return;
+    }
+
+    sessionStorage.removeItem('acadhub_pending_signup');
+    setVerifying(true);
+    window.setTimeout(() => {
+      navigate(`/onboarding?next=${encodeURIComponent(nextUrl)}`, { replace: true });
+    }, 900);
+  };
+
+  const handleResend = async () => {
+    if (supabase && email) {
+      await supabase.auth.resend({ type: 'signup', email });
+    }
+    setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
+    showToast(`New 6-digit code sent to ${email || 'your email'} (expires in ${ACADHUB_CONFIG.otpExpiryMinutes} mins)`);
+  };
+
+  if (verifying) {
+    return (
+      <div className="card-float p-10 text-center space-y-5">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-wineSoft text-wine flex items-center justify-center">
+          <Check size={28} />
+        </div>
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-ink">Email confirmed</h2>
+          <p className="mt-1.5 text-sm text-slateWarm">Opening your quick semester setup...</p>
+        </div>
+        <div className="max-w-xs mx-auto h-1.5 rounded-full bg-oat overflow-hidden">
+          <div className="h-full bg-wine rounded-full animate-pulse w-4/5" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card-float p-8 sm:p-11 text-center space-y-6">
+      <div>
+        <h1 className="font-serif text-3xl font-semibold text-ink">Confirm it&apos;s you</h1>
+        <p className="mt-2 text-sm text-slateWarm">
+          We sent a 6-digit verification code to <strong className="text-ink">{email || 'your email'}</strong>.
+        </p>
+        <p className="mt-1 text-xs font-medium text-stoneWarm">
+          Code expires in {ACADHUB_CONFIG.otpExpiryMinutes} minutes.
+        </p>
+      </div>
+
+      <div className="flex items-center justify-center gap-2.5 py-2">
+        {digits.map((digit, idx) => (
+          <input
+            key={idx}
+            ref={(el) => {
+              inputsRef.current[idx] = el;
+            }}
+            type="text"
+            inputMode="numeric"
+            maxLength={1}
+            value={digit}
+            onChange={(e) => handleDigitChange(idx, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Backspace' && !digit && idx > 0) {
+                inputsRef.current[idx - 1]?.focus();
+              }
+            }}
+            className="w-11 h-13 sm:w-12 sm:h-14 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider text-ink focus:outline-none focus:border-wine"
+          />
+        ))}
+      </div>
+
+      {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+
+      <button
+        type="button"
+        onClick={() => void handleDone()}
+        className="w-full py-3.5 rounded-full bg-oxblood hover:bg-wine text-white text-sm font-semibold transition-colors cursor-pointer"
+      >
+        Done
+      </button>
+
+      <div className="pt-1">
+        {cooldown > 0 ? (
+          <span className="font-mono text-xs text-stoneWarm">
+            Resend code in 0:{String(cooldown).padStart(2, '0')}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void handleResend()}
+            className="text-xs font-semibold text-wine hover:underline cursor-pointer"
+          >
+            Resend code
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
