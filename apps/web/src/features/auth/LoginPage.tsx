@@ -62,7 +62,7 @@ export function LoginPage() {
     const knownName = getUnverifiedName(cleanEmail);
     sessionStorage.setItem(
       'acadhub_pending_signup',
-      JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student', password })
+      JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student' })
     );
     showToast(`Fresh verification code sent to ${cleanEmail}`);
     navigate(

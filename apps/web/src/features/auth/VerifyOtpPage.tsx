@@ -8,11 +8,10 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 interface PendingSignup {
   email: string;
   fullName: string;
-  password: string;
 }
 
 export function VerifyOtpPage() {
-  const { registerAccount, showToast } = useSession();
+  const { completeVerifiedSignup, showToast } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -27,7 +26,6 @@ export function VerifyOtpPage() {
 
   const email = (pending?.email || searchParams.get('email') || '').trim();
   const fullName = (pending?.fullName || searchParams.get('name') || '').trim();
-  const password = pending?.password || '';
   const nextUrl = searchParams.get('next') || '/app';
 
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -72,30 +70,33 @@ export function VerifyOtpPage() {
       setError('Enter all 6 digits from your verification email.');
       return;
     }
-    if (!email || !fullName) {
-      setError('Missing signup details. Please start from Create Account.');
+    if (!email) {
+      setError('Missing signup email. Please start from Create Account.');
+      return;
+    }
+    if (!supabase) {
+      setError('Authentication service is not configured.');
       return;
     }
 
     setError(null);
-    if (supabase) {
-      const { error: otpErr } = await supabase.auth.verifyOtp({
-        email,
-        token: code,
-        type: 'signup'
-      });
-      if (otpErr) {
-        setError(formatAuthError(otpErr.message));
-        return;
-      }
-    }
-
-    const result = registerAccount({ email, fullName, password });
-    if (!result.ok) {
-      setError(result.error ?? 'Could not complete registration.');
+    const { data, error: otpErr } = await supabase.auth.verifyOtp({
+      email,
+      token: code,
+      type: 'signup'
+    });
+    if (otpErr) {
+      setError(formatAuthError(otpErr.message));
       return;
     }
 
+    const resolvedName =
+      fullName ||
+      (data.user?.user_metadata?.full_name as string | undefined) ||
+      email.split('@')[0] ||
+      'Student';
+
+    completeVerifiedSignup({ email, fullName: resolvedName });
     sessionStorage.removeItem('acadhub_pending_signup');
     setVerifying(true);
     window.setTimeout(() => {
@@ -104,11 +105,17 @@ export function VerifyOtpPage() {
   };
 
   const handleResend = async () => {
-    if (supabase && email) {
-      await supabase.auth.resend({ type: 'signup', email });
+    if (!supabase || !email) {
+      setError('Authentication service is not configured.');
+      return;
+    }
+    const { error: resendErr } = await supabase.auth.resend({ type: 'signup', email });
+    if (resendErr) {
+      setError(formatAuthError(resendErr.message));
+      return;
     }
     setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
-    showToast(`New 6-digit code sent to ${email || 'your email'} (expires in ${ACADHUB_CONFIG.otpExpiryMinutes} mins)`);
+    showToast(`New 6-digit code sent to ${email} (expires in ${ACADHUB_CONFIG.otpExpiryMinutes} mins)`);
   };
 
   if (verifying) {
@@ -140,7 +147,7 @@ export function VerifyOtpPage() {
         </p>
         {!isSupabaseConfigured ? (
           <p className="mt-2 text-xs text-wine font-medium">
-            Local preview mode: add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local to send real emails.
+            Authentication service is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local.
           </p>
         ) : null}
       </div>

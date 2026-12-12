@@ -3,10 +3,10 @@ import { Link, useNavigate } from 'react-router';
 import { ACADHUB_CONFIG, evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } from '@acadhub/shared';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 export function ResetPasswordPage() {
-  const { accountExistsLocally, resetLocalPassword, showToast } = useSession();
+  const { showToast } = useSession();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -30,16 +30,14 @@ export function ResetPasswordPage() {
       setError('Enter your account email address.');
       return;
     }
-    if (!isSupabaseConfigured && !accountExistsLocally(email.trim())) {
-      setError('No active account found for that email address.');
+    if (!supabase) {
+      setError('Authentication service is not configured.');
       return;
     }
-    if (supabase) {
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim());
-      if (resetErr) {
-        setError(formatAuthError(resetErr.message));
-        return;
-      }
+    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim());
+    if (resetErr) {
+      setError(formatAuthError(resetErr.message));
+      return;
     }
     setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
     setStep(2);
@@ -52,16 +50,18 @@ export function ResetPasswordPage() {
       return;
     }
     setError(null);
-    if (supabase) {
-      const { error: otpErr } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: code,
-        type: 'recovery'
-      });
-      if (otpErr) {
-        setError(formatAuthError(otpErr.message));
-        return;
-      }
+    if (!supabase) {
+      setError('Authentication service is not configured.');
+      return;
+    }
+    const { error: otpErr } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: code,
+      type: 'recovery'
+    });
+    if (otpErr) {
+      setError(formatAuthError(otpErr.message));
+      return;
     }
     setStep(3);
   };
@@ -73,18 +73,14 @@ export function ResetPasswordPage() {
       return;
     }
     setError(null);
-    if (supabase) {
-      const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
-      if (updateErr) {
-        setError(formatAuthError(updateErr.message));
-        return;
-      }
-    } else {
-      const res = resetLocalPassword(email.trim(), newPassword);
-      if (!res.ok) {
-        setError(res.error ?? 'Could not update password.');
-        return;
-      }
+    if (!supabase) {
+      setError('Authentication service is not configured.');
+      return;
+    }
+    const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
+    if (updateErr) {
+      setError(formatAuthError(updateErr.message));
+      return;
     }
     showToast('Password updated. You can now log in.');
     navigate('/auth/login', { replace: true });

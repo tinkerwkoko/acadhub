@@ -4,11 +4,10 @@ import { evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } 
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 export function SignupPage() {
   const {
-    accountExistsLocally,
     isUnverifiedEmail,
     markEmailUnverified,
     getUnverifiedName,
@@ -37,7 +36,7 @@ export function SignupPage() {
     }
     sessionStorage.setItem(
       'acadhub_pending_signup',
-      JSON.stringify({ email: cleanEmail, fullName: knownName, password })
+      JSON.stringify({ email: cleanEmail, fullName: knownName })
     );
     showToast(`Fresh verification code sent to ${cleanEmail}`);
     navigate(
@@ -72,39 +71,37 @@ export function SignupPage() {
       return;
     }
 
-    if (!isSupabaseConfigured && accountExistsLocally(cleanEmail)) {
-      setError('An account with this email already exists. Please log in instead.');
+    if (!supabase) {
+      setError('Authentication service is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local.');
       return;
     }
 
     setError(null);
     setSubmitting(true);
     try {
-      if (supabase) {
-        const { data, error: signUpErr } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/onboarding`,
-            data: { full_name: cleanName }
-          }
-        });
-        if (signUpErr) {
-          setError(formatAuthError(signUpErr.message));
-          return;
+      const { data, error: signUpErr } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/onboarding`,
+          data: { full_name: cleanName }
         }
-        // Supabase returns empty identities when email already exists in auth.users
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          setError('An account with this email already exists. Please log in instead.');
-          return;
-        }
-        showToast(`Verification code sent to ${cleanEmail}`);
+      });
+      if (signUpErr) {
+        setError(formatAuthError(signUpErr.message));
+        return;
       }
+      // Supabase returns empty identities when email already exists in auth.users
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setError('An account with this email already exists. Please log in instead.');
+        return;
+      }
+      showToast(`Verification code sent to ${cleanEmail}`);
 
       markEmailUnverified(cleanEmail, cleanName);
       sessionStorage.setItem(
         'acadhub_pending_signup',
-        JSON.stringify({ email: cleanEmail, fullName: cleanName, password })
+        JSON.stringify({ email: cleanEmail, fullName: cleanName })
       );
 
       navigate(

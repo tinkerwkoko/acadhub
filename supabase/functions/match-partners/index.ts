@@ -2,11 +2,7 @@
 // Private 1-to-1 Study Partner matching: strict FT/PT separation, zero pre-match PII.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
-};
+import { buildCorsHeaders } from '../_shared/cors.ts';
 
 const MIN_POOL_SIZE = 4;
 
@@ -39,6 +35,7 @@ function toSafeAlias(fullName: string): { alias: string; initials: string } {
 }
 
 Deno.serve(async (req) => {
+  const CORS_HEADERS = buildCorsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
   }
