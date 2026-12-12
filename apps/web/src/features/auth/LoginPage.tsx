@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { supabase } from '../../lib/supabase';
 
 function describeRedirectTarget(nextParam: string | null): string {
   if (!nextParam) return 'Log in to continue your courses, materials, and study pods.';
@@ -16,7 +17,7 @@ function describeRedirectTarget(nextParam: string | null): string {
 }
 
 export function LoginPage() {
-  const { loginWithPassword, signInWithGoogle, showToast } = useSession();
+  const { loginWithPassword, getUnverifiedName, showToast } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next');
@@ -24,12 +25,15 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNeedsVerification(false);
     if (!email.trim() || !password) {
       setError('Enter your email address and password.');
       return;
@@ -40,6 +44,7 @@ export function LoginPage() {
       const res = await loginWithPassword(email.trim(), password);
       if (!res.ok) {
         setError(res.error ?? 'Unable to log in with those details.');
+        if (res.needsVerification) setNeedsVerification(true);
         return;
       }
       showToast('Signed in successfully');
@@ -47,6 +52,22 @@ export function LoginPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleVerifyUnconfirmed = async () => {
+    const cleanEmail = email.trim();
+    if (supabase && cleanEmail) {
+      await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+    }
+    const knownName = getUnverifiedName(cleanEmail);
+    sessionStorage.setItem(
+      'acadhub_pending_signup',
+      JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student', password })
+    );
+    showToast(`Fresh verification code sent to ${cleanEmail}`);
+    navigate(
+      `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+    );
   };
 
   return (
@@ -57,8 +78,14 @@ export function LoginPage() {
       </div>
 
       <GoogleSignInButton
-        label="Sign in with Google"
-        onClick={() => void signInWithGoogle(nextUrl)}
+        mode="signin"
+        onSuccess={({ isNewUser }) => {
+          showToast('Signed in with Google');
+          navigate(
+            isNewUser ? `/onboarding?next=${encodeURIComponent(nextUrl)}` : nextUrl,
+            { replace: true }
+          );
+        }}
       />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
@@ -76,9 +103,15 @@ export function LoginPage() {
             id="login-email"
             type="email"
             required
-            autoComplete="email"
+            readOnly={!emailUnlocked}
+            onFocus={() => setEmailUnlocked(true)}
+            onPointerDown={() => setEmailUnlocked(true)}
+            autoComplete="username"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setNeedsVerification(false);
+            }}
             placeholder="name@example.com"
             className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
           />
@@ -97,7 +130,22 @@ export function LoginPage() {
           }
         />
 
-        {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+        {needsVerification ? (
+          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-2.5">
+            <p className="font-semibold">
+              You have already registered with this email, just waiting for verification.
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleVerifyUnconfirmed()}
+              className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+            >
+              Send fresh code &amp; verify email →
+            </button>
+          </div>
+        ) : error ? (
+          <p className="text-xs font-semibold text-wine">{error}</p>
+        ) : null}
 
         <button
           type="submit"

@@ -16,8 +16,8 @@ export function OnboardingPage() {
   const [semester, setSemester] = useState('First Semester');
 
   const availableCourses = useMemo(
-    () => COURSE_CATALOG.filter((c) => c.programme === programme),
-    [programme]
+    () => COURSE_CATALOG.filter((c) => c.programme === programme && c.level === level),
+    [programme, level]
   );
 
   const [selectedCodes, setSelectedCodes] = useState<string[]>(profile.enrolledCourseCodes);
@@ -31,17 +31,16 @@ export function OnboardingPage() {
     );
   };
 
-  const finishSetup = (skippedPreferences: boolean) => {
-    const validForTrack = selectedCodes.filter((code) =>
+  const finishSetup = () => {
+    const validForSelection = selectedCodes.filter((code) =>
       availableCourses.some((c) => c.code === code)
     );
     saveOnboarding({
       level,
       programme,
-      enrolledCourseCodes: validForTrack,
-      matchingOptIn: skippedPreferences ? false : optInMatch,
-      studyStyle: style,
-      skippedPreferences
+      enrolledCourseCodes: validForSelection,
+      matchingOptIn: optInMatch,
+      studyStyle: style
     });
     setStep('personalizing');
   };
@@ -51,7 +50,7 @@ export function OnboardingPage() {
     const t1 = window.setTimeout(() => setLoadPhase(2), 650);
     const t2 = window.setTimeout(() => setLoadPhase(3), 1300);
     const t3 = window.setTimeout(() => {
-      showToast('Your semester setup is ready.');
+      showToast(`Your ${level} ${programme === 'full_time' ? 'Full-Time' : 'Part-Time'} workspace is ready.`);
       navigate(nextUrl, { replace: true });
     }, 2000);
     return () => {
@@ -59,10 +58,13 @@ export function OnboardingPage() {
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [step, navigate, nextUrl, showToast]);
+  }, [step, level, programme, navigate, nextUrl, showToast]);
 
   const progressPct = step === 'personalizing' ? 100 : Math.round((step / 3) * 100);
   const programmeLabel = programme === 'full_time' ? 'Full-Time' : 'Part-Time';
+  const validSelectedCount = selectedCodes.filter((code) =>
+    availableCourses.some((c) => c.code === code)
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -165,7 +167,7 @@ export function OnboardingPage() {
                 onClick={() => setStep(2)}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
               >
-                Continue to courses →
+                Continue to {level} courses →
               </button>
             </div>
           </div>
@@ -174,7 +176,9 @@ export function OnboardingPage() {
         {step === 2 ? (
           <div className="space-y-6">
             <div>
-              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">Pick your week-one courses</h1>
+              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
+                Pick your {level} courses
+              </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
                 Select the {level} {programmeLabel} courses you are taking this semester. You can edit anytime.
               </p>
@@ -231,12 +235,11 @@ export function OnboardingPage() {
         {step === 3 ? (
           <div className="space-y-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-wine">Optional · Skippable</span>
-              <h1 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-ink">
+              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
                 Study preferences &amp; matching
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Helps match you with study partners who share your schedule and grit.
+                Helps match you with study partners in {level} {programmeLabel} who share your schedule and grit.
               </p>
             </div>
             <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-4">
@@ -274,7 +277,7 @@ export function OnboardingPage() {
                 </button>
               ))}
             </div>
-            <div className="pt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setStep(2)}
@@ -282,22 +285,13 @@ export function OnboardingPage() {
               >
                 ← Back
               </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => finishSetup(true)}
-                  className="text-xs font-semibold text-slateWarm hover:text-ink underline cursor-pointer"
-                >
-                  Skip for now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => finishSetup(false)}
-                  className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
-                >
-                  Personalize dashboard
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={finishSetup}
+                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+              >
+                Personalize dashboard
+              </button>
             </div>
           </div>
         ) : null}
@@ -317,7 +311,7 @@ export function OnboardingPage() {
             </div>
             <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
               <div className="p-3 rounded-xl bg-wineSoft text-wineSoftInk font-semibold">
-                ✓ Organizing your selected courses ({selectedCodes.length} added)
+                ✓ Organizing your {level} courses ({validSelectedCount} added)
               </div>
               <div
                 className={`p-3 rounded-xl ${

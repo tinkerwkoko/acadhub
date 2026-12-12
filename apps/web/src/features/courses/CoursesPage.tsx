@@ -10,8 +10,8 @@ export function CoursesPage() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const trackCourses = useMemo(
-    () => COURSE_CATALOG.filter((c) => c.programme === profile.programme),
-    [profile.programme]
+    () => COURSE_CATALOG.filter((c) => c.programme === profile.programme && c.level === profile.level),
+    [profile.programme, profile.level]
   );
 
   const enrolledCourses = useMemo(

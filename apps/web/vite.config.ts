@@ -1,9 +1,15 @@
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@acadhub/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url))
+    }
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ACADHUB_CONFIG, evaluatePasswordStrength } from '@acadhub/shared';
+import { ACADHUB_CONFIG, evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } from '@acadhub/shared';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -11,6 +11,7 @@ export function ResetPasswordPage() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [email, setEmail] = useState('');
+  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [newPassword, setNewPassword] = useState('');
   const [cooldown, setCooldown] = useState<number>(ACADHUB_CONFIG.otpResendCooldownSeconds);
@@ -36,7 +37,7 @@ export function ResetPasswordPage() {
     if (supabase) {
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim());
       if (resetErr) {
-        setError(resetErr.message);
+        setError(formatAuthError(resetErr.message));
         return;
       }
     }
@@ -58,7 +59,7 @@ export function ResetPasswordPage() {
         type: 'recovery'
       });
       if (otpErr) {
-        setError(otpErr.message);
+        setError(formatAuthError(otpErr.message));
         return;
       }
     }
@@ -68,14 +69,14 @@ export function ResetPasswordPage() {
   const handleSaveNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evaluatePasswordStrength(newPassword).isValid) {
-      setError('Password must be 8+ characters with 1 uppercase letter and 1 number.');
+      setError(PASSWORD_REQUIREMENT_COPY);
       return;
     }
     setError(null);
     if (supabase) {
       const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
       if (updateErr) {
-        setError(updateErr.message);
+        setError(formatAuthError(updateErr.message));
         return;
       }
     } else {
@@ -111,6 +112,9 @@ export function ResetPasswordPage() {
                 id="reset-email"
                 type="email"
                 required
+                readOnly={!emailUnlocked}
+                onFocus={() => setEmailUnlocked(true)}
+                onPointerDown={() => setEmailUnlocked(true)}
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -130,8 +134,24 @@ export function ResetPasswordPage() {
       ) : null}
 
       {step === 2 ? (
-        <div className="text-center space-y-6">
-          <div>
+        <div className="space-y-6">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStep(1);
+              }}
+              className="text-wine hover:underline cursor-pointer"
+            >
+              ← Back
+            </button>
+            <Link to="/auth/login" className="text-slateWarm hover:text-ink">
+              Cancel &amp; log in
+            </Link>
+          </div>
+
+          <div className="text-center">
             <h1 className="font-serif text-3xl font-semibold text-ink">Enter reset code</h1>
             <p className="mt-1.5 text-sm text-slateWarm">
               We sent a 6-digit code to <strong className="text-ink">{email}</strong>.
@@ -156,7 +176,7 @@ export function ResetPasswordPage() {
               />
             ))}
           </div>
-          {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+          {error ? <p className="text-xs font-semibold text-wine text-center">{error}</p> : null}
           <button
             type="button"
             onClick={() => void handleVerifyResetCode()}
@@ -164,7 +184,7 @@ export function ResetPasswordPage() {
           >
             Verify code
           </button>
-          <div>
+          <div className="text-center">
             {cooldown > 0 ? (
               <span className="font-mono text-xs text-stoneWarm">
                 Resend code in 0:{String(cooldown).padStart(2, '0')}
@@ -189,9 +209,12 @@ export function ResetPasswordPage() {
       {step === 3 ? (
         <>
           <div>
+            <Link to="/auth/login" className="text-xs font-semibold text-wine hover:underline mb-3 inline-block">
+              ← Back to log in
+            </Link>
             <h1 className="font-serif text-3xl font-semibold text-ink">Choose a new password</h1>
             <p className="mt-1.5 text-sm text-slateWarm">
-              Use at least 8 characters with 1 uppercase letter and 1 number.
+              {PASSWORD_REQUIREMENT_COPY}
             </p>
           </div>
           <form onSubmit={handleSaveNewPassword} className="space-y-4">

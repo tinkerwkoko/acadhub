@@ -24,6 +24,7 @@ export function PasswordInput({
   autoComplete = 'new-password'
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
   const strength = evaluatePasswordStrength(value);
 
   return (
@@ -39,6 +40,9 @@ export function PasswordInput({
           id={id}
           type={visible ? 'text' : 'password'}
           required
+          readOnly={!unlocked}
+          onFocus={() => setUnlocked(true)}
+          onPointerDown={() => setUnlocked(true)}
           autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -80,6 +84,9 @@ export function PasswordInput({
             </span>
             <span className={strength.hasUppercase ? 'text-wine font-semibold' : 'text-stoneWarm'}>
               {strength.hasUppercase ? '✓ ' : '• '}1 uppercase letter
+            </span>
+            <span className={strength.hasLowercase ? 'text-wine font-semibold' : 'text-stoneWarm'}>
+              {strength.hasLowercase ? '✓ ' : '• '}1 lowercase letter
             </span>
             <span className={strength.hasNumber ? 'text-wine font-semibold' : 'text-stoneWarm'}>
               {strength.hasNumber ? '✓ ' : '• '}1 number

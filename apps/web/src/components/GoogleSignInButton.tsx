@@ -1,34 +1,164 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from '../context/SessionContext';
+import {
+  generateGoogleNonce,
+  getGoogleClientId,
+  loadGoogleIdentityScript,
+  type GoogleCredentialResponse
+} from '../lib/googleIdentity';
+
 interface GoogleSignInButtonProps {
-  label: 'Sign in with Google' | 'Sign up with Google';
-  onClick: () => void;
+  mode: 'signin' | 'signup';
+  onSuccess: (result: { isNewUser: boolean }) => void;
+  onError?: (message: string) => void;
 }
 
-export function GoogleSignInButton({ label, onClick }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({ mode, onSuccess, onError }: GoogleSignInButtonProps) {
+  const { signInWithGoogleIdToken } = useSession();
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const buttonSlotRef = useRef<HTMLDivElement | null>(null);
+  const rawNonceRef = useRef<string>('');
+  const onSuccessRef = useRef(onSuccess);
+  const onErrorRef = useRef(onError);
+  const signInRef = useRef(signInWithGoogleIdToken);
+
+  onSuccessRef.current = onSuccess;
+  onErrorRef.current = onError;
+  signInRef.current = signInWithGoogleIdToken;
+
+  const clientId = getGoogleClientId();
+  const [scriptReady, setScriptReady] = useState(false);
+  const [exchanging, setExchanging] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [initTick, setInitTick] = useState(0);
+
+  const reportError = useCallback((msg: string) => {
+    setLocalError(msg);
+    onErrorRef.current?.(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!clientId) return;
+
+    let cancelled = false;
+
+    const setupGoogleButton = async () => {
+      try {
+        const [gsi, { rawNonce, hashedNonce }] = await Promise.all([
+          loadGoogleIdentityScript(),
+          generateGoogleNonce()
+        ]);
+
+        if (cancelled) return;
+        rawNonceRef.current = rawNonce;
+
+        gsi.disableAutoSelect();
+        gsi.initialize({
+          client_id: clientId,
+          nonce: hashedNonce,
+          ux_mode: 'popup',
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          context: mode === 'signup' ? 'signup' : 'signin',
+          callback: async (response: GoogleCredentialResponse) => {
+            if (cancelled) return;
+
+            if (!response?.credential) {
+              reportError('Google sign-in was cancelled before completing. You can try again anytime.');
+              setInitTick((n) => n + 1);
+              return;
+            }
+
+            setLocalError(null);
+            setExchanging(true);
+            try {
+              const res = await signInRef.current(response.credential, rawNonceRef.current);
+              if (cancelled) return;
+              if (!res.ok) {
+                reportError(res.error ?? 'Unable to sign in with Google.');
+                setInitTick((n) => n + 1);
+                return;
+              }
+              onSuccessRef.current({ isNewUser: Boolean(res.isNewUser) });
+            } catch (err) {
+              if (!cancelled) {
+                reportError(err instanceof Error ? err.message : 'Unable to complete Google sign-in.');
+                setInitTick((n) => n + 1);
+              }
+            } finally {
+              if (!cancelled) setExchanging(false);
+            }
+          }
+        });
+
+        const slot = buttonSlotRef.current;
+        if (slot) {
+          slot.innerHTML = '';
+          const measuredWidth = wrapperRef.current?.clientWidth ?? 360;
+          const clampedWidth = Math.max(220, Math.min(400, Math.floor(measuredWidth)));
+          gsi.renderButton(slot, {
+            type: 'standard',
+            theme: 'outline',
+            size: 'large',
+            shape: 'pill',
+            text: mode === 'signup' ? 'signup_with' : 'signin_with',
+            logo_alignment: 'left',
+            width: clampedWidth
+          });
+        }
+
+        setScriptReady(true);
+      } catch (err) {
+        if (!cancelled) {
+          reportError(
+            err instanceof Error ? err.message : 'Unable to initialize Google Sign-In.'
+          );
+        }
+      }
+    };
+
+    void setupGoogleButton();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, mode, initTick, reportError]);
+
+  if (!clientId) {
+    return (
+      <div className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-slateWarm text-center">
+        Google Sign-In requires <code className="font-mono text-ink">VITE_GOOGLE_CLIENT_ID</code> in{' '}
+        <code className="font-mono text-ink">apps/web/.env.local</code>.
+      </div>
+    );
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="google-gsi-btn w-full py-3 px-4 flex items-center justify-center gap-3 cursor-pointer"
-    >
-      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-        <path
-          fill="#EA4335"
-          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+    <div ref={wrapperRef} className="w-full space-y-2">
+      <div className="relative flex justify-center min-h-[44px]">
+        {!scriptReady && !localError ? (
+          <div className="w-full max-w-[400px] h-[44px] rounded-full bg-body border border-divider flex items-center justify-center text-xs font-medium text-stoneWarm">
+            Loading Google Sign-In...
+          </div>
+        ) : null}
+
+        <div
+          ref={buttonSlotRef}
+          className={`flex justify-center w-full ${!scriptReady ? 'sr-only' : ''} ${
+            exchanging ? 'pointer-events-none opacity-55' : ''
+          }`}
         />
-        <path
-          fill="#4285F4"
-          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-        />
-        <path
-          fill="#34A853"
-          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-        />
-      </svg>
-      <span>{label}</span>
-    </button>
+
+        {exchanging ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="px-4 py-1.5 rounded-full bg-white/95 border border-divider text-xs font-semibold text-ink shadow-sm">
+              Signing in with Google...
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {localError ? <p className="text-xs font-semibold text-wine text-center">{localError}</p> : null}
+    </div>
   );
 }

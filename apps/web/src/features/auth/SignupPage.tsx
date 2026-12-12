@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { evaluatePasswordStrength } from '@acadhub/shared';
+import { evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export function SignupPage() {
-  const { accountExistsLocally, signInWithGoogle, showToast } = useSession();
+  const {
+    accountExistsLocally,
+    isUnverifiedEmail,
+    markEmailUnverified,
+    getUnverifiedName,
+    showToast
+  } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next');
@@ -16,26 +22,53 @@ export function SignupPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [nameUnlocked, setNameUnlocked] = useState(false);
+  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [unverifiedNotice, setUnverifiedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const goVerifyUnconfirmed = async () => {
+    const cleanEmail = email.trim();
+    const knownName = fullName.trim() || getUnverifiedName(cleanEmail) || cleanEmail.split('@')[0] || 'Student';
+    if (supabase && cleanEmail) {
+      await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+    }
+    sessionStorage.setItem(
+      'acadhub_pending_signup',
+      JSON.stringify({ email: cleanEmail, fullName: knownName, password })
+    );
+    showToast(`Fresh verification code sent to ${cleanEmail}`);
+    navigate(
+      `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
     const strength = evaluatePasswordStrength(password);
+    setUnverifiedNotice(false);
 
     if (!cleanName) {
       setError('Please enter your full name.');
       return;
     }
     if (!strength.isValid) {
-      setError('Password must be 8+ characters with 1 uppercase letter and 1 number.');
+      setError(PASSWORD_REQUIREMENT_COPY);
       return;
     }
     if (!accepted) {
       setError('Please tick the box to accept the Terms & Conditions and Privacy Policy.');
+      return;
+    }
+
+    // Recognize previously registered but unverified email
+    if (isUnverifiedEmail(cleanEmail)) {
+      setError(null);
+      setUnverifiedNotice(true);
       return;
     }
 
@@ -48,20 +81,27 @@ export function SignupPage() {
     setSubmitting(true);
     try {
       if (supabase) {
-        const { error: signUpErr } = await supabase.auth.signUp({
+        const { data, error: signUpErr } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/onboarding`,
             data: { full_name: cleanName }
           }
         });
         if (signUpErr) {
-          setError(signUpErr.message);
+          setError(formatAuthError(signUpErr.message));
+          return;
+        }
+        // Supabase returns empty identities when email already exists in auth.users
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError('An account with this email already exists. Please log in instead.');
           return;
         }
         showToast(`Verification code sent to ${cleanEmail}`);
       }
 
+      markEmailUnverified(cleanEmail, cleanName);
       sessionStorage.setItem(
         'acadhub_pending_signup',
         JSON.stringify({ email: cleanEmail, fullName: cleanName, password })
@@ -85,8 +125,14 @@ export function SignupPage() {
       </div>
 
       <GoogleSignInButton
-        label="Sign up with Google"
-        onClick={() => void signInWithGoogle(`/onboarding?next=${encodeURIComponent(nextUrl)}`)}
+        mode="signup"
+        onSuccess={({ isNewUser }) => {
+          showToast('Signed in with Google');
+          navigate(
+            isNewUser ? `/onboarding?next=${encodeURIComponent(nextUrl)}` : nextUrl,
+            { replace: true }
+          );
+        }}
       />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
@@ -104,6 +150,9 @@ export function SignupPage() {
             id="signup-name"
             type="text"
             required
+            readOnly={!nameUnlocked}
+            onFocus={() => setNameUnlocked(true)}
+            onPointerDown={() => setNameUnlocked(true)}
             autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -120,9 +169,15 @@ export function SignupPage() {
             id="signup-email"
             type="email"
             required
+            readOnly={!emailUnlocked}
+            onFocus={() => setEmailUnlocked(true)}
+            onPointerDown={() => setEmailUnlocked(true)}
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setUnverifiedNotice(false);
+            }}
             placeholder="name@example.com"
             className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
           />
@@ -158,7 +213,22 @@ export function SignupPage() {
           </span>
         </label>
 
-        {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+        {unverifiedNotice ? (
+          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-2.5">
+            <p className="font-semibold">
+              This email is already registered, just waiting for verification. Verify your email to activate your account.
+            </p>
+            <button
+              type="button"
+              onClick={() => void goVerifyUnconfirmed()}
+              className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+            >
+              Send fresh code &amp; verify email →
+            </button>
+          </div>
+        ) : error ? (
+          <p className="text-xs font-semibold text-wine">{error}</p>
+        ) : null}
 
         <button
           type="submit"

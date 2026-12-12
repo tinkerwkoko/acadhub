@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateStudyTier, evaluatePasswordStrength, prioritizeCoursesByExam } from './utils';
+import { calculateStudyTier, evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY, prioritizeCoursesByExam } from './utils';
 
 describe('evaluatePasswordStrength', () => {
   it('flags short passwords as invalid', () => {
@@ -8,11 +8,25 @@ describe('evaluatePasswordStrength', () => {
     expect(res.score).toBe(0);
   });
 
-  it('validates 8+ chars with uppercase and number', () => {
+  it('validates 8+ chars with uppercase, lowercase, and number', () => {
     const res = evaluatePasswordStrength('StudyPass2026');
     expect(res.isValid).toBe(true);
     expect(res.score).toBe(4);
     expect(res.label).toBe('Strong');
+  });
+
+  it('rejects all-uppercase passwords missing a lowercase letter', () => {
+    const res = evaluatePasswordStrength('STUDYPASS2026');
+    expect(res.hasLowercase).toBe(false);
+    expect(res.isValid).toBe(false);
+  });
+
+  it('formats raw Supabase password policy errors into clean human copy', () => {
+    expect(
+      formatAuthError(
+        'Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789.'
+      )
+    ).toBe(PASSWORD_REQUIREMENT_COPY);
   });
 });
 

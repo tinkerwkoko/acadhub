@@ -40,6 +40,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Canonical host redirect: www.acadhub.study -> acadhub.study (301 permanent)
+    if (url.hostname === 'www.acadhub.study') {
+      url.hostname = 'acadhub.study';
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
+
     if (url.pathname === '/api/health') {
       console.log(JSON.stringify({ level: 'info', event: 'health_check', path: url.pathname }));
       return Response.json({ ok: true, service: 'acadhub-edge', timestamp: new Date().toISOString() });

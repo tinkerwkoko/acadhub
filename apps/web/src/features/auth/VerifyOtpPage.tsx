@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
-import { ACADHUB_CONFIG } from '@acadhub/shared';
+import { ACADHUB_CONFIG, formatAuthError } from '@acadhub/shared';
 import { useSession } from '../../context/SessionContext';
-import { supabase } from '../../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface PendingSignup {
   email: string;
@@ -54,6 +54,18 @@ export function VerifyOtpPage() {
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      next[i] = pasted[i]!;
+    }
+    setDigits(next);
+    inputsRef.current[Math.min(5, pasted.length)]?.focus();
+  };
+
   const handleDone = async () => {
     const code = digits.join('');
     if (code.length < 6) {
@@ -73,7 +85,7 @@ export function VerifyOtpPage() {
         type: 'signup'
       });
       if (otpErr) {
-        setError(otpErr.message);
+        setError(formatAuthError(otpErr.message));
         return;
       }
     }
@@ -126,6 +138,11 @@ export function VerifyOtpPage() {
         <p className="mt-1 text-xs font-medium text-stoneWarm">
           Code expires in {ACADHUB_CONFIG.otpExpiryMinutes} minutes.
         </p>
+        {!isSupabaseConfigured ? (
+          <p className="mt-2 text-xs text-wine font-medium">
+            Local preview mode: add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local to send real emails.
+          </p>
+        ) : null}
       </div>
 
       <div className="flex items-center justify-center gap-2.5 py-2">
@@ -139,6 +156,7 @@ export function VerifyOtpPage() {
             inputMode="numeric"
             maxLength={1}
             value={digit}
+            onPaste={handlePaste}
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !digit && idx > 0) {
