@@ -1,4 +1,12 @@
-import { departments, institutions, programmes } from './academic';
+import {
+  canonicalCourses,
+  courseOfferings,
+  courseTopics,
+  departments,
+  institutions,
+  programmes,
+  studentCourses
+} from './academic';
 import {
   academicSemesterEnum,
   programmeTypeEnum,
@@ -10,11 +18,15 @@ import { profiles } from './profiles';
 
 export {
   academicSemesterEnum,
+  canonicalCourses,
+  courseOfferings,
+  courseTopics,
   departments,
   institutions,
   profiles,
   programmes,
   programmeTypeEnum,
+  studentCourses,
   studyStyleEnum,
   studyTierEnum,
   userRoleEnum
@@ -24,7 +36,11 @@ export const databaseSchema = {
   institutions,
   departments,
   programmes,
-  profiles
+  canonicalCourses,
+  courseOfferings,
+  courseTopics,
+  profiles,
+  studentCourses
 };
 
 export type DatabaseSchema = typeof databaseSchema;

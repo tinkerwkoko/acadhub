@@ -119,6 +119,69 @@ export class DatabaseService implements OnApplicationShutdown {
     }
   }
 
+  /**
+   * Executes a strictly read-only callback inside a PostgreSQL transaction scoped to
+   * the least-privilege `anon` role (`BEGIN READ ONLY` + `SET LOCAL ROLE anon`) with a
+   * transaction-local `statement_timeout`.
+   *
+   * Used exclusively for public read-only catalog queries whose tables explicitly grant
+   * `SELECT` to `anon` under RLS.
+   */
+  async withAnonymousContext<T>(
+    callback: (tx: UserScopedDatabase) => Promise<T>
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    let releaseError: Error | undefined;
+
+    try {
+      await client.query('BEGIN READ ONLY');
+      inTransaction = true;
+
+      await client.query('SET LOCAL ROLE anon');
+      await client.query("SELECT set_config('statement_timeout', $1, true)", [
+        String(DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS)
+      ]);
+
+      const txDb = drizzle(client, { schema: databaseSchema });
+      const result = await callback(txDb);
+
+      await client.query('COMMIT');
+      inTransaction = false;
+      return result;
+    } catch (err) {
+      if (inTransaction) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackErr) {
+          releaseError =
+            rollbackErr instanceof Error
+              ? rollbackErr
+              : new Error('Anonymous transaction rollback failed.');
+          this.logger.error(
+            'Failed to roll back anonymous read-only transaction; destroying pooled connection.'
+          );
+        }
+      } else {
+        // BEGIN READ ONLY itself failed before the transaction started; destroy the pooled client.
+        releaseError =
+          err instanceof Error
+            ? err
+            : new Error('Failed to start anonymous read-only transaction.');
+        this.logger.error(
+          'Failed to begin anonymous read-only transaction; destroying pooled connection.'
+        );
+      }
+      throw err;
+    } finally {
+      if (releaseError) {
+        client.release(releaseError);
+      } else {
+        client.release();
+      }
+    }
+  }
+
   async onApplicationShutdown(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
