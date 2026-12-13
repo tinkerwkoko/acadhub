@@ -276,6 +276,7 @@ describe('DatabaseModule and DatabaseService.withUserContext', () => {
     expect(fake.queries[1]?.text).toBe('SET LOCAL ROLE authenticated');
     expect(fake.queries[2]?.text).toContain("set_config('request.jwt.claims', $1, true)");
     expect(fake.queries[2]?.text).toContain("set_config('request.jwt.claim.sub', $2, true)");
+    expect(fake.queries[2]?.text).toContain("set_config('statement_timeout', $3, true)");
     expect(fake.queries[2]?.values).toEqual([
       JSON.stringify({
         sub: sampleUser.id,
@@ -283,7 +284,8 @@ describe('DatabaseModule and DatabaseService.withUserContext', () => {
         aud: 'authenticated',
         email: 'ada@acadhub.study'
       }),
-      sampleUser.id
+      sampleUser.id,
+      '10000'
     ]);
     expect(fake.queries[3]?.text).toBe('SELECT 1');
     expect(fake.queries[4]?.text).toBe('COMMIT');
@@ -317,7 +319,8 @@ describe('DatabaseModule and DatabaseService.withUserContext', () => {
         role: 'authenticated',
         aud: 'authenticated'
       }),
-      userWithoutEmail.id
+      userWithoutEmail.id,
+      '10000'
     ]);
 
     await moduleRef.close();
@@ -343,7 +346,7 @@ describe('DatabaseModule and DatabaseService.withUserContext', () => {
     expect(fake.queries.map((q) => q.text)).toEqual([
       'BEGIN',
       'SET LOCAL ROLE authenticated',
-      "SELECT set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)",
+      "SELECT set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true), set_config('statement_timeout', $3, true)",
       'ROLLBACK'
     ]);
     expect(fake.mocks.release).toHaveBeenCalledTimes(1);
