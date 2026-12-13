@@ -12,9 +12,13 @@ export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept'];
 
 export const LOG_REDACT_PATHS = [
   'req.headers.authorization',
+  'req.headers["proxy-authorization"]',
   'req.headers.cookie',
   'req.headers["set-cookie"]',
-  'res.headers["set-cookie"]'
+  'res.headers["set-cookie"]',
+  '*.headers.authorization',
+  '*.headers["proxy-authorization"]',
+  '*.headers.cookie'
 ];
 
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";

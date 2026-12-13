@@ -1,12 +1,7 @@
 import 'reflect-metadata';
 import { API_GLOBAL_PREFIX, createApiApp } from './app.factory';
+import { formatSafeBootstrapError } from './common/bootstrap-error';
 import { loadApiDotenv, parseApiEnv } from './config/env';
-
-function formatSafeBootstrapError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : 'Unknown startup error';
-  // Strip any accidental credentialed URLs before logging to stderr
-  return raw.replace(/(postgres(?:ql)?|https?):\/\/[^\s]+/gi, '$1://[REDACTED]');
-}
 
 async function bootstrap(): Promise<void> {
   loadApiDotenv();

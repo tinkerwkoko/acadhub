@@ -1,8 +1,10 @@
 import 'reflect-metadata';
+import { Writable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger, type ArgumentsHost } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import Fastify from 'fastify';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import type { Pool, PoolClient } from 'pg';
 import { AppModule } from '../src/app.module';
@@ -12,6 +14,8 @@ import {
   createFastifyLoggerOptions,
   LOG_REDACT_PATHS
 } from '../src/app.factory';
+import { formatSafeBootstrapError } from '../src/common/bootstrap-error';
+import { GlobalExceptionFilter } from '../src/common/global-exception.filter';
 import {
   buildPgPoolConfig,
   DEFAULT_API_HOST,
@@ -96,6 +100,7 @@ describe('AcadHub API Security & Reliability Hardening', () => {
   let dbService: DatabaseService;
 
   let simulateDbError: Error | null = null;
+  let failBeginWith: unknown = null;
   let failRollbackWith: Error | null = null;
   let failCommitWith: Error | null = null;
   let transactionLog: Array<{ txId: number; text: string; values?: unknown[] }> = [];
@@ -141,6 +146,10 @@ describe('AcadHub API Security & Reliability Hardening', () => {
               const params =
                 typeof queryOrConfig === 'string' ? values : (queryOrConfig.values ?? values);
               transactionLog.push({ txId, text, values: params });
+
+              if (text === 'BEGIN' && failBeginWith !== null) {
+                throw failBeginWith;
+              }
 
               if (text.includes("set_config('request.jwt.claims'")) {
                 txClaimSub = typeof params?.[1] === 'string' ? params[1] : null;
@@ -215,6 +224,7 @@ describe('AcadHub API Security & Reliability Hardening', () => {
 
   beforeEach(() => {
     simulateDbError = null;
+    failBeginWith = null;
     failRollbackWith = null;
     failCommitWith = null;
     transactionLog = [];
@@ -509,5 +519,218 @@ describe('AcadHub API Security & Reliability Hardening', () => {
     for (const call of releaseCalls) {
       expect(call.arg).toBeUndefined();
     }
+  });
+
+  it('destroys the pooled client when BEGIN fails without masking the original error or running ROLLBACK', async () => {
+    const sampleUser: AuthenticatedUser = {
+      id: USER_A_ID,
+      email: 'ada@acadhub.study',
+      role: 'authenticated',
+      algorithm: 'ES256',
+      expiresAt: Math.floor(Date.now() / 1000) + 300
+    };
+
+    const beginFailure = new Error('ECONNRESET during BEGIN');
+    failBeginWith = beginFailure;
+
+    const loggerSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(dbService.withUserContext(sampleUser, async () => 'never')).rejects.toBe(
+        beginFailure
+      );
+
+      expect(transactionLog.map((q) => q.text)).toEqual(['BEGIN']);
+      expect(releaseCalls).toHaveLength(1);
+      expect(releaseCalls[0]?.arg).toBe(beginFailure);
+
+      // Non-Error rejection during BEGIN still wraps into an Error for pg.Pool destruction
+      transactionLog = [];
+      releaseCalls = [];
+      failBeginWith = 'raw-socket-failure';
+      await expect(dbService.withUserContext(sampleUser, async () => 'never')).rejects.toBe(
+        'raw-socket-failure'
+      );
+      expect(releaseCalls).toHaveLength(1);
+      expect(releaseCalls[0]?.arg).toBeInstanceOf(Error);
+    } finally {
+      loggerSpy.mockRestore();
+    }
+  });
+
+  it('GlobalExceptionFilter handles Fastify-shaped 4xx errors, preserves validation arrays, and skips already-sent replies', () => {
+    const filter = new GlobalExceptionFilter();
+
+    const makeHost = (sent: boolean) => {
+      const sendSpy = vi.fn();
+      const statusSpy = vi.fn(() => ({ send: sendSpy }));
+      const reply = { sent, status: statusSpy, send: sendSpy };
+      const request = { method: 'POST', url: '/api/v1/test?secret=1', id: 'req-42' };
+      const host = {
+        switchToHttp: () => ({
+          getRequest: () => request,
+          getResponse: () => reply
+        })
+      } as unknown as ArgumentsHost;
+      return { host, statusSpy, sendSpy };
+    };
+
+    // Fastify-shaped 4xx errors
+    const cases = [
+      {
+        err: { statusCode: 400, code: 'FST_ERR_CTP_INVALID_JSON_BODY', message: 'raw parser msg' },
+        expected: { statusCode: 400, error: 'Bad Request', message: 'Invalid JSON request body.' }
+      },
+      {
+        err: { statusCode: 415, code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', message: 'raw xml msg' },
+        expected: {
+          statusCode: 415,
+          error: 'Unsupported Media Type',
+          message: 'Unsupported Content-Type header.'
+        }
+      },
+      {
+        err: { statusCode: 413, code: 'FST_ERR_CTP_BODY_TOO_LARGE', message: 'raw size msg' },
+        expected: { statusCode: 413, error: 'Payload Too Large', message: 'Request body is too large.' }
+      },
+      {
+        err: { statusCode: 400, code: 'UNKNOWN_FASTIFY_CODE', message: 'internal detail' },
+        expected: { statusCode: 400, error: 'Bad Request', message: 'Bad Request' }
+      }
+    ];
+
+    for (const c of cases) {
+      const { host, statusSpy, sendSpy } = makeHost(false);
+      filter.catch(c.err, host);
+      expect(statusSpy).toHaveBeenCalledWith(c.expected.statusCode);
+      expect(sendSpy).toHaveBeenCalledWith(c.expected);
+    }
+
+    // Preserves NestJS validation string[] payloads
+    {
+      const { host, statusSpy, sendSpy } = makeHost(false);
+      filter.catch(
+        new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: ['email must be valid', 'fullName is required']
+        }),
+        host
+      );
+      expect(statusSpy).toHaveBeenCalledWith(400);
+      expect(sendSpy).toHaveBeenCalledWith({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: ['email must be valid', 'fullName is required']
+      });
+    }
+
+    // Already-sent reply: never attempts double reply.status().send()
+    const loggerSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const sentHost4xx = makeHost(true);
+      filter.catch(new BadRequestException('too late'), sentHost4xx.host);
+      expect(sentHost4xx.statusSpy).not.toHaveBeenCalled();
+      expect(sentHost4xx.sendSpy).not.toHaveBeenCalled();
+
+      const sentHost5xx = makeHost(true);
+      filter.catch(new Error('unexpected failure after send'), sentHost5xx.host);
+      expect(sentHost5xx.statusSpy).not.toHaveBeenCalled();
+      expect(sentHost5xx.sendSpy).not.toHaveBeenCalled();
+      expect(loggerSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      loggerSpy.mockRestore();
+    }
+  });
+
+  it('redacts Authorization, Proxy-Authorization, and Cookie headers in actual serialized Pino log output', async () => {
+    const logLines: string[] = [];
+    const captureStream = new Writable({
+      write(chunk, _encoding, callback) {
+        logLines.push(chunk.toString('utf8'));
+        callback();
+      }
+    });
+
+    const prodLoggerOpts = createFastifyLoggerOptions('production');
+    expect(prodLoggerOpts).not.toBe(false);
+
+    const fastify = Fastify({
+      logger: {
+        ...(prodLoggerOpts as Record<string, unknown>),
+        stream: captureStream
+      }
+    });
+
+    const sentinelBearer = 'Bearer eyJ_SENTINEL_JWT_MUST_NOT_APPEAR';
+    const sentinelProxyAuth = 'Basic U0VOVElORUxfUFJPWFlfQVVUSA==';
+    const sentinelCookie = 'sb-access-token=SENTINEL_COOKIE_MUST_NOT_APPEAR';
+
+    fastify.get('/redact-check', async (request) => {
+      request.log.info(
+        {
+          req: { headers: request.headers },
+          upstream: {
+            headers: {
+              authorization: sentinelBearer,
+              'proxy-authorization': sentinelProxyAuth,
+              cookie: sentinelCookie
+            }
+          }
+        },
+        'redaction audit log'
+      );
+      return { ok: true };
+    });
+
+    try {
+      const res = await fastify.inject({
+        method: 'GET',
+        url: '/redact-check',
+        headers: {
+          authorization: sentinelBearer,
+          'proxy-authorization': sentinelProxyAuth,
+          cookie: sentinelCookie
+        }
+      });
+      expect(res.statusCode).toBe(200);
+
+      const serialized = logLines.join('\n');
+      expect(serialized).toContain('redaction audit log');
+      expect(serialized).toContain('[REDACTED]');
+      expect(serialized).not.toContain(sentinelBearer);
+      expect(serialized).not.toContain(sentinelProxyAuth);
+      expect(serialized).not.toContain(sentinelCookie);
+    } finally {
+      await fastify.close();
+    }
+  });
+
+  it('formatSafeBootstrapError redacts credentialed database and HTTP URLs and handles non-Error rejections', () => {
+    const dbErr = new Error(
+      'Unable to connect to postgresql://postgres.ref:SuperSecretPass123@aws-1-eu-central-1.pooler.supabase.com:6543/postgres'
+    );
+    const formattedDb = formatSafeBootstrapError(dbErr);
+    expect(formattedDb).toBe('Unable to connect to postgresql://[REDACTED]');
+    expect(formattedDb).not.toContain('SuperSecretPass123');
+    expect(formattedDb).not.toContain('pooler.supabase.com');
+
+    const postgresShortErr = new Error('Bad URL postgres://admin:pw@db.internal:5432/prod failed');
+    const formattedShort = formatSafeBootstrapError(postgresShortErr);
+    expect(formattedShort).toBe('Bad URL postgres://[REDACTED] failed');
+    expect(formattedShort).not.toContain('pw');
+
+    const httpErr = new Error(
+      'JWKS fetch failed for https://user:secret-token@project.supabase.co/auth/v1/jwks?api_key=abc and http://internal:4000/secret'
+    );
+    const formattedHttp = formatSafeBootstrapError(httpErr);
+    expect(formattedHttp).toBe('JWKS fetch failed for https://[REDACTED] and http://[REDACTED]');
+    expect(formattedHttp).not.toContain('secret-token');
+    expect(formattedHttp).not.toContain('api_key=abc');
+
+    expect(formatSafeBootstrapError(null)).toBe('Unknown startup error');
+    expect(formatSafeBootstrapError(undefined)).toBe('Unknown startup error');
+    expect(formatSafeBootstrapError('raw-secret-rejection')).toBe('Unknown startup error');
+    expect(formatSafeBootstrapError({ password: 'secret' })).toBe('Unknown startup error');
+    expect(formatSafeBootstrapError(new Error('   '))).toBe('Unknown startup error');
   });
 });

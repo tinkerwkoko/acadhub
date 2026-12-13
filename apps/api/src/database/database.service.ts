@@ -98,6 +98,16 @@ export class DatabaseService implements OnApplicationShutdown {
             'Failed to roll back user-scoped database transaction; destroying pooled connection.'
           );
         }
+      } else {
+        // BEGIN itself failed (e.g. broken socket or timeout); discard the pooled client
+        // rather than returning a potentially unhealthy connection to the pool.
+        releaseError =
+          err instanceof Error
+            ? err
+            : new Error('Failed to start user-scoped database transaction.');
+        this.logger.error(
+          'Failed to begin user-scoped database transaction; destroying pooled connection.'
+        );
       }
       throw err;
     } finally {

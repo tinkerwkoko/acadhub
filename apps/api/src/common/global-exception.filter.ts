@@ -64,38 +64,16 @@ function extractErrorName(exception: unknown): string {
   return 'UnknownError';
 }
 
-export function formatSanitizedFastifyError(error: unknown): {
-  statusCode: number;
-  error: string;
-  message: string;
-} {
-  const candidate = error as FastifyLikeError | null | undefined;
-  if (
-    candidate &&
-    typeof candidate === 'object' &&
-    typeof candidate.statusCode === 'number' &&
-    candidate.statusCode >= 400 &&
-    candidate.statusCode < 500
-  ) {
-    const statusCode = candidate.statusCode;
-    const code = typeof candidate.code === 'string' ? candidate.code : '';
-    return {
-      statusCode,
-      error: getErrorLabel(statusCode),
-      message: SAFE_FASTIFY_CLIENT_MESSAGES[code] ?? getErrorLabel(statusCode)
-    };
+function sendIfUnsent(reply: FastifyReply | undefined, statusCode: number, body: unknown): void {
+  if (!reply || reply.sent) {
+    return;
   }
-
-  return {
-    statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-    error: 'Internal Server Error',
-    message: 'Internal server error.'
-  };
+  void reply.status(statusCode).send(body);
 }
 
 /**
  * Global NestJS/Fastify exception filter that preserves structured 4xx/HttpException
- * responses (including future validation errors) while guaranteeing that unexpected
+ * responses (including validation errors) while guaranteeing that unexpected
  * 5xx/database/driver exceptions never expose SQL text, stack traces, internal file
  * paths, or credentials to HTTP clients or application logs.
  */
@@ -120,7 +98,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         this.logger.error(
           `HTTP ${statusCode} on ${method} ${path} (reqId=${requestId}, error=${extractErrorName(exception)})`
         );
-        void reply.status(statusCode).send({
+        sendIfUnsent(reply, statusCode, {
           statusCode,
           error: getErrorLabel(statusCode),
           message: 'Internal server error.'
@@ -129,7 +107,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
 
       if (typeof response === 'string') {
-        void reply.status(statusCode).send({
+        sendIfUnsent(reply, statusCode, {
           statusCode,
           error: getErrorLabel(statusCode),
           message: response
@@ -146,7 +124,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         const error =
           typeof body.error === 'string' ? body.error : getErrorLabel(statusCode);
 
-        void reply.status(statusCode).send({
+        sendIfUnsent(reply, statusCode, {
           statusCode,
           error,
           message
@@ -154,7 +132,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return;
       }
 
-      void reply.status(statusCode).send({
+      sendIfUnsent(reply, statusCode, {
         statusCode,
         error: getErrorLabel(statusCode),
         message: getErrorLabel(statusCode)
@@ -173,10 +151,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     ) {
       const statusCode = fastifyErr.statusCode;
       const code = typeof fastifyErr.code === 'string' ? fastifyErr.code : '';
-      const message =
-        SAFE_FASTIFY_CLIENT_MESSAGES[code] ?? getErrorLabel(statusCode);
+      const message = SAFE_FASTIFY_CLIENT_MESSAGES[code] ?? getErrorLabel(statusCode);
 
-      void reply.status(statusCode).send({
+      sendIfUnsent(reply, statusCode, {
         statusCode,
         error: getErrorLabel(statusCode),
         message
@@ -192,7 +169,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       `Unhandled exception on ${method} ${path} (reqId=${requestId}, name=${errorName}, code=${safeCode})`
     );
 
-    void reply.status(HttpStatus.INTERNAL_SERVER_ERROR).send({
+    sendIfUnsent(reply, HttpStatus.INTERNAL_SERVER_ERROR, {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       error: 'Internal Server Error',
       message: 'Internal server error.'
