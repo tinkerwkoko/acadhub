@@ -37,6 +37,8 @@ export const DEFAULT_API_PORT = 4000;
 export const DEFAULT_CORS_ORIGIN = 'http://localhost:5173';
 export const DEFAULT_SUPABASE_JWT_AUDIENCE = 'authenticated';
 export const DEFAULT_DATABASE_POOL_MAX = 10;
+export const DEFAULT_DATABASE_QUERY_TIMEOUT_MS = 15_000;
+export const DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS = 10_000;
 
 const MIN_DATABASE_POOL_MAX = 1;
 const MAX_DATABASE_POOL_MAX = 100;
@@ -257,6 +259,9 @@ export function buildPgPoolConfig(database: DatabaseEnvConfig): PoolConfig {
     max: database.poolMax,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    // Client-side query timeout safe with Supavisor transaction pooling (port 6543).
+    // Paired with transaction-local `statement_timeout` inside DatabaseService.withUserContext.
+    query_timeout: DEFAULT_DATABASE_QUERY_TIMEOUT_MS,
     ssl
   };
 }

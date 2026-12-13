@@ -134,9 +134,14 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
     // Global api/v1 prefix is preserved in documented paths
     const documentedPaths = Object.keys(spec.paths ?? {}).sort();
     expect(documentedPaths).toEqual([
+      '/api/v1/academic/course-offerings',
+      '/api/v1/academic/departments',
+      '/api/v1/academic/institutions',
+      '/api/v1/academic/programmes',
       '/api/v1/auth/me',
       '/api/v1/health',
-      '/api/v1/profile/me'
+      '/api/v1/profile/me',
+      '/api/v1/profile/onboarding'
     ]);
 
     // Supabase JWT Bearer security scheme
@@ -147,24 +152,66 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       bearerFormat: 'JWT'
     });
 
-    // Public health endpoint requires no auth; protected endpoints require supabase-jwt
+    // Public endpoints require no auth; protected endpoints require supabase-jwt
     expect(spec.paths['/api/v1/health']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/academic/institutions']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/academic/departments']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/academic/programmes']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/academic/course-offerings']?.get?.security).toBeUndefined();
+
     expect(spec.paths['/api/v1/auth/me']?.get?.security).toEqual([
       { [SUPABASE_BEARER_AUTH_NAME]: [] }
     ]);
     expect(spec.paths['/api/v1/profile/me']?.get?.security).toEqual([
       { [SUPABASE_BEARER_AUTH_NAME]: [] }
     ]);
+    expect(spec.paths['/api/v1/profile/me']?.patch?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/profile/onboarding']?.put?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
 
-    // Response schemas are registered
+    // Response & request schemas are registered
     const schemas = spec.components?.schemas ?? {};
     expect(schemas).toHaveProperty('HealthResponseDto');
     expect(schemas).toHaveProperty('AuthMeResponseDto');
     expect(schemas).toHaveProperty('StudentProfileResponseDto');
+    expect(schemas).toHaveProperty('UpdateProfileRequestDto');
+    expect(schemas).toHaveProperty('CompleteOnboardingRequestDto');
+    expect(schemas).toHaveProperty('AcademicInstitutionListResponseDto');
+    expect(schemas).toHaveProperty('AcademicDepartmentListResponseDto');
+    expect(schemas).toHaveProperty('AcademicProgrammeListResponseDto');
+    expect(schemas).toHaveProperty('AcademicCourseOfferingListResponseDto');
     expect(schemas).toHaveProperty('StudentInstitutionSummaryDto');
     expect(schemas).toHaveProperty('StudentDepartmentSummaryDto');
     expect(schemas).toHaveProperty('StudentProgrammeSummaryDto');
     expect(schemas).toHaveProperty('ApiErrorResponseDto');
+
+    // Public catalog endpoints document optional bounded limit query parameter
+    for (const catalogPath of [
+      '/api/v1/academic/institutions',
+      '/api/v1/academic/departments',
+      '/api/v1/academic/programmes',
+      '/api/v1/academic/course-offerings'
+    ]) {
+      const params = (spec.paths[catalogPath]?.get?.parameters ?? []) as Array<{
+        name?: string;
+        in?: string;
+        required?: boolean;
+      }>;
+      const limitParam = params.find((p) => p.name === 'limit' && p.in === 'query');
+      expect(limitParam).toBeDefined();
+      expect(limitParam?.required).toBe(false);
+    }
+
+    // CompleteOnboardingRequestDto documents non-empty courseOfferingIds array constraint
+    const onboardingSchema = schemas.CompleteOnboardingRequestDto as {
+      properties?: {
+        courseOfferingIds?: { minItems?: number; description?: string };
+      };
+    };
+    expect(onboardingSchema?.properties?.courseOfferingIds?.minItems).toBe(1);
   });
 
   it('does not leak environment variables, secrets, or database credentials in /openapi.json or Swagger UI', async () => {
