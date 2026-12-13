@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { AppConfigModule } from './config/config.module';
 import type { ApiEnvConfig } from './config/env';
 import { DatabaseModule } from './database/database.module';
+import { AcademicModule } from './modules/academic/academic.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProfileModule } from './modules/profile/profile.module';
@@ -11,7 +12,14 @@ export class AppModule {
   static forRoot(config?: ApiEnvConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [AppConfigModule.forRoot(config), DatabaseModule, HealthModule, AuthModule, ProfileModule]
+      imports: [
+        AppConfigModule.forRoot(config),
+        DatabaseModule,
+        HealthModule,
+        AuthModule,
+        AcademicModule,
+        ProfileModule
+      ]
     };
   }
 }

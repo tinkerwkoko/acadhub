@@ -1,4 +1,138 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { z } from 'zod';
+import { ACADEMIC_LEVEL_VALUES, ACADEMIC_SEMESTER_VALUES } from '../academic/academic.types';
+
+export const STUDY_STYLE_VALUES = ['quiet', 'discussion', 'mixed'] as const;
+
+// Confirmed from frontend PR #6 (commit fbcf076): exam timetable is optional,
+// leaving 6 required onboarding steps.
+export const ONBOARDING_TOTAL_STEPS = 6;
+
+const TIME_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+export const updateProfileSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'fullName must be at least 2 characters').max(80).optional(),
+    academicLevel: z.enum(ACADEMIC_LEVEL_VALUES).nullable().optional(),
+    activeSemester: z.enum(ACADEMIC_SEMESTER_VALUES).nullable().optional(),
+    studyStyle: z.enum(STUDY_STYLE_VALUES).nullable().optional(),
+    preferredSlot: z.string().trim().min(1).max(60).nullable().optional(),
+    optInMatching: z.boolean().optional(),
+    contactHandle: z.string().trim().min(1).max(64).nullable().optional(),
+    ndpaAnalyticsConsent: z.boolean().optional(),
+    quietHoursStart: z
+      .string()
+      .regex(TIME_24H_REGEX, 'quietHoursStart must be a valid 24-hour time (HH:MM or HH:MM:SS)')
+      .optional(),
+    quietHoursEnd: z
+      .string()
+      .regex(TIME_24H_REGEX, 'quietHoursEnd must be a valid 24-hour time (HH:MM or HH:MM:SS)')
+      .optional()
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Provide at least one updatable profile field.'
+  });
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const completeOnboardingSchema = z
+  .object({
+    institutionId: z.string().uuid('institutionId must be a valid UUID'),
+    departmentId: z.string().uuid('departmentId must be a valid UUID'),
+    programmeId: z.string().uuid('programmeId must be a valid UUID'),
+    academicLevel: z.enum(ACADEMIC_LEVEL_VALUES),
+    activeSemester: z.enum(ACADEMIC_SEMESTER_VALUES),
+    studyStyle: z.enum(STUDY_STYLE_VALUES).optional(),
+    preferredSlot: z.string().trim().min(1).max(60).optional(),
+    optInMatching: z.boolean().optional(),
+    courseOfferingIds: z
+      .array(z.string().uuid('Each courseOfferingId must be a valid UUID'))
+      .min(1, 'courseOfferingIds must contain at least one course offering UUID when supplied')
+      .max(20, 'Select at most 20 course offerings')
+      .optional()
+  })
+  .strict();
+
+export type CompleteOnboardingInput = z.infer<typeof completeOnboardingSchema>;
+
+export class UpdateProfileRequestDto {
+  @ApiPropertyOptional({ minLength: 2, maxLength: 80, example: 'Adaeze Okafor' })
+  fullName?: string;
+
+  @ApiPropertyOptional({ enum: ACADEMIC_LEVEL_VALUES, nullable: true, example: '300L' })
+  academicLevel?: (typeof ACADEMIC_LEVEL_VALUES)[number] | null;
+
+  @ApiPropertyOptional({ enum: ACADEMIC_SEMESTER_VALUES, nullable: true, example: 'first' })
+  activeSemester?: (typeof ACADEMIC_SEMESTER_VALUES)[number] | null;
+
+  @ApiPropertyOptional({ enum: STUDY_STYLE_VALUES, nullable: true, example: 'mixed' })
+  studyStyle?: (typeof STUDY_STYLE_VALUES)[number] | null;
+
+  @ApiPropertyOptional({ maxLength: 60, nullable: true, example: 'Weekday Evenings' })
+  preferredSlot?: string | null;
+
+  @ApiPropertyOptional({ example: true })
+  optInMatching?: boolean;
+
+  @ApiPropertyOptional({ maxLength: 64, nullable: true, example: '@adaeze' })
+  contactHandle?: string | null;
+
+  @ApiPropertyOptional({ example: true })
+  ndpaAnalyticsConsent?: boolean;
+
+  @ApiPropertyOptional({ example: '22:00' })
+  quietHoursStart?: string;
+
+  @ApiPropertyOptional({ example: '06:00' })
+  quietHoursEnd?: string;
+}
+
+export class CompleteOnboardingRequestDto {
+  @ApiProperty({ format: 'uuid', example: '22222222-2222-4222-8222-222222222222' })
+  institutionId!: string;
+
+  @ApiProperty({ format: 'uuid', example: '33333333-3333-4333-8333-333333333333' })
+  departmentId!: string;
+
+  @ApiProperty({ format: 'uuid', example: '44444444-4444-4444-8444-444444444444' })
+  programmeId!: string;
+
+  @ApiProperty({ enum: ACADEMIC_LEVEL_VALUES, example: '300L' })
+  academicLevel!: (typeof ACADEMIC_LEVEL_VALUES)[number];
+
+  @ApiProperty({ enum: ACADEMIC_SEMESTER_VALUES, example: 'first' })
+  activeSemester!: (typeof ACADEMIC_SEMESTER_VALUES)[number];
+
+  @ApiPropertyOptional({
+    enum: STUDY_STYLE_VALUES,
+    example: 'mixed',
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
+  studyStyle?: (typeof STUDY_STYLE_VALUES)[number];
+
+  @ApiPropertyOptional({
+    example: 'Weekday Evenings',
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
+  preferredSlot?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
+  optInMatching?: boolean;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: 20,
+    description:
+      'Optional non-empty list of course offering UUIDs belonging to the selected programme. When supplied, performs an atomic full replacement of the user\'s existing student_courses enrollments. Omit to preserve existing enrollments.'
+  })
+  courseOfferingIds?: string[];
+}
 
 export interface StudentInstitutionSummary {
   id: string;
