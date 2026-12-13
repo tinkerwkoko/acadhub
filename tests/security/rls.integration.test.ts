@@ -7,13 +7,62 @@ const DEV_URL = process.env.TEST_SUPABASE_URL;
 const DEV_ANON = process.env.TEST_SUPABASE_ANON_KEY;
 const DEV_SERVICE = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY;
 
+const ALLOWED_DEV_REF = 'lqxesyrmsezglgfmjjoi';
+const ALLOWED_DEV_HOST = `${ALLOWED_DEV_REF}.supabase.co`;
+const FORBIDDEN_PROD_REF = 'ishahurxmwjfekoayhxe';
+
 if (!DEV_URL || !DEV_ANON || !DEV_SERVICE) {
   throw new Error('Set TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY, and TEST_SUPABASE_SERVICE_ROLE_KEY.');
 }
 
-if (DEV_URL.includes('ishahurxmwjfekoayhxe')) {
-  throw new Error('Refusing to run RLS integration tests against production Supabase project ishahurxmwjfekoayhxe.');
+if (DEV_URL.toLowerCase().includes(FORBIDDEN_PROD_REF)) {
+  throw new Error(`Refusing to run RLS integration tests against production Supabase project ${FORBIDDEN_PROD_REF}.`);
 }
+
+let parsedDevUrl: URL;
+try {
+  parsedDevUrl = new URL(DEV_URL);
+} catch {
+  throw new Error('Invalid TEST_SUPABASE_URL: expected a valid HTTPS URL for the dedicated dev project.');
+}
+
+if (parsedDevUrl.protocol !== 'https:' || parsedDevUrl.hostname.toLowerCase() !== ALLOWED_DEV_HOST) {
+  throw new Error(
+    `Refusing to run RLS integration tests: TEST_SUPABASE_URL must use https://${ALLOWED_DEV_HOST} (received protocol=${parsedDevUrl.protocol}, hostname=${parsedDevUrl.hostname}).`
+  );
+}
+
+function assertJwtKeyMatchesAllowedDevRef(keyLabel: string, keyValue: string): void {
+  const parts = keyValue.trim().split('.');
+  // Opaque publishable/secret keys (e.g. sb_publishable_* / sb_secret_*) do not carry JWT claims.
+  if (parts.length !== 3) return;
+  const payloadSegment = parts[1];
+  if (!payloadSegment) return;
+
+  let payload: Record<string, unknown>;
+  try {
+    const json = Buffer.from(payloadSegment, 'base64url').toString('utf8');
+    const parsed: unknown = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object') return;
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    return;
+  }
+
+  if (typeof payload.ref !== 'string') return;
+  const ref = payload.ref.toLowerCase();
+  if (ref === FORBIDDEN_PROD_REF) {
+    throw new Error(`Refusing to run RLS integration tests: ${keyLabel} belongs to production project ${FORBIDDEN_PROD_REF}.`);
+  }
+  if (ref !== ALLOWED_DEV_REF) {
+    throw new Error(
+      `Refusing to run RLS integration tests: ${keyLabel} ref claim "${ref}" does not match allowed dev project ${ALLOWED_DEV_REF}.`
+    );
+  }
+}
+
+assertJwtKeyMatchesAllowedDevRef('TEST_SUPABASE_ANON_KEY', DEV_ANON);
+assertJwtKeyMatchesAllowedDevRef('TEST_SUPABASE_SERVICE_ROLE_KEY', DEV_SERVICE);
 
 function expectPgError(error: PostgrestError | null, expectedCode: string, messagePattern?: RegExp) {
   expect(error).not.toBeNull();
@@ -395,7 +444,13 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
       await mustClean('chat_messages(senders)', admin.from('chat_messages').delete().in('sender_id', created.userIds));
     }
     if (created.threadIds.length) {
-      await mustClean('chat_threads', admin.from('chat_threads').delete().in('id', created.threadIds));
+      await mustClean('chat_threads(ids)', admin.from('chat_threads').delete().in('id', created.threadIds));
+    }
+    if (created.podIds.length) {
+      await mustClean('chat_threads(pods)', admin.from('chat_threads').delete().in('pod_id', created.podIds));
+    }
+    if (created.requestIds.length) {
+      await mustClean('chat_threads(requests)', admin.from('chat_threads').delete().in('match_request_id', created.requestIds));
     }
     if (created.userIds.length) {
       await mustClean('user_blocks(blocker)', admin.from('user_blocks').delete().in('blocker_id', created.userIds));
@@ -407,13 +462,22 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
       await mustClean('student_courses', admin.from('student_courses').delete().in('user_id', created.userIds));
       await mustClean('quiz_question_flags', admin.from('quiz_question_flags').delete().in('user_id', created.userIds));
       await mustClean('partner_match_requests(req)', admin.from('partner_match_requests').delete().in('requester_id', created.userIds));
+      await mustClean('partner_match_requests(rec)', admin.from('partner_match_requests').delete().in('recipient_id', created.userIds));
     }
     if (created.requestIds.length) {
       await mustClean('partner_match_requests(ids)', admin.from('partner_match_requests').delete().in('id', created.requestIds));
     }
     if (created.podIds.length) {
-      await mustClean('course_pod_members', admin.from('course_pod_members').delete().in('pod_id', created.podIds));
-      await mustClean('course_pods', admin.from('course_pods').delete().in('id', created.podIds));
+      await mustClean('course_pod_members(pods)', admin.from('course_pod_members').delete().in('pod_id', created.podIds));
+    }
+    if (created.userIds.length) {
+      await mustClean('course_pod_members(users)', admin.from('course_pod_members').delete().in('user_id', created.userIds));
+    }
+    if (created.podIds.length) {
+      await mustClean('course_pods(ids)', admin.from('course_pods').delete().in('id', created.podIds));
+    }
+    if (created.userIds.length) {
+      await mustClean('course_pods(creators)', admin.from('course_pods').delete().in('created_by', created.userIds));
     }
     if (created.subscriptionIds.length) {
       await mustClean('subscriptions', admin.from('subscriptions').delete().in('id', created.subscriptionIds));
@@ -559,7 +623,7 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expect((await bob.from('study_sessions').update({ duration_seconds: 999 }).eq('id', ss.data!.id).select('id')).data).toEqual([]);
     expect((await bob.from('study_sessions').delete().eq('id', ss.data!.id).select('id')).data).toEqual([]);
 
-    // course_timers + exact P0001 5-timer cap trigger + cross-user isolation
+    // course_timers + exact P0001 5-timer cap trigger + post-RLS anti-oracle + concurrency + cross-user isolation
     let firstTimerId = '';
     for (let i = 1; i <= 5; i++) {
       const t = await alice.from('course_timers').insert({ user_id: aliceId, course_code: `C${i}`, course_title: `Course ${i}`, allocated_minutes: 30 }).select('id').single();
@@ -569,9 +633,32 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     const sixth = await alice.from('course_timers').insert({ user_id: aliceId, course_code: 'C6', course_title: 'Sixth', allocated_minutes: 30 });
     expectPgError(sixth.error, 'P0001', /Maximum of 5 allocated course timers/i);
     expect((await bob.from('course_timers').select('id').eq('user_id', aliceId)).data).toEqual([]);
+    // Even when Alice is already at the 5-timer cap, Bob's spoofed insert MUST fail with 42501 (RLS before AFTER INSERT trigger)
     expectPgError((await bob.from('course_timers').insert({ user_id: aliceId, course_code: 'BAD', course_title: 'Bad', allocated_minutes: 30 })).error, '42501');
     expect((await bob.from('course_timers').update({ allocated_minutes: 60 }).eq('id', firstTimerId).select('id')).data).toEqual([]);
     expect((await bob.from('course_timers').delete().eq('id', firstTimerId).select('id')).data).toEqual([]);
+
+    // Concurrent inserts for Bob (8 parallel inserts) must never exceed 5 timers
+    const concurrentResults = await Promise.all(
+      Array.from({ length: 8 }, (_, idx) =>
+        bob.from('course_timers').insert({
+          user_id: bobId,
+          course_code: `CONC${idx + 1}`,
+          course_title: `Concurrent Course ${idx + 1}`,
+          allocated_minutes: 25
+        })
+      )
+    );
+    const succeededConcurrent = concurrentResults.filter((r) => r.error === null);
+    const failedConcurrent = concurrentResults.filter((r) => r.error !== null);
+    expect(succeededConcurrent).toHaveLength(5);
+    expect(failedConcurrent).toHaveLength(3);
+    for (const failed of failedConcurrent) {
+      expectPgError(failed.error, 'P0001', /Maximum of 5 allocated course timers/i);
+    }
+    const bobTimersInDb = await admin.from('course_timers').select('id').eq('user_id', bobId);
+    expect(bobTimersInDb.error).toBeNull();
+    expect(bobTimersInDb.data).toHaveLength(5);
   });
 
   it('4. Course materials, role_assignments, material_reports, shared AI bank & 3-flag auto-hide', async () => {
@@ -694,7 +781,7 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expect((await alice.from('course_pod_members').delete().eq('pod_id', openPodId).eq('user_id', aliceId).select('user_id')).data).toHaveLength(1);
     expect((await alice.from('course_pod_members').insert({ pod_id: openPodId, user_id: aliceId, role: 'member' })).error).toBeNull();
 
-    // Chat threads & messages: direct partner_dm insert denied; cross-thread reply denied; message UPDATE denied; cross-user DELETE 0 rows
+    // Chat threads & messages: creator INSERT...RETURNING succeeds; unauthorized reads/creates denied; cross-thread reply denied
     const openThread = await bob.from('chat_threads').insert({ kind: 'pod', pod_id: openPodId }).select('id').single();
     expect(openThread.error).toBeNull();
     created.threadIds.push(openThread.data!.id);
@@ -702,6 +789,14 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     const gatedThread = await bob.from('chat_threads').insert({ kind: 'pod', pod_id: gatedPodId }).select('id').single();
     expect(gatedThread.error).toBeNull();
     created.threadIds.push(gatedThread.data!.id);
+
+    // Authorized member Alice reads openThread only; non-member Carol reads neither; non-creators cannot create threads
+    expect((await alice.from('chat_threads').select('id').eq('id', openThread.data!.id)).data).toHaveLength(1);
+    expect((await alice.from('chat_threads').select('id').eq('id', gatedThread.data!.id)).data).toEqual([]);
+    expect((await carol.from('chat_threads').select('id').in('id', [openThread.data!.id, gatedThread.data!.id])).data).toEqual([]);
+    expect((await owner.from('chat_threads').select('id').in('id', [openThread.data!.id, gatedThread.data!.id])).data).toHaveLength(2);
+    expectPgError((await alice.from('chat_threads').insert({ kind: 'pod', pod_id: openPodId })).error, '42501');
+    expectPgError((await carol.from('chat_threads').insert({ kind: 'pod', pod_id: gatedPodId })).error, '42501');
 
     const gatedMsg = await bob.from('chat_messages').insert({ thread_id: gatedThread.data!.id, sender_id: bobId, kind: 'text', body: 'Private gated msg' }).select('id').single();
     expect(gatedMsg.error).toBeNull();
@@ -715,12 +810,24 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expectPgError((await alice.from('chat_messages').update({ body: 'Edited' }).eq('id', openMsg.data!.id)).error, '42501');
     expect((await bob.from('chat_messages').delete().eq('id', openMsg.data!.id).select('id')).data).toEqual([]);
 
-    // Deactivate openPod -> history readable, new sends DENIED (42501), new thread on inactive pod DENIED (42501)
+    // Deactivate openPod -> member history (thread + messages) readable, new sends DENIED (42501),
+    // archived non-member creator CANNOT read thread, and new thread on inactive pod DENIED (42501)
     expect((await bob.from('course_pods').update({ status: 'inactive' }).eq('id', openPodId)).error).toBeNull();
+    expect((await alice.from('chat_threads').select('id').eq('id', openThread.data!.id)).data).toHaveLength(1);
     expect((await alice.from('chat_messages').select('id').eq('id', openMsg.data!.id)).data).toHaveLength(1);
     expectPgError((await alice.from('chat_messages').insert({ thread_id: openThread.data!.id, sender_id: aliceId, kind: 'text', body: 'After archive' })).error, '42501');
     expect((await carol.from('course_pod_members').select('user_id').eq('pod_id', openPodId)).data).toEqual([]);
     expect((await alice.from('chat_messages').delete().eq('id', openMsg.data!.id).select('id')).data).toHaveLength(1);
+
+    // Creator-only pod (bob is creator, NOT in course_pod_members): can read/create while active, loses SELECT once archived
+    const creatorOnlyPod = await bob.from('course_pods').insert({ course_offering_id: offeringId1, name: 'Creator-Only Archive Pod', check_in_slot: 'Sat 2pm', created_by: bobId }).select('id').single();
+    expect(creatorOnlyPod.error).toBeNull();
+    created.podIds.push(creatorOnlyPod.data!.id);
+    const creatorOnlyThread = await bob.from('chat_threads').insert({ kind: 'pod', pod_id: creatorOnlyPod.data!.id }).select('id').single();
+    expect(creatorOnlyThread.error).toBeNull();
+    created.threadIds.push(creatorOnlyThread.data!.id);
+    expect((await bob.from('course_pods').update({ status: 'inactive' }).eq('id', creatorOnlyPod.data!.id)).error).toBeNull();
+    expect((await bob.from('chat_threads').select('id').eq('id', creatorOnlyThread.data!.id)).data).toEqual([]);
 
     const inactivePod = await bob.from('course_pods').insert({ course_offering_id: offeringId1, name: 'No-Thread Pod', check_in_slot: 'Sun', created_by: bobId }).select('id').single();
     expect(inactivePod.error).toBeNull();
@@ -729,12 +836,14 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expectPgError((await bob.from('chat_threads').insert({ kind: 'pod', pod_id: inactivePod.data!.id })).error, '42501');
   });
 
-  it('7. Partner requests immutability/transitions, user_blocks (23514 self-block) & post-block read-only DM', async () => {
-    // Column-scoped INSERT blocks spoofing created_at, expires_at, or status; user_blocks self-block raises 23514 (CHECK runs before RLS)
+  it('7. Partner requests immutability/transitions, user_blocks (42501 RLS + 23514 CHECK) & post-block read-only DM', async () => {
+    // Column-scoped INSERT blocks spoofing created_at, expires_at, or status;
+    // authenticated self-block is rejected first by RLS (42501), while service_role hits chk_user_blocks_no_self (23514).
     expectPgError((await alice.from('partner_match_requests').insert({ requester_id: aliceId, recipient_id: bobId, expires_at: '2099-01-01T00:00:00Z' })).error, '42501');
     expectPgError((await alice.from('partner_match_requests').insert({ requester_id: aliceId, recipient_id: bobId, created_at: '2020-01-01T00:00:00Z' })).error, '42501');
     expectPgError((await alice.from('partner_match_requests').insert({ requester_id: aliceId, recipient_id: bobId, status: 'accepted' })).error, '42501');
-    expectPgError((await alice.from('user_blocks').insert({ blocker_id: aliceId, blocked_id: aliceId })).error, '23514');
+    expectPgError((await alice.from('user_blocks').insert({ blocker_id: aliceId, blocked_id: aliceId })).error, '42501');
+    expectPgError((await admin.from('user_blocks').insert({ blocker_id: aliceId, blocked_id: aliceId })).error, '23514');
     expectPgError((await alice.from('user_blocks').insert({ blocker_id: bobId, blocked_id: carolId })).error, '42501');
 
     const req1 = await alice.from('partner_match_requests').insert({ requester_id: aliceId, recipient_id: bobId, course_offering_id: offeringId1, intro_note: 'Revision' }).select('id').single();
@@ -785,9 +894,16 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expect(dm.error).toBeNull();
     created.threadIds.push(dm.data!.id);
 
+    // Partner DM thread is visible ONLY to accepted match participants (Alice, Bob) and platform owner, never third-party Carol
+    expect((await alice.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toHaveLength(1);
+    expect((await bob.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toHaveLength(1);
+    expect((await carol.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toEqual([]);
+    expect((await owner.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toHaveLength(1);
+
     const dmMsg = await alice.from('chat_messages').insert({ thread_id: dm.data!.id, sender_id: aliceId, kind: 'text', body: 'Notes before block' }).select('id').single();
     expect(dmMsg.error).toBeNull();
     created.messageIds.push(dmMsg.data!.id);
+    expect((await carol.from('chat_messages').select('id').eq('id', dmMsg.data!.id)).data).toEqual([]);
 
     // Bob blocks Alice -> Alice sees 0 rows & cannot delete Bob's block; history stays readable; NEITHER can send DMs or requests
     expect((await bob.from('user_blocks').insert({ blocker_id: bobId, blocked_id: aliceId })).error).toBeNull();
@@ -800,8 +916,12 @@ describe('AcadHub Phase 0 Security Hardening: Complete 28-Table RLS & Trigger Su
     expectPgError((await alice.from('partner_match_requests').insert({ requester_id: aliceId, recipient_id: bobId })).error, '42501');
     expectPgError((await bob.from('partner_match_requests').insert({ requester_id: bobId, recipient_id: aliceId })).error, '42501');
 
-    // Bob unblocks Alice -> own DELETE succeeds; accepted -> unmatched succeeds
+    // Bob unblocks Alice -> own DELETE succeeds; accepted -> unmatched succeeds & revokes partner_dm thread and message access
     expect((await bob.from('user_blocks').delete().eq('blocker_id', bobId).eq('blocked_id', aliceId).select('blocker_id')).data).toHaveLength(1);
     expect((await alice.from('partner_match_requests').update({ status: 'unmatched' }).eq('id', req2.data!.id)).error).toBeNull();
+    expect((await alice.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toEqual([]);
+    expect((await bob.from('chat_threads').select('id').eq('id', dm.data!.id)).data).toEqual([]);
+    expect((await alice.from('chat_messages').select('id').eq('id', dmMsg.data!.id)).data).toEqual([]);
+    expect((await bob.from('chat_messages').select('id').eq('id', dmMsg.data!.id)).data).toEqual([]);
   });
 });
