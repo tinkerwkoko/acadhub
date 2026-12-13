@@ -43,11 +43,12 @@ export const completeOnboardingSchema = z
     programmeId: z.string().uuid('programmeId must be a valid UUID'),
     academicLevel: z.enum(ACADEMIC_LEVEL_VALUES),
     activeSemester: z.enum(ACADEMIC_SEMESTER_VALUES),
-    studyStyle: z.enum(STUDY_STYLE_VALUES).default('mixed'),
-    preferredSlot: z.string().trim().min(1).max(60).default('Weekday Evenings'),
-    optInMatching: z.boolean().default(false),
+    studyStyle: z.enum(STUDY_STYLE_VALUES).optional(),
+    preferredSlot: z.string().trim().min(1).max(60).optional(),
+    optInMatching: z.boolean().optional(),
     courseOfferingIds: z
       .array(z.string().uuid('Each courseOfferingId must be a valid UUID'))
+      .min(1, 'courseOfferingIds must contain at least one course offering UUID when supplied')
       .max(20, 'Select at most 20 course offerings')
       .optional()
   })
@@ -103,19 +104,32 @@ export class CompleteOnboardingRequestDto {
   @ApiProperty({ enum: ACADEMIC_SEMESTER_VALUES, example: 'first' })
   activeSemester!: (typeof ACADEMIC_SEMESTER_VALUES)[number];
 
-  @ApiPropertyOptional({ enum: STUDY_STYLE_VALUES, default: 'mixed', example: 'mixed' })
+  @ApiPropertyOptional({
+    enum: STUDY_STYLE_VALUES,
+    example: 'mixed',
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
   studyStyle?: (typeof STUDY_STYLE_VALUES)[number];
 
-  @ApiPropertyOptional({ default: 'Weekday Evenings', example: 'Weekday Evenings' })
+  @ApiPropertyOptional({
+    example: 'Weekday Evenings',
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
   preferredSlot?: string;
 
-  @ApiPropertyOptional({ default: false, example: true })
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Optional. Omit to preserve existing saved preference (or DB default for new profiles).'
+  })
   optInMatching?: boolean;
 
   @ApiPropertyOptional({
     type: [String],
     format: 'uuid',
-    description: 'Optional list of course offering UUIDs belonging to the selected programme.'
+    minItems: 1,
+    maxItems: 20,
+    description:
+      'Optional non-empty list of course offering UUIDs belonging to the selected programme. When supplied, performs an atomic full replacement of the user\'s existing student_courses enrollments. Omit to preserve existing enrollments.'
   })
   courseOfferingIds?: string[];
 }

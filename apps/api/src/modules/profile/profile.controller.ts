@@ -93,7 +93,7 @@ export class ProfileController {
   @ApiOperation({
     summary: 'Complete or update student academic onboarding',
     description:
-      'Validates the institution -> department -> programme hierarchy (and optional course offerings), persists academic foreign keys on public.profiles, and marks 6-step onboarding complete under PostgreSQL RLS.'
+      'Validates the institution -> department -> programme hierarchy and persists academic foreign keys on public.profiles with 6-step onboarding completion under PostgreSQL RLS. Omitted optional preferences (studyStyle, preferredSlot, optInMatching) preserve existing values. When courseOfferingIds is supplied (min 1 UUID), it atomically performs a full replacement of the user\'s existing student_courses enrollments; omitting courseOfferingIds preserves existing enrollments.'
   })
   @ApiBody({ type: CompleteOnboardingRequestDto })
   @ApiOkResponse({

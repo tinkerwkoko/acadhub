@@ -38,6 +38,12 @@ export class AcademicController {
     description: 'Public, read-only list of academic institutions with allowlisted fields.'
   })
   @ApiQuery({ name: 'pilotOnly', required: false, enum: ['true', 'false'] })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Maximum rows to return (integer 1..200, default 100).'
+  })
   @ApiOkResponse({
     description: 'List of academic institutions.',
     type: AcademicInstitutionListResponseDto
@@ -58,6 +64,12 @@ export class AcademicController {
     description: 'Public, read-only list of departments optionally filtered by institutionId.'
   })
   @ApiQuery({ name: 'institutionId', required: false, format: 'uuid' })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Maximum rows to return (integer 1..200, default 100).'
+  })
   @ApiOkResponse({
     description: 'List of academic departments.',
     type: AcademicDepartmentListResponseDto
@@ -80,6 +92,12 @@ export class AcademicController {
   })
   @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'programmeType', required: false, enum: PROGRAMME_TYPE_VALUES })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Maximum rows to return (integer 1..200, default 100).'
+  })
   @ApiOkResponse({
     description: 'List of academic programmes.',
     type: AcademicProgrammeListResponseDto
@@ -104,6 +122,12 @@ export class AcademicController {
   @ApiQuery({ name: 'academicLevel', required: false, enum: ACADEMIC_LEVEL_VALUES })
   @ApiQuery({ name: 'semester', required: false, enum: ACADEMIC_SEMESTER_VALUES })
   @ApiQuery({ name: 'suggestedWeekOneOnly', required: false, enum: ['true', 'false'] })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Maximum rows to return (integer 1..200, default 100).'
+  })
   @ApiOkResponse({
     description: 'List of course offerings.',
     type: AcademicCourseOfferingListResponseDto

@@ -162,6 +162,15 @@ export class DatabaseService implements OnApplicationShutdown {
             'Failed to roll back anonymous read-only transaction; destroying pooled connection.'
           );
         }
+      } else {
+        // BEGIN READ ONLY itself failed before the transaction started; destroy the pooled client.
+        releaseError =
+          err instanceof Error
+            ? err
+            : new Error('Failed to start anonymous read-only transaction.');
+        this.logger.error(
+          'Failed to begin anonymous read-only transaction; destroying pooled connection.'
+        );
       }
       throw err;
     } finally {

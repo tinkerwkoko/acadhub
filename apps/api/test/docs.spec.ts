@@ -187,6 +187,31 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
     expect(schemas).toHaveProperty('StudentDepartmentSummaryDto');
     expect(schemas).toHaveProperty('StudentProgrammeSummaryDto');
     expect(schemas).toHaveProperty('ApiErrorResponseDto');
+
+    // Public catalog endpoints document optional bounded limit query parameter
+    for (const catalogPath of [
+      '/api/v1/academic/institutions',
+      '/api/v1/academic/departments',
+      '/api/v1/academic/programmes',
+      '/api/v1/academic/course-offerings'
+    ]) {
+      const params = (spec.paths[catalogPath]?.get?.parameters ?? []) as Array<{
+        name?: string;
+        in?: string;
+        required?: boolean;
+      }>;
+      const limitParam = params.find((p) => p.name === 'limit' && p.in === 'query');
+      expect(limitParam).toBeDefined();
+      expect(limitParam?.required).toBe(false);
+    }
+
+    // CompleteOnboardingRequestDto documents non-empty courseOfferingIds array constraint
+    const onboardingSchema = schemas.CompleteOnboardingRequestDto as {
+      properties?: {
+        courseOfferingIds?: { minItems?: number; description?: string };
+      };
+    };
+    expect(onboardingSchema?.properties?.courseOfferingIds?.minItems).toBe(1);
   });
 
   it('does not leak environment variables, secrets, or database credentials in /openapi.json or Swagger UI', async () => {

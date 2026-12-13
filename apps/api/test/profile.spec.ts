@@ -635,4 +635,250 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
     expect(recordedQueries.some((q) => q.text.toLowerCase().includes('insert into "student_courses"'))).toBe(true);
     expect(recordedQueries[recordedQueries.length - 1]?.text).toBe('COMMIT');
   });
+
+  it('PUT /api/v1/profile/onboarding preserves existing optional preferences and student_courses when omitted', async () => {
+    const instId = '22222222-2222-4222-8222-222222222222';
+    const deptId = '33333333-3333-4333-8333-333333333333';
+    const progId = '44444444-4444-4444-8444-444444444444';
+    const now = new Date('2026-12-13T11:00:00.000Z');
+
+    nextHierarchyRows = [[progId, deptId, instId]];
+    nextUpdateReturningRows = [[TEST_USER_ID]];
+    // Existing saved preferences returned after UPDATE: quiet / Morning / optInMatching=true
+    nextSelectRows = [
+      [
+        TEST_USER_ID,
+        'Ada Lovelace',
+        'Ada',
+        'student',
+        '300L',
+        'first',
+        'quiet',
+        'Morning',
+        true,
+        '@ada_csc',
+        'Silver',
+        6,
+        6,
+        true,
+        '22:00:00',
+        '06:00:00',
+        now,
+        now,
+        instId,
+        'lasu',
+        'Lagos State University',
+        'LASU',
+        deptId,
+        'computer-science',
+        'Computer Science',
+        progId,
+        'lasu-csc-ft',
+        'B.Sc. Computer Science',
+        'full_time'
+      ]
+    ];
+
+    const token = await signToken({ sub: TEST_USER_ID });
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        institutionId: instId,
+        departmentId: deptId,
+        programmeId: progId,
+        academicLevel: '300L',
+        activeSemester: 'first'
+      }
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      studyStyle: string;
+      preferredSlot: string;
+      optInMatching: boolean;
+    };
+    expect(body.studyStyle).toBe('quiet');
+    expect(body.preferredSlot).toBe('Morning');
+    expect(body.optInMatching).toBe(true);
+
+    const updateQuery = recordedQueries.find((q) => q.text.toLowerCase().startsWith('update "profiles"'));
+    expect(updateQuery).toBeDefined();
+    expect(updateQuery?.text.toLowerCase()).not.toContain('"study_style"');
+    expect(updateQuery?.text.toLowerCase()).not.toContain('"preferred_slot"');
+    expect(updateQuery?.text.toLowerCase()).not.toContain('"opt_in_matching"');
+
+    // Existing enrollments are untouched when courseOfferingIds is omitted
+    expect(recordedQueries.some((q) => q.text.toLowerCase().includes('delete from "student_courses"'))).toBe(false);
+    expect(recordedQueries.some((q) => q.text.toLowerCase().includes('insert into "student_courses"'))).toBe(false);
+    expect(recordedQueries[recordedQueries.length - 1]?.text).toBe('COMMIT');
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('PUT /api/v1/profile/onboarding persists explicitly supplied studyStyle, preferredSlot, and optInMatching', async () => {
+    const instId = '22222222-2222-4222-8222-222222222222';
+    const deptId = '33333333-3333-4333-8333-333333333333';
+    const progId = '44444444-4444-4444-8444-444444444444';
+    const now = new Date('2026-12-13T11:15:00.000Z');
+
+    nextHierarchyRows = [[progId, deptId, instId]];
+    nextUpdateReturningRows = [[TEST_USER_ID]];
+    nextSelectRows = [
+      [
+        TEST_USER_ID,
+        'Ada Lovelace',
+        'Ada',
+        'student',
+        '300L',
+        'first',
+        'discussion',
+        'Weekend Afternoons',
+        false,
+        null,
+        'New',
+        6,
+        6,
+        true,
+        '22:00:00',
+        '06:00:00',
+        now,
+        now,
+        instId,
+        'lasu',
+        'Lagos State University',
+        'LASU',
+        deptId,
+        'computer-science',
+        'Computer Science',
+        progId,
+        'lasu-csc-ft',
+        'B.Sc. Computer Science',
+        'full_time'
+      ]
+    ];
+
+    const token = await signToken({ sub: TEST_USER_ID });
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        institutionId: instId,
+        departmentId: deptId,
+        programmeId: progId,
+        academicLevel: '300L',
+        activeSemester: 'first',
+        studyStyle: 'discussion',
+        preferredSlot: 'Weekend Afternoons',
+        optInMatching: false
+      }
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      studyStyle: string;
+      preferredSlot: string;
+      optInMatching: boolean;
+    };
+    expect(body.studyStyle).toBe('discussion');
+    expect(body.preferredSlot).toBe('Weekend Afternoons');
+    expect(body.optInMatching).toBe(false);
+
+    const updateQuery = recordedQueries.find((q) => q.text.toLowerCase().startsWith('update "profiles"'));
+    expect(updateQuery).toBeDefined();
+    expect(updateQuery?.text.toLowerCase()).toContain('"study_style"');
+    expect(updateQuery?.text.toLowerCase()).toContain('"preferred_slot"');
+    expect(updateQuery?.text.toLowerCase()).toContain('"opt_in_matching"');
+    expect(updateQuery?.values).toContain('discussion');
+    expect(updateQuery?.values).toContain('Weekend Afternoons');
+    expect(updateQuery?.values).toContain(false);
+    expect(recordedQueries[recordedQueries.length - 1]?.text).toBe('COMMIT');
+  });
+
+  it('PUT /api/v1/profile/onboarding rejects empty courseOfferingIds with 400 and deduplicates valid courseOfferingIds', async () => {
+    const instId = '22222222-2222-4222-8222-222222222222';
+    const deptId = '33333333-3333-4333-8333-333333333333';
+    const progId = '44444444-4444-4444-8444-444444444444';
+    const off1 = '55555555-5555-4555-8555-555555555555';
+    const now = new Date('2026-12-13T11:30:00.000Z');
+    const token = await signToken({ sub: TEST_USER_ID });
+
+    // Empty array must be rejected with 400 before touching the database
+    const emptyRes = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        institutionId: instId,
+        departmentId: deptId,
+        programmeId: progId,
+        academicLevel: '300L',
+        activeSemester: 'first',
+        courseOfferingIds: []
+      }
+    });
+    expect(emptyRes.statusCode).toBe(400);
+    expect(recordedQueries).toHaveLength(0);
+
+    // Duplicate IDs are deduplicated before programme validation and student_courses insert
+    nextHierarchyRows = [[progId, deptId, instId]];
+    nextOfferingValidationRows = [[off1]];
+    nextUpdateReturningRows = [[TEST_USER_ID]];
+    nextSelectRows = [
+      [
+        TEST_USER_ID,
+        'Ada Lovelace',
+        'Ada',
+        'student',
+        '300L',
+        'first',
+        'mixed',
+        'Weekday Evenings',
+        false,
+        null,
+        'New',
+        6,
+        6,
+        true,
+        '22:00:00',
+        '06:00:00',
+        now,
+        now,
+        instId,
+        'lasu',
+        'Lagos State University',
+        'LASU',
+        deptId,
+        'computer-science',
+        'Computer Science',
+        progId,
+        'lasu-csc-ft',
+        'B.Sc. Computer Science',
+        'full_time'
+      ]
+    ];
+
+    const dedupRes = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        institutionId: instId,
+        departmentId: deptId,
+        programmeId: progId,
+        academicLevel: '300L',
+        activeSemester: 'first',
+        courseOfferingIds: [off1, off1]
+      }
+    });
+
+    expect(dedupRes.statusCode).toBe(200);
+    const insertQuery = recordedQueries.find((q) =>
+      q.text.toLowerCase().includes('insert into "student_courses"')
+    );
+    expect(insertQuery).toBeDefined();
+    expect(insertQuery?.values).toEqual([TEST_USER_ID, off1]);
+    expect(recordedQueries[recordedQueries.length - 1]?.text).toBe('COMMIT');
+  });
 });

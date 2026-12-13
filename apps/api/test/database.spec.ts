@@ -354,4 +354,223 @@ describe('DatabaseModule and DatabaseService.withUserContext', () => {
     await moduleRef.close();
     expect(fake.mocks.end).toHaveBeenCalledTimes(1);
   });
+
+  it('discards pooled client when BEGIN fails in withUserContext (Error and non-Error) without masking original error', async () => {
+    const beginError = new Error('connection terminated unexpectedly during BEGIN');
+    const fakeErrorCase = createFakePool({
+      onQuery: (text) => {
+        if (text === 'BEGIN') {
+          throw beginError;
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef1 = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fakeErrorCase.pool)
+      .compile();
+
+    const dbService1 = moduleRef1.get(DatabaseService);
+    await expect(
+      dbService1.withUserContext(sampleUser, async () => 'unreachable')
+    ).rejects.toBe(beginError);
+
+    expect(fakeErrorCase.queries.map((q) => q.text)).toEqual(['BEGIN']);
+    expect(fakeErrorCase.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fakeErrorCase.mocks.release).toHaveBeenCalledWith(beginError);
+    await moduleRef1.close();
+
+    // Non-Error rejection on BEGIN is still preserved while releasing with an Error instance
+    const fakeNonErrorCase = createFakePool({
+      onQuery: (text) => {
+        if (text === 'BEGIN') {
+          throw 'string-begin-failure';
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef2 = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fakeNonErrorCase.pool)
+      .compile();
+
+    const dbService2 = moduleRef2.get(DatabaseService);
+    await expect(
+      dbService2.withUserContext(sampleUser, async () => 'unreachable')
+    ).rejects.toBe('string-begin-failure');
+
+    expect(fakeNonErrorCase.queries.map((q) => q.text)).toEqual(['BEGIN']);
+    expect(fakeNonErrorCase.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fakeNonErrorCase.mocks.release.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    await moduleRef2.close();
+  });
+});
+
+describe('DatabaseService.withAnonymousContext', () => {
+  const testConfig: ApiEnvConfig = parseApiEnv({
+    SUPABASE_URL: 'https://unit-test.supabase.co',
+    DATABASE_URL: 'postgresql://postgres:test@127.0.0.1:5432/postgres'
+  });
+
+  it('executes BEGIN READ ONLY, SET LOCAL ROLE anon, statement_timeout, commits, and releases client', async () => {
+    const fake = createFakePool({
+      onQuery: (text) => {
+        if (text.includes('SELECT 1')) {
+          return { rows: [{ ok: 1 }] };
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fake.pool)
+      .compile();
+
+    const dbService = moduleRef.get(DatabaseService);
+    const result = await dbService.withAnonymousContext(async (tx) => {
+      await tx.execute(sql`SELECT 1`);
+      return 'catalog-ok';
+    });
+
+    expect(result).toBe('catalog-ok');
+    expect(fake.queries.map((q) => q.text)).toEqual([
+      'BEGIN READ ONLY',
+      'SET LOCAL ROLE anon',
+      "SELECT set_config('statement_timeout', $1, true)",
+      'SELECT 1',
+      'COMMIT'
+    ]);
+    expect(fake.queries[2]?.values).toEqual(['10000']);
+    expect(fake.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fake.mocks.release).toHaveBeenCalledWith();
+    await moduleRef.close();
+  });
+
+  it('rolls back and releases client cleanly when callback throws in withAnonymousContext', async () => {
+    const fake = createFakePool();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fake.pool)
+      .compile();
+
+    const dbService = moduleRef.get(DatabaseService);
+    await expect(
+      dbService.withAnonymousContext(async () => {
+        throw new Error('catalog query failure');
+      })
+    ).rejects.toThrow('catalog query failure');
+
+    expect(fake.queries.map((q) => q.text)).toEqual([
+      'BEGIN READ ONLY',
+      'SET LOCAL ROLE anon',
+      "SELECT set_config('statement_timeout', $1, true)",
+      'ROLLBACK'
+    ]);
+    expect(fake.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fake.mocks.release).toHaveBeenCalledWith();
+    await moduleRef.close();
+  });
+
+  it('discards pooled client when BEGIN READ ONLY fails (Error and non-Error) without masking original error', async () => {
+    const beginError = new Error('pooler reset during BEGIN READ ONLY');
+    const fakeErrorCase = createFakePool({
+      onQuery: (text) => {
+        if (text === 'BEGIN READ ONLY') {
+          throw beginError;
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef1 = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fakeErrorCase.pool)
+      .compile();
+
+    const dbService1 = moduleRef1.get(DatabaseService);
+    await expect(
+      dbService1.withAnonymousContext(async () => 'unreachable')
+    ).rejects.toBe(beginError);
+
+    expect(fakeErrorCase.queries.map((q) => q.text)).toEqual(['BEGIN READ ONLY']);
+    expect(fakeErrorCase.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fakeErrorCase.mocks.release).toHaveBeenCalledWith(beginError);
+    await moduleRef1.close();
+
+    const fakeNonErrorCase = createFakePool({
+      onQuery: (text) => {
+        if (text === 'BEGIN READ ONLY') {
+          throw 'string-anon-begin-failure';
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef2 = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fakeNonErrorCase.pool)
+      .compile();
+
+    const dbService2 = moduleRef2.get(DatabaseService);
+    await expect(
+      dbService2.withAnonymousContext(async () => 'unreachable')
+    ).rejects.toBe('string-anon-begin-failure');
+
+    expect(fakeNonErrorCase.queries.map((q) => q.text)).toEqual(['BEGIN READ ONLY']);
+    expect(fakeNonErrorCase.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fakeNonErrorCase.mocks.release.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    await moduleRef2.close();
+  });
+
+  it('discards pooled client when ROLLBACK fails in withAnonymousContext without masking original callback error', async () => {
+    const callbackError = new Error('original catalog failure');
+    const rollbackError = new Error('socket closed during ROLLBACK');
+    const fake = createFakePool({
+      onQuery: (text) => {
+        if (text === 'ROLLBACK') {
+          throw rollbackError;
+        }
+        return { rows: [] };
+      }
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule.forRoot(testConfig), DatabaseModule]
+    })
+      .overrideProvider(DATABASE_POOL)
+      .useValue(fake.pool)
+      .compile();
+
+    const dbService = moduleRef.get(DatabaseService);
+    await expect(
+      dbService.withAnonymousContext(async () => {
+        throw callbackError;
+      })
+    ).rejects.toBe(callbackError);
+
+    expect(fake.queries.map((q) => q.text)).toEqual([
+      'BEGIN READ ONLY',
+      'SET LOCAL ROLE anon',
+      "SELECT set_config('statement_timeout', $1, true)",
+      'ROLLBACK'
+    ]);
+    expect(fake.mocks.release).toHaveBeenCalledTimes(1);
+    expect(fake.mocks.release).toHaveBeenCalledWith(rollbackError);
+    await moduleRef.close();
+  });
 });

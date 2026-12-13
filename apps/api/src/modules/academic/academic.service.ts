@@ -34,10 +34,11 @@ export class AcademicService {
       if (query.pilotOnly === true) {
         return baseQuery
           .where(eq(institutions.isPilotActive, true))
-          .orderBy(asc(institutions.name));
+          .orderBy(asc(institutions.name))
+          .limit(query.limit);
       }
 
-      return baseQuery.orderBy(asc(institutions.name));
+      return baseQuery.orderBy(asc(institutions.name)).limit(query.limit);
     });
 
     return { items };
@@ -59,10 +60,11 @@ export class AcademicService {
       if (query.institutionId) {
         return baseQuery
           .where(eq(departments.institutionId, query.institutionId))
-          .orderBy(asc(departments.name));
+          .orderBy(asc(departments.name))
+          .limit(query.limit);
       }
 
-      return baseQuery.orderBy(asc(departments.name));
+      return baseQuery.orderBy(asc(departments.name)).limit(query.limit);
     });
 
     return { items };
@@ -89,10 +91,13 @@ export class AcademicService {
         .from(programmes);
 
       if (conditions.length > 0) {
-        return baseQuery.where(and(...conditions)).orderBy(asc(programmes.name));
+        return baseQuery
+          .where(and(...conditions))
+          .orderBy(asc(programmes.name))
+          .limit(query.limit);
       }
 
-      return baseQuery.orderBy(asc(programmes.name));
+      return baseQuery.orderBy(asc(programmes.name)).limit(query.limit);
     });
 
     return { items };
@@ -139,14 +144,17 @@ export class AcademicService {
             asc(courseOfferings.academicLevel),
             asc(courseOfferings.semester),
             asc(courseOfferings.courseCode)
-          );
+          )
+          .limit(query.limit);
       }
 
-      return baseQuery.orderBy(
-        asc(courseOfferings.academicLevel),
-        asc(courseOfferings.semester),
-        asc(courseOfferings.courseCode)
-      );
+      return baseQuery
+        .orderBy(
+          asc(courseOfferings.academicLevel),
+          asc(courseOfferings.semester),
+          asc(courseOfferings.courseCode)
+        )
+        .limit(query.limit);
     });
 
     return { items };

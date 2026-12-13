@@ -6,26 +6,44 @@ const optionalBooleanQuerySchema = z
   .transform((val) => val === 'true')
   .optional();
 
+export const DEFAULT_CATALOG_LIMIT = 100;
+export const MAX_CATALOG_LIMIT = 200;
+
+const catalogLimitQuerySchema = z.preprocess(
+  (val) => (val === undefined ? String(DEFAULT_CATALOG_LIMIT) : val),
+  z
+    .string()
+    .regex(/^[1-9]\d*$/, `limit must be an integer between 1 and ${MAX_CATALOG_LIMIT}`)
+    .transform((val) => Number(val))
+    .refine(
+      (num) => Number.isSafeInteger(num) && num >= 1 && num <= MAX_CATALOG_LIMIT,
+      `limit must be an integer between 1 and ${MAX_CATALOG_LIMIT}`
+    )
+);
+
 export const ACADEMIC_LEVEL_VALUES = ['100L', '200L', '300L', '400L', '500L'] as const;
 export const ACADEMIC_SEMESTER_VALUES = ['first', 'second'] as const;
 export const PROGRAMME_TYPE_VALUES = ['full_time', 'part_time'] as const;
 
 export const listInstitutionsQuerySchema = z
   .object({
-    pilotOnly: optionalBooleanQuerySchema
+    pilotOnly: optionalBooleanQuerySchema,
+    limit: catalogLimitQuerySchema
   })
   .strict();
 
 export const listDepartmentsQuerySchema = z
   .object({
-    institutionId: z.string().uuid('institutionId must be a valid UUID').optional()
+    institutionId: z.string().uuid('institutionId must be a valid UUID').optional(),
+    limit: catalogLimitQuerySchema
   })
   .strict();
 
 export const listProgrammesQuerySchema = z
   .object({
     departmentId: z.string().uuid('departmentId must be a valid UUID').optional(),
-    programmeType: z.enum(PROGRAMME_TYPE_VALUES).optional()
+    programmeType: z.enum(PROGRAMME_TYPE_VALUES).optional(),
+    limit: catalogLimitQuerySchema
   })
   .strict();
 
@@ -34,7 +52,8 @@ export const listCourseOfferingsQuerySchema = z
     programmeId: z.string().uuid('programmeId must be a valid UUID').optional(),
     academicLevel: z.enum(ACADEMIC_LEVEL_VALUES).optional(),
     semester: z.enum(ACADEMIC_SEMESTER_VALUES).optional(),
-    suggestedWeekOneOnly: optionalBooleanQuerySchema
+    suggestedWeekOneOnly: optionalBooleanQuerySchema,
+    limit: catalogLimitQuerySchema
   })
   .strict();
 

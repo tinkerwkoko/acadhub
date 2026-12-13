@@ -247,4 +247,70 @@ describe('AcademicModule public read-only catalog endpoints', () => {
 
     expect(recordedQueries).toHaveLength(0);
   });
+
+  it('applies default limit 100 and explicit limit values directly in Drizzle SQL across all four catalog endpoints', async () => {
+    const endpoints = [
+      { url: '/api/v1/academic/institutions', table: 'from "institutions"' },
+      { url: '/api/v1/academic/departments', table: 'from "departments"' },
+      { url: '/api/v1/academic/programmes', table: 'from "programmes"' },
+      { url: '/api/v1/academic/course-offerings', table: 'from "course_offerings"' }
+    ];
+
+    for (const endpoint of endpoints) {
+      recordedQueries = [];
+      const defaultRes = await app.inject({ method: 'GET', url: endpoint.url });
+      expect(defaultRes.statusCode).toBe(200);
+      const defaultSelect = recordedQueries.find((q) => q.text.toLowerCase().includes(endpoint.table));
+      expect(defaultSelect).toBeDefined();
+      expect(defaultSelect?.text.toLowerCase()).toContain('limit $');
+      expect(defaultSelect?.values).toContain(100);
+
+      recordedQueries = [];
+      const customRes = await app.inject({ method: 'GET', url: `${endpoint.url}?limit=25` });
+      expect(customRes.statusCode).toBe(200);
+      const customSelect = recordedQueries.find((q) => q.text.toLowerCase().includes(endpoint.table));
+      expect(customSelect).toBeDefined();
+      expect(customSelect?.text.toLowerCase()).toContain('limit $');
+      expect(customSelect?.values).toContain(25);
+    }
+
+    // Maximum allowed boundary (200) succeeds while preserving existing filters
+    recordedQueries = [];
+    const maxRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/academic/course-offerings?programmeId=${PROG_ID}&limit=200`
+    });
+    expect(maxRes.statusCode).toBe(200);
+    const maxSelect = recordedQueries.find((q) => q.text.toLowerCase().includes('from "course_offerings"'));
+    expect(maxSelect?.text.toLowerCase()).toContain('order by');
+    expect(maxSelect?.text.toLowerCase()).toContain('limit $');
+    expect(maxSelect?.values).toContain(PROG_ID);
+    expect(maxSelect?.values).toContain(200);
+  });
+
+  it('rejects zero, negative, non-integer, >200, and non-numeric limit values with 400 before touching the database', async () => {
+    const basePaths = [
+      '/api/v1/academic/institutions',
+      '/api/v1/academic/departments',
+      '/api/v1/academic/programmes',
+      '/api/v1/academic/course-offerings'
+    ];
+    const invalidLimits = ['0', '-1', '1.5', '201', 'abc', '', '01'];
+
+    for (const basePath of basePaths) {
+      for (const badLimit of invalidLimits) {
+        const res = await app.inject({
+          method: 'GET',
+          url: `${basePath}?limit=${encodeURIComponent(badLimit)}`
+        });
+        expect(res.statusCode).toBe(400);
+        const body = res.json() as { statusCode: number; error: string; message: string[] };
+        expect(body.statusCode).toBe(400);
+        expect(body.error).toBe('Bad Request');
+        expect(Array.isArray(body.message)).toBe(true);
+      }
+    }
+
+    expect(recordedQueries).toHaveLength(0);
+  });
 });

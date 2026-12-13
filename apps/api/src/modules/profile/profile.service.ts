@@ -125,22 +125,33 @@ export class ProfileService {
         }
       }
 
-      // 3. Persist validated academic FKs and 6-step onboarding completion strictly for user.id
+      // 3. Persist validated academic FKs and 6-step onboarding completion strictly for user.id.
+      // Only update optional preferences when explicitly supplied so existing values (or DB
+      // defaults on newly created profiles) are preserved when omitted.
+      const onboardingUpdate: Partial<typeof profiles.$inferInsert> = {
+        institutionId: input.institutionId,
+        departmentId: input.departmentId,
+        programmeId: input.programmeId,
+        academicLevel: input.academicLevel,
+        activeSemester: input.activeSemester,
+        onboardingCompletedSteps: ONBOARDING_TOTAL_STEPS,
+        onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
+        updatedAt: new Date()
+      };
+
+      if (input.studyStyle !== undefined) {
+        onboardingUpdate.studyStyle = input.studyStyle;
+      }
+      if (input.preferredSlot !== undefined) {
+        onboardingUpdate.preferredSlot = input.preferredSlot;
+      }
+      if (input.optInMatching !== undefined) {
+        onboardingUpdate.optInMatching = input.optInMatching;
+      }
+
       const updated = await tx
         .update(profiles)
-        .set({
-          institutionId: input.institutionId,
-          departmentId: input.departmentId,
-          programmeId: input.programmeId,
-          academicLevel: input.academicLevel,
-          activeSemester: input.activeSemester,
-          studyStyle: input.studyStyle,
-          preferredSlot: input.preferredSlot,
-          optInMatching: input.optInMatching,
-          onboardingCompletedSteps: ONBOARDING_TOTAL_STEPS,
-          onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
-          updatedAt: new Date()
-        })
+        .set(onboardingUpdate)
         .where(eq(profiles.id, user.id))
         .returning({ id: profiles.id });
 
@@ -148,18 +159,17 @@ export class ProfileService {
         throw new NotFoundException('Profile not found.');
       }
 
-      // 4. Sync initial course enrollments inside the same RLS transaction when supplied
-      if (uniqueOfferingIds !== undefined) {
+      // 4. When courseOfferingIds is explicitly supplied (validated non-empty), atomically
+      // replace the user's student_courses selection inside the same RLS transaction.
+      // Omitting courseOfferingIds preserves existing enrollments untouched.
+      if (uniqueOfferingIds !== undefined && uniqueOfferingIds.length > 0) {
         await tx.delete(studentCourses).where(eq(studentCourses.userId, user.id));
-
-        if (uniqueOfferingIds.length > 0) {
-          await tx.insert(studentCourses).values(
-            uniqueOfferingIds.map((courseOfferingId) => ({
-              userId: user.id,
-              courseOfferingId
-            }))
-          );
-        }
+        await tx.insert(studentCourses).values(
+          uniqueOfferingIds.map((courseOfferingId) => ({
+            userId: user.id,
+            courseOfferingId
+          }))
+        );
       }
 
       return this.loadProfileById(tx, user.id);
