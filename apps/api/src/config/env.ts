@@ -21,6 +21,7 @@ export interface ApiEnvConfig {
   host: string;
   port: number;
   corsOrigins: string[];
+  enableApiDocs: boolean;
   supabaseUrl: string;
   supabaseIssuer: string;
   supabaseJwksUrl: string;
@@ -260,6 +261,23 @@ export function buildPgPoolConfig(database: DatabaseEnvConfig): PoolConfig {
   };
 }
 
+function parseEnableApiDocs(rawValue: string | undefined, nodeEnv: string): boolean {
+  const normalized = (rawValue ?? '').trim().toLowerCase();
+  if (!normalized) {
+    // Safe default: disabled in production unless explicitly opted in.
+    return nodeEnv.toLowerCase() !== 'production';
+  }
+  if (normalized === 'true') {
+    return true;
+  }
+  if (normalized === 'false') {
+    return false;
+  }
+  throw new Error(
+    `Invalid ENABLE_API_DOCS "${rawValue}". Expected "true" or "false".`
+  );
+}
+
 export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig {
   const nodeEnv = (env.NODE_ENV ?? 'development').trim() || 'development';
   const host = (env.HOST ?? DEFAULT_API_HOST).trim() || DEFAULT_API_HOST;
@@ -279,6 +297,8 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
   if (corsOrigins.length === 0) {
     throw new Error('Invalid CORS_ORIGIN. Provide at least one allowed origin.');
   }
+
+  const enableApiDocs = parseEnableApiDocs(env.ENABLE_API_DOCS, nodeEnv);
 
   const supabaseUrl = parseSupabaseUrl(env.SUPABASE_URL);
   const supabaseIssuer = `${supabaseUrl}/auth/v1`;
@@ -301,6 +321,7 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
     host,
     port: parsedPort,
     corsOrigins,
+    enableApiDocs,
     supabaseUrl,
     supabaseIssuer,
     supabaseJwksUrl,

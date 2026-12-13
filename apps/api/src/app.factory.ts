@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
 import type { ApiEnvConfig } from './config/env';
+import { setupApiDocs } from './docs/openapi';
 
 export const API_GLOBAL_PREFIX = 'api/v1';
 
@@ -12,6 +13,9 @@ export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfi
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
   });
+  if (config.enableApiDocs) {
+    setupApiDocs(app);
+  }
   app.enableShutdownHooks();
 }
 
