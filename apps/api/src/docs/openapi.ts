@@ -24,8 +24,9 @@ export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObjec
     )
     .setVersion('1.0.0')
     .addTag('Health', 'Service availability endpoints')
+    .addTag('Academic', 'Public read-only academic catalog endpoints')
     .addTag('Auth', 'Authenticated session identity endpoints')
-    .addTag('Profile', 'Authenticated student profile endpoints')
+    .addTag('Profile', 'Authenticated student profile and onboarding endpoints')
     .addBearerAuth(
       {
         type: 'http',
