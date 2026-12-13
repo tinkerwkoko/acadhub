@@ -33,10 +33,13 @@ jobs:
       - name: Typecheck web app and Cloudflare Worker
         run: npm --workspace @acadhub/web run typecheck
 
+      - name: Typecheck API
+        run: npm --workspace @acadhub/api run typecheck
+
       - name: Run unit tests
         run: npm run test
 
-      - name: Build shared package and web PWA
+      - name: Build shared package, web PWA, and API
         run: npm run build
 
       - name: Security hygiene check (no plaintext local password storage)
