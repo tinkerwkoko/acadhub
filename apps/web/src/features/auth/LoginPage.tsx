@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
@@ -32,16 +33,19 @@ export function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setNeedsVerification(false);
-    if (!email.trim() || !password) {
-      setError('Enter your email address and password.');
+
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Enter your email address and password.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await loginWithPassword(email.trim(), password);
+      const res = await loginWithPassword(parsed.data.email, parsed.data.password);
       if (!res.ok) {
         setError(res.error ?? 'Unable to log in with those details.');
         if (res.needsVerification) setNeedsVerification(true);
@@ -55,19 +59,31 @@ export function LoginPage() {
   };
 
   const handleVerifyUnconfirmed = async () => {
+    if (submitting) return;
     const cleanEmail = email.trim();
-    if (supabase && cleanEmail) {
-      await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+    if (!supabase || !cleanEmail) {
+      setError('Authentication service is not configured.');
+      return;
     }
-    const knownName = getUnverifiedName(cleanEmail);
-    sessionStorage.setItem(
-      'acadhub_pending_signup',
-      JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student' })
-    );
-    showToast(`Fresh verification code sent to ${cleanEmail}`);
-    navigate(
-      `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
-    );
+    setSubmitting(true);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+      if (resendErr) {
+        setError(formatAuthError(resendErr.message));
+        return;
+      }
+      const knownName = getUnverifiedName(cleanEmail);
+      sessionStorage.setItem(
+        'acadhub_pending_signup',
+        JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student' })
+      );
+      showToast(`Fresh verification code sent to ${cleanEmail}`);
+      navigate(
+        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

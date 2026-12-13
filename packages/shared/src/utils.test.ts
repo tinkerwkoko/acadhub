@@ -21,6 +21,17 @@ describe('evaluatePasswordStrength', () => {
     expect(res.isValid).toBe(false);
   });
 
+  it('rejects passwords exceeding the 72-byte bcrypt limit without silent truncation', () => {
+    const overAscii = evaluatePasswordStrength(`Aa1${'a'.repeat(70)}`);
+    expect(overAscii.withinMaxBytes).toBe(false);
+    expect(overAscii.isValid).toBe(false);
+    expect(overAscii.label).toBe('Too long');
+
+    const overUtf8 = evaluatePasswordStrength(`Aa1${'🔐'.repeat(18)}`);
+    expect(overUtf8.withinMaxBytes).toBe(false);
+    expect(overUtf8.isValid).toBe(false);
+  });
+
   it('formats raw Supabase password policy errors into clean human copy', () => {
     expect(
       formatAuthError(

@@ -1,11 +1,18 @@
 import { z } from 'zod';
+import {
+  getUtf8ByteLength,
+  PASSWORD_MAX_BYTES,
+  PASSWORD_MAX_LENGTH_COPY,
+  PASSWORD_MIN_LENGTH
+} from './utils';
 
 export const passwordSchema = z
   .string()
-  .min(8, 'Password must be at least 8 characters')
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
   .regex(/[A-Z]/, 'Include at least 1 uppercase letter')
   .regex(/[a-z]/, 'Include at least 1 lowercase letter')
-  .regex(/[0-9]/, 'Include at least 1 number');
+  .regex(/[0-9]/, 'Include at least 1 number')
+  .refine((val) => getUtf8ByteLength(val) <= PASSWORD_MAX_BYTES, PASSWORD_MAX_LENGTH_COPY);
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
@@ -13,21 +20,25 @@ export const loginSchema = z.object({
 });
 
 export const signupSchema = z.object({
-  fullName: z.string().trim().min(2, 'Enter your full name').max(80),
+  fullName: z.string().trim().min(2, 'Enter your full name').max(80, 'Full name must be 80 characters or fewer'),
   email: z.string().trim().email('Enter a valid email address'),
   password: passwordSchema,
   acceptedNdpa: z.literal(true, {
-    errorMap: () => ({ message: 'Please accept the Terms of Use and NDPA Privacy Notice' })
+    errorMap: () => ({ message: 'Please tick the box to accept the Terms & Conditions and Privacy Policy.' })
   })
 });
 
 export const otpVerifySchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().email('Enter a valid email address'),
   token: z.string().regex(/^\d{6}$/, 'Enter the 6-digit verification code')
 });
 
+export const resetPasswordRequestSchema = z.object({
+  email: z.string().trim().email('Enter a valid account email address')
+});
+
 export const resetPasswordConfirmSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().email('Enter a valid account email address'),
   token: z.string().regex(/^\d{6}$/, 'Enter the 6-digit reset code'),
   newPassword: passwordSchema
 });

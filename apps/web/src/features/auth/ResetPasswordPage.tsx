@@ -1,12 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ACADHUB_CONFIG, evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } from '@acadhub/shared';
+import {
+  ACADHUB_CONFIG,
+  evaluatePasswordStrength,
+  formatAuthError,
+  otpVerifySchema,
+  PASSWORD_MAX_LENGTH_COPY,
+  PASSWORD_REQUIREMENT_COPY,
+  resetPasswordConfirmSchema,
+  resetPasswordRequestSchema
+} from '@acadhub/shared';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { createRecoveryOwnerToken, describeSignOutOutcome } from '../../lib/authLifecycle';
 import { supabase } from '../../lib/supabase';
 
 export function ResetPasswordPage() {
-  const { showToast } = useSession();
+  const {
+    showToast,
+    signOut,
+    verifyRecoveryOtp,
+    completeRecoveryPasswordUpdate,
+    handleResetPageUnmount,
+    clearRecoveryFlowIfOwner,
+    isRecoverySessionActive
+  } = useSession();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -15,7 +33,19 @@ export function ResetPasswordPage() {
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [newPassword, setNewPassword] = useState('');
   const [cooldown, setCooldown] = useState<number>(ACADHUB_CONFIG.otpResendCooldownSeconds);
+  const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [passwordUpdatedPendingSignOut, setPasswordUpdatedPendingSignOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Tracks whether THIS page actually established a temporary Supabase recovery session,
+  // whether the component is still mounted (StrictMode-safe), and a stable per-mount owner token.
+  const hasRecoverySessionRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const ownerTokenRef = useRef<string | null>(null);
+  if (!ownerTokenRef.current) {
+    ownerTokenRef.current = createRecoveryOwnerToken();
+  }
 
   useEffect(() => {
     if (step !== 2 || cooldown <= 0) return;
@@ -23,29 +53,51 @@ export function ResetPasswordPage() {
     return () => window.clearInterval(id);
   }, [step, cooldown]);
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      const hadLocalSession = hasRecoverySessionRef.current;
+      hasRecoverySessionRef.current = false;
+      void handleResetPageUnmount({ hasLocalRecoverySession: hadLocalSession });
+    };
+  }, [handleResetPageUnmount]);
+
   const handleSendReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
-    if (!email.trim()) {
-      setError('Enter your account email address.');
+
+    const parsed = resetPasswordRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Enter your account email address.');
       return;
     }
     if (!supabase) {
       setError('Authentication service is not configured.');
       return;
     }
-    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim());
-    if (resetErr) {
-      setError(formatAuthError(resetErr.message));
-      return;
+
+    setSubmitting(true);
+    try {
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
+      if (resetErr) {
+        setError(formatAuthError(resetErr.message));
+        return;
+      }
+      setEmail(parsed.data.email);
+      setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
+      setStep(2);
+    } finally {
+      setSubmitting(false);
     }
-    setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
-    setStep(2);
   };
 
   const handleVerifyResetCode = async () => {
+    if (submitting) return;
     const code = digits.join('');
-    if (code.length < 6) {
+    const parsed = otpVerifySchema.safeParse({ email, token: code });
+    if (!parsed.success) {
       setError('Enter the 6-digit reset code sent to your email.');
       return;
     }
@@ -54,21 +106,74 @@ export function ResetPasswordPage() {
       setError('Authentication service is not configured.');
       return;
     }
-    const { error: otpErr } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: code,
-      type: 'recovery'
-    });
-    if (otpErr) {
-      setError(formatAuthError(otpErr.message));
+
+    setSubmitting(true);
+    const ownerToken = ownerTokenRef.current!;
+    try {
+      const result = await verifyRecoveryOtp({
+        ownerToken,
+        email: parsed.data.email,
+        token: parsed.data.token,
+        isStillMounted: () => isMountedRef.current
+      });
+      if (!result.ok) {
+        if (!result.unmounted && isMountedRef.current) {
+          setError(result.error ?? 'Unable to verify reset code right now. Please try again.');
+        }
+        return;
+      }
+      hasRecoverySessionRef.current = true;
+      setStep(3);
+    } finally {
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleResendReset = async () => {
+    if (resending || submitting) return;
+    setError(null);
+
+    const parsed = resetPasswordRequestSchema.safeParse({ email });
+    if (!parsed.success) {
+      setError('Enter your account email address first.');
       return;
     }
-    setStep(3);
+    if (!supabase) {
+      setError('Authentication service is not configured.');
+      return;
+    }
+
+    setResending(true);
+    try {
+      const { error: resendErr } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
+      if (resendErr) {
+        setError(formatAuthError(resendErr.message));
+        return;
+      }
+      setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
+      showToast(`New reset code sent to ${parsed.data.email}`);
+    } finally {
+      setResending(false);
+    }
   };
 
   const handleSaveNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!evaluatePasswordStrength(newPassword).isValid) {
+    if (submitting) return;
+
+    const strength = evaluatePasswordStrength(newPassword);
+    if (!strength.withinMaxBytes) {
+      setError(PASSWORD_MAX_LENGTH_COPY);
+      return;
+    }
+    const parsed = resetPasswordConfirmSchema.safeParse({
+      email,
+      token: digits.join(''),
+      newPassword
+    });
+    if (!parsed.success || !strength.isValid) {
       setError(PASSWORD_REQUIREMENT_COPY);
       return;
     }
@@ -77,13 +182,90 @@ export function ResetPasswordPage() {
       setError('Authentication service is not configured.');
       return;
     }
-    const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
-    if (updateErr) {
-      setError(formatAuthError(updateErr.message));
-      return;
+
+    setSubmitting(true);
+    try {
+      const updateRes = await completeRecoveryPasswordUpdate({
+        newPassword: parsed.data.newPassword,
+        isStillMounted: () => isMountedRef.current
+      });
+      if (!updateRes.ok || !updateRes.signOutResult) {
+        if (isMountedRef.current) {
+          setError(updateRes.error ?? 'Unable to update password right now.');
+        }
+        return;
+      }
+
+      const signOutResult = updateRes.signOutResult;
+      const outcomeMessage = describeSignOutOutcome(signOutResult, 'password_reset');
+
+      if (signOutResult.status === 'failed') {
+        showToast(outcomeMessage);
+        if (isMountedRef.current) {
+          setPasswordUpdatedPendingSignOut(true);
+          setError(outcomeMessage);
+        }
+        return;
+      }
+
+      hasRecoverySessionRef.current = false;
+      showToast(outcomeMessage);
+      if (updateRes.stillMounted && isMountedRef.current) {
+        navigate('/auth/login', { replace: true });
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
     }
-    showToast('Password updated. You can now log in.');
-    navigate('/auth/login', { replace: true });
+  };
+
+  const handleRetryPostResetSignOut = async () => {
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const signOutResult = await signOut({ scope: 'global', silent: true });
+      const outcomeMessage = describeSignOutOutcome(signOutResult, 'password_reset');
+      if (signOutResult.status === 'failed') {
+        setError(outcomeMessage);
+        showToast(outcomeMessage);
+        return;
+      }
+      hasRecoverySessionRef.current = false;
+      setPasswordUpdatedPendingSignOut(false);
+      showToast(outcomeMessage);
+      if (isMountedRef.current) {
+        navigate('/auth/login', { replace: true });
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleCancelRecoveryStep = async () => {
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (hasRecoverySessionRef.current || isRecoverySessionActive()) {
+        const signOutResult = await signOut({ scope: 'local', silent: true });
+        if (!signOutResult.localCleared) {
+          setError('Unable to end the temporary recovery session cleanly. Please try again or close this tab.');
+          return;
+        }
+        hasRecoverySessionRef.current = false;
+      } else if (ownerTokenRef.current) {
+        clearRecoveryFlowIfOwner(ownerTokenRef.current);
+      }
+      navigate('/auth/login', { replace: true });
+    } finally {
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
+    }
   };
 
   return (
@@ -121,9 +303,10 @@ export function ResetPasswordPage() {
             {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
             <button
               type="submit"
-              className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
             >
-              Send reset code
+              {submitting ? 'Sending code...' : 'Send reset code'}
             </button>
           </form>
         </>
@@ -134,17 +317,23 @@ export function ResetPasswordPage() {
           <div className="flex items-center justify-between text-xs font-semibold">
             <button
               type="button"
+              disabled={submitting || resending}
               onClick={() => {
                 setError(null);
                 setStep(1);
               }}
-              className="text-wine hover:underline cursor-pointer"
+              className="text-wine hover:underline disabled:opacity-50 cursor-pointer"
             >
               ← Back
             </button>
-            <Link to="/auth/login" className="text-slateWarm hover:text-ink">
+            <button
+              type="button"
+              disabled={submitting || resending}
+              onClick={() => navigate('/auth/login')}
+              className="text-slateWarm hover:text-ink disabled:opacity-50 cursor-pointer"
+            >
               Cancel &amp; log in
-            </Link>
+            </button>
           </div>
 
           <div className="text-center">
@@ -175,10 +364,11 @@ export function ResetPasswordPage() {
           {error ? <p className="text-xs font-semibold text-wine text-center">{error}</p> : null}
           <button
             type="button"
+            disabled={submitting}
             onClick={() => void handleVerifyResetCode()}
-            className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+            className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
           >
-            Verify code
+            {submitting ? 'Verifying code...' : 'Verify code'}
           </button>
           <div className="text-center">
             {cooldown > 0 ? (
@@ -188,14 +378,11 @@ export function ResetPasswordPage() {
             ) : (
               <button
                 type="button"
-                onClick={async () => {
-                  if (supabase && email) await supabase.auth.resetPasswordForEmail(email.trim());
-                  setCooldown(ACADHUB_CONFIG.otpResendCooldownSeconds);
-                  showToast(`New reset code sent to ${email}`);
-                }}
-                className="text-xs font-semibold text-wine hover:underline cursor-pointer"
+                disabled={resending || submitting}
+                onClick={() => void handleResendReset()}
+                className="text-xs font-semibold text-wine hover:underline disabled:opacity-50 cursor-pointer"
               >
-                Resend code
+                {resending ? 'Sending fresh code...' : 'Resend code'}
               </button>
             )}
           </div>
@@ -205,9 +392,14 @@ export function ResetPasswordPage() {
       {step === 3 ? (
         <>
           <div>
-            <Link to="/auth/login" className="text-xs font-semibold text-wine hover:underline mb-3 inline-block">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleCancelRecoveryStep()}
+              className="text-xs font-semibold text-wine hover:underline disabled:opacity-50 mb-3 inline-block cursor-pointer"
+            >
               ← Back to log in
-            </Link>
+            </button>
             <h1 className="font-serif text-3xl font-semibold text-ink">Choose a new password</h1>
             <p className="mt-1.5 text-sm text-slateWarm">
               {PASSWORD_REQUIREMENT_COPY}
@@ -224,12 +416,24 @@ export function ResetPasswordPage() {
               showStrength
             />
             {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
-            >
-              Update password &amp; Log in
-            </button>
+            {passwordUpdatedPendingSignOut ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleRetryPostResetSignOut()}
+                className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+              >
+                {submitting ? 'Signing out...' : 'Retry sign out'}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+              >
+                {submitting ? 'Updating password...' : 'Update password & Log in'}
+              </button>
+            )}
           </form>
         </>
       ) : null}

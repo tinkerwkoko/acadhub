@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
-import { ACADHUB_CONFIG, formatAuthError } from '@acadhub/shared';
+import { ACADHUB_CONFIG, formatAuthError, otpVerifySchema } from '@acadhub/shared';
 import { useSession } from '../../context/SessionContext';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
@@ -66,12 +66,13 @@ export function VerifyOtpPage() {
 
   const handleDone = async () => {
     const code = digits.join('');
-    if (code.length < 6) {
-      setError('Enter all 6 digits from your verification email.');
-      return;
-    }
-    if (!email) {
-      setError('Missing signup email. Please start from Create Account.');
+    const parsed = otpVerifySchema.safeParse({ email, token: code });
+    if (!parsed.success) {
+      setError(
+        !email
+          ? 'Missing signup email. Please start from Create Account.'
+          : (parsed.error.issues[0]?.message ?? 'Enter all 6 digits from your verification email.')
+      );
       return;
     }
     if (!supabase) {
@@ -81,8 +82,8 @@ export function VerifyOtpPage() {
 
     setError(null);
     const { data, error: otpErr } = await supabase.auth.verifyOtp({
-      email,
-      token: code,
+      email: parsed.data.email,
+      token: parsed.data.token,
       type: 'signup'
     });
     if (otpErr) {

@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { evaluatePasswordStrength, formatAuthError, PASSWORD_REQUIREMENT_COPY } from '@acadhub/shared';
+import {
+  evaluatePasswordStrength,
+  formatAuthError,
+  PASSWORD_MAX_LENGTH_COPY,
+  PASSWORD_REQUIREMENT_COPY,
+  signupSchema
+} from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
@@ -29,43 +35,64 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
 
   const goVerifyUnconfirmed = async () => {
+    if (submitting) return;
     const cleanEmail = email.trim();
     const knownName = fullName.trim() || getUnverifiedName(cleanEmail) || cleanEmail.split('@')[0] || 'Student';
-    if (supabase && cleanEmail) {
-      await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+    if (!supabase || !cleanEmail) {
+      setError('Authentication service is not configured.');
+      return;
     }
-    sessionStorage.setItem(
-      'acadhub_pending_signup',
-      JSON.stringify({ email: cleanEmail, fullName: knownName })
-    );
-    showToast(`Fresh verification code sent to ${cleanEmail}`);
-    navigate(
-      `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
-    );
+    setSubmitting(true);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({ type: 'signup', email: cleanEmail });
+      if (resendErr) {
+        setError(formatAuthError(resendErr.message));
+        return;
+      }
+      sessionStorage.setItem(
+        'acadhub_pending_signup',
+        JSON.stringify({ email: cleanEmail, fullName: knownName })
+      );
+      showToast(`Fresh verification code sent to ${cleanEmail}`);
+      navigate(
+        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
     const strength = evaluatePasswordStrength(password);
     setUnverifiedNotice(false);
 
-    if (!cleanName) {
-      setError('Please enter your full name.');
+    if (!strength.withinMaxBytes) {
+      setError(PASSWORD_MAX_LENGTH_COPY);
       return;
     }
-    if (!strength.isValid) {
-      setError(PASSWORD_REQUIREMENT_COPY);
-      return;
-    }
-    if (!accepted) {
-      setError('Please tick the box to accept the Terms & Conditions and Privacy Policy.');
+
+    const parsed = signupSchema.safeParse({
+      fullName: cleanName,
+      email: cleanEmail,
+      password,
+      acceptedNdpa: accepted
+    });
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      if (firstIssue?.path[0] === 'password') {
+        setError(PASSWORD_REQUIREMENT_COPY);
+      } else {
+        setError(firstIssue?.message ?? 'Please check your details and try again.');
+      }
       return;
     }
 
     // Recognize previously registered but unverified email
-    if (isUnverifiedEmail(cleanEmail)) {
+    if (isUnverifiedEmail(parsed.data.email)) {
       setError(null);
       setUnverifiedNotice(true);
       return;
@@ -80,11 +107,11 @@ export function SignupPage() {
     setSubmitting(true);
     try {
       const { data, error: signUpErr } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password,
+        email: parsed.data.email,
+        password: parsed.data.password,
         options: {
           emailRedirectTo: `${window.location.origin}/onboarding`,
-          data: { full_name: cleanName }
+          data: { full_name: parsed.data.fullName }
         }
       });
       if (signUpErr) {
@@ -96,16 +123,16 @@ export function SignupPage() {
         setError('An account with this email already exists. Please log in instead.');
         return;
       }
-      showToast(`Verification code sent to ${cleanEmail}`);
+      showToast(`Verification code sent to ${parsed.data.email}`);
 
-      markEmailUnverified(cleanEmail, cleanName);
+      markEmailUnverified(parsed.data.email, parsed.data.fullName);
       sessionStorage.setItem(
         'acadhub_pending_signup',
-        JSON.stringify({ email: cleanEmail, fullName: cleanName })
+        JSON.stringify({ email: parsed.data.email, fullName: parsed.data.fullName })
       );
 
       navigate(
-        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(cleanName)}&next=${encodeURIComponent(nextUrl)}`
+        `/auth/verify?email=${encodeURIComponent(parsed.data.email)}&name=${encodeURIComponent(parsed.data.fullName)}&next=${encodeURIComponent(nextUrl)}`
       );
     } finally {
       setSubmitting(false);

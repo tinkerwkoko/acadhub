@@ -79,9 +79,12 @@ export function PasswordInput({
             <span className="text-[11px] font-bold text-wine">{strength.label}</span>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-            <span className={strength.hasMinLength ? 'text-wine font-semibold' : 'text-stoneWarm'}>
-              {strength.hasMinLength ? '✓ ' : '• '}8+ characters
+            <span className={strength.hasMinLength && strength.withinMaxBytes ? 'text-wine font-semibold' : 'text-stoneWarm'}>
+              {strength.hasMinLength && strength.withinMaxBytes ? '✓ ' : '• '}8 to 72 characters
             </span>
+            {!strength.withinMaxBytes ? (
+              <span className="text-wine font-semibold">• Exceeds 72-byte limit</span>
+            ) : null}
             <span className={strength.hasUppercase ? 'text-wine font-semibold' : 'text-stoneWarm'}>
               {strength.hasUppercase ? '✓ ' : '• '}1 uppercase letter
             </span>
