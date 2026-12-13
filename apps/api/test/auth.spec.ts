@@ -35,6 +35,7 @@ function buildTestConfig(overrides?: Partial<ApiEnvConfig>): ApiEnvConfig {
     host: DEFAULT_API_HOST,
     port: DEFAULT_API_PORT,
     corsOrigins: [DEFAULT_CORS_ORIGIN],
+    enableApiDocs: false,
     supabaseUrl: TEST_SUPABASE_URL,
     supabaseIssuer: TEST_ISSUER,
     supabaseJwksUrl: `${TEST_SUPABASE_URL}/auth/v1/.well-known/jwks.json`,
