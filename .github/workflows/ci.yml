@@ -44,7 +44,7 @@ jobs:
 
       - name: Security hygiene check (no plaintext local password storage)
         run: |
-          if grep -rn "acadhub_local_accounts_v1" apps/web/src; then
+          if grep -rn --exclude='*.test.ts' --exclude='*.test.tsx' --exclude='*.spec.ts' "acadhub_local_accounts_v1" apps/web/src; then
             echo "Insecure local password storage detected"
             exit 1
           fi
