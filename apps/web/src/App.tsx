@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useSession } from './context/SessionContext';
 import { AppLayout } from './layouts/AppLayout';
@@ -42,9 +42,42 @@ function ScrollToTop() {
   return null;
 }
 
+/**
+ * Terminates an abandoned temporary recovery session if the user navigates
+ * away from /auth/reset-password before completing the password update.
+ * Uses a previous-pathname ref so initial mount and React StrictMode effect
+ * replay never terminate an active recovery session or touch ordinary sessions.
+ */
+function RecoveryRouteGuard() {
+  const { pathname } = useLocation();
+  const { handleRecoveryRouteChange } = useSession();
+  const prevPathRef = useRef<string>(pathname);
+
+  useEffect(() => {
+    const prevPath = prevPathRef.current;
+    if (prevPath !== pathname) {
+      prevPathRef.current = pathname;
+      void handleRecoveryRouteChange(prevPath, pathname);
+    }
+  }, [pathname, handleRecoveryRouteChange]);
+
+  return null;
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useSession();
+  const { isAuthenticated, authLoading } = useSession();
   const location = useLocation();
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-body flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+          <p className="text-xs font-medium text-slateWarm">Restoring your session...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     const next = encodeURIComponent(location.pathname + location.search);
@@ -57,6 +90,7 @@ export function App() {
   return (
     <>
       <ScrollToTop />
+      <RecoveryRouteGuard />
       <Routes>
         {/* Public Marketing & Info Site */}
         <Route element={<PublicLayout />}>

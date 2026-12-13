@@ -7,11 +7,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "cf:dev": "wrangler dev",
     "cf:dry-run": "npm run build && wrangler deploy --dry-run",
-    "cf:deploy": "npm run build && wrangler deploy"
+    "cf:deploy": "npm run build && wrangler deploy",
+    "cf:dry-run:staging": "npm run build && wrangler deploy --config wrangler.staging.jsonc --dry-run",
+    "cf:deploy:staging": "npm run build && wrangler deploy --config wrangler.staging.jsonc"
   },
   "dependencies": {
     "@acadhub/shared": "*",

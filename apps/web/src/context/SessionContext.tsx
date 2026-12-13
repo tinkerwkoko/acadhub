@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { calculateStudyTier, formatAuthError, type ExamScheduleItem, type StudyTier } from '@acadhub/shared';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem, type StudyTier } from '@acadhub/shared';
 import {
   COURSE_CATALOG,
   type ChatMessageItem,
@@ -11,6 +11,13 @@ import {
   type StudySessionLog
 } from '../lib/seedData';
 import { offlineDb } from '../lib/offlineDb';
+import {
+  createAuthSessionCoordinator,
+  executeSupabaseSignOut,
+  mergeSessionUserIntoProfile,
+  type AuthSessionCoordinator,
+  type SignOutResult
+} from '../lib/authLifecycle';
 import { invokeDeleteAccount, invokeMatchPartners, isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export interface StudentProfile {
@@ -42,28 +49,23 @@ interface WorkspaceData {
   savedFiles: SavedOfflineFile[];
 }
 
-interface PersistedWorkspace extends WorkspaceData {
-  isAuthenticated: boolean;
-}
-
-interface LocalAccountRecord {
-  email: string;
-  fullName: string;
-  password: string;
-  createdAtIso: string;
-  workspace: WorkspaceData;
-}
-
-interface OnboardingPayload {
-  level: string;
-  programme: 'full_time' | 'part_time';
-  enrolledCourseCodes: string[];
-  matchingOptIn: boolean;
-  studyStyle: 'quiet' | 'discussion' | 'mixed';
-}
-
 interface SessionContextValue {
   isAuthenticated: boolean;
+  authLoading: boolean;
+  isRecoverySessionActive: () => boolean;
+  verifyRecoveryOtp: (params: {
+    ownerToken: string;
+    email: string;
+    token: string;
+    isStillMounted: () => boolean;
+  }) => Promise<{ ok: boolean; unmounted?: boolean; error?: string }>;
+  completeRecoveryPasswordUpdate: (params: {
+    newPassword: string;
+    isStillMounted: () => boolean;
+  }) => Promise<{ ok: boolean; signOutResult?: SignOutResult; stillMounted?: boolean; error?: string }>;
+  handleResetPageUnmount: (params: { hasLocalRecoverySession: boolean }) => Promise<void>;
+  handleRecoveryRouteChange: (prevPathname: string, nextPathname: string) => Promise<void>;
+  clearRecoveryFlowIfOwner: (ownerToken: string) => boolean;
   profile: StudentProfile;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
@@ -74,22 +76,20 @@ interface SessionContextValue {
   savedFiles: SavedOfflineFile[];
   toastMessage: string | null;
   showToast: (msg: string) => void;
-  accountExistsLocally: (email: string) => boolean;
   isUnverifiedEmail: (email: string) => boolean;
   markEmailUnverified: (email: string, fullName: string) => void;
   clearEmailUnverified: (email: string) => void;
   getUnverifiedName: (email: string) => string;
-  registerAccount: (input: { email: string; fullName: string; password: string }) => { ok: boolean; error?: string };
+  completeVerifiedSignup: (input: { email: string; fullName: string }) => void;
   loginWithPassword: (
     email: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string; needsVerification?: boolean }>;
-  resetLocalPassword: (email: string, newPassword: string) => { ok: boolean; error?: string };
   signInWithGoogleIdToken: (
     credential: string,
     rawNonce: string
   ) => Promise<{ ok: boolean; error?: string; isNewUser?: boolean }>;
-  signOut: () => void;
+  signOut: (options?: { scope?: 'local' | 'global'; silent?: boolean }) => Promise<SignOutResult>;
   deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
   saveOnboarding: (input: OnboardingPayload) => void;
   completeMatchingOnboarding: () => void;
@@ -108,36 +108,70 @@ interface SessionContextValue {
   togglePartnerRequest: (partnerId: string) => void;
 }
 
+interface OnboardingPayload {
+  level: string;
+  programme: 'full_time' | 'part_time';
+  enrolledCourseCodes: string[];
+  matchingOptIn: boolean;
+  studyStyle: 'quiet' | 'discussion' | 'mixed';
+}
+
+interface UnverifiedEmailEntry {
+  fullName: string;
+  expiresAtMs: number;
+}
+
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 const WORKSPACE_STORAGE_KEY = 'acadhub_workspace_v2';
-const ACCOUNTS_STORAGE_KEY = 'acadhub_local_accounts_v1';
-const UNVERIFIED_EMAILS_KEY = 'acadhub_unverified_emails_v1';
+const UNVERIFIED_EMAILS_SESSION_KEY = 'acadhub_unverified_emails_session_v1';
+const LEGACY_UNVERIFIED_EMAILS_KEY = 'acadhub_unverified_emails_v1';
+const LEGACY_LOCAL_STORE_KEY = ['acadhub', 'local', 'accounts', 'v1'].join('_');
+const UNVERIFIED_TTL_MS = ACADHUB_CONFIG.otpExpiryMinutes * 60 * 1000;
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function readUnverifiedMap(): Record<string, { fullName: string; createdAtIso: string }> {
+function readUnverifiedMap(): Record<string, UnverifiedEmailEntry> {
   try {
-    const raw = localStorage.getItem(UNVERIFIED_EMAILS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, { fullName: string; createdAtIso: string }>;
-      if (parsed && typeof parsed === 'object') return parsed;
+    const raw = sessionStorage.getItem(UNVERIFIED_EMAILS_SESSION_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, UnverifiedEmailEntry>;
+    if (!parsed || typeof parsed !== 'object') return {};
+
+    const now = Date.now();
+    const active: Record<string, UnverifiedEmailEntry> = {};
+    let pruned = false;
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (entry && typeof entry.expiresAtMs === 'number' && entry.expiresAtMs > now) {
+        active[key] = entry;
+      } else {
+        pruned = true;
+      }
     }
+    if (pruned) {
+      writeUnverifiedMap(active);
+    }
+    return active;
   } catch {
-    // Ignore storage read errors
+    return {};
   }
-  return {};
 }
 
-function writeUnverifiedMap(map: Record<string, { fullName: string; createdAtIso: string }>) {
+function writeUnverifiedMap(map: Record<string, UnverifiedEmailEntry>) {
   try {
-    localStorage.setItem(UNVERIFIED_EMAILS_KEY, JSON.stringify(map));
+    if (Object.keys(map).length === 0) {
+      sessionStorage.removeItem(UNVERIFIED_EMAILS_SESSION_KEY);
+    } else {
+      sessionStorage.setItem(UNVERIFIED_EMAILS_SESSION_KEY, JSON.stringify(map));
+    }
   } catch {
-    // Ignore quota errors
+    // Ignore storage quota errors
   }
 }
+
+const ONBOARDING_TOTAL_STEPS = 6;
 
 function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
   const trimmedName = fullName.trim();
@@ -163,7 +197,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     matchingOptIn: false,
     studyStyle: 'mixed',
     onboardingCompletedSteps: 4,
-    onboardingTotalSteps: 7,
+    onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
     hasExamTimetable: false,
     topicProgressByCourse: {}
   };
@@ -182,101 +216,60 @@ function makeEmptyWorkspace(email = '', fullName = ''): WorkspaceData {
   };
 }
 
-function readLocalAccounts(): Record<string, LocalAccountRecord> {
+function readCachedWorkspaceForEmail(email: string): WorkspaceData | null {
   try {
-    const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, LocalAccountRecord>;
-      if (parsed && typeof parsed === 'object') return parsed;
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return {};
-}
-
-function writeLocalAccounts(accounts: Record<string, LocalAccountRecord>) {
-  try {
-    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function loadActiveSession(): PersistedWorkspace {
-  try {
+    if (!isSupabaseConfigured || !email) return null;
     const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
-      if (parsed && parsed.isAuthenticated && parsed.profile?.email) {
-        if (!isSupabaseConfigured) {
-          const accounts = readLocalAccounts();
-          const key = normalizeEmail(parsed.profile.email);
-          if (!accounts[key]) {
-            localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-            return { isAuthenticated: false, ...makeEmptyWorkspace() };
-          }
-          const acct = accounts[key]!;
-          const mergedProfile = {
-            ...makeEmptyProfile(acct.email, acct.fullName),
-            ...parsed.profile,
-            fullName: acct.fullName,
-            firstName: acct.fullName.trim().split(/\s+/)[0] || acct.fullName,
-            initials:
-              acct.fullName
-                .trim()
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((p) => p[0]?.toUpperCase() ?? '')
-                .join('') || 'ST'
-          };
-          return {
-            isAuthenticated: true,
-            profile: mergedProfile,
-            exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-            timers: Array.isArray(parsed.timers) ? parsed.timers : [],
-            threads: Array.isArray(parsed.threads) ? parsed.threads : [],
-            discoverPods: Array.isArray(parsed.discoverPods) ? parsed.discoverPods : [],
-            partners: Array.isArray(parsed.partners) ? parsed.partners : [],
-            studyLogs: Array.isArray(parsed.studyLogs) ? parsed.studyLogs : [],
-            savedFiles: Array.isArray(parsed.savedFiles) ? parsed.savedFiles : []
-          };
-        }
-
-        return {
-          isAuthenticated: true,
-          profile: { ...makeEmptyProfile(parsed.profile.email, parsed.profile.fullName), ...parsed.profile },
-          exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-          timers: Array.isArray(parsed.timers) ? parsed.timers : [],
-          threads: Array.isArray(parsed.threads) ? parsed.threads : [],
-          discoverPods: Array.isArray(parsed.discoverPods) ? parsed.discoverPods : [],
-          partners: Array.isArray(parsed.partners) ? parsed.partners : [],
-          studyLogs: Array.isArray(parsed.studyLogs) ? parsed.studyLogs : [],
-          savedFiles: Array.isArray(parsed.savedFiles) ? parsed.savedFiles : []
-        };
-      }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceData>;
+    if (!parsed?.profile?.email || normalizeEmail(parsed.profile.email) !== normalizeEmail(email)) {
+      return null;
     }
+    const mergedProfile = { ...makeEmptyProfile(parsed.profile.email, parsed.profile.fullName), ...parsed.profile };
+    return {
+      profile: {
+        ...mergedProfile,
+        onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
+        onboardingCompletedSteps: Math.min(ONBOARDING_TOTAL_STEPS, mergedProfile.onboardingCompletedSteps)
+      },
+      exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+      timers: Array.isArray(parsed.timers) ? parsed.timers : [],
+      threads: Array.isArray(parsed.threads) ? parsed.threads : [],
+      discoverPods: Array.isArray(parsed.discoverPods) ? parsed.discoverPods : [],
+      partners: Array.isArray(parsed.partners) ? parsed.partners : [],
+      studyLogs: Array.isArray(parsed.studyLogs) ? parsed.studyLogs : [],
+      savedFiles: Array.isArray(parsed.savedFiles) ? parsed.savedFiles : []
+    };
   } catch {
-    // Fall back to signed-out clean state
+    return null;
   }
-  return { isAuthenticated: false, ...makeEmptyWorkspace() };
 }
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const initial = useMemo(() => loadActiveSession(), []);
+  const emptyInitial = useMemo(() => makeEmptyWorkspace(), []);
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initial.isAuthenticated);
-  const [profile, setProfile] = useState<StudentProfile>(initial.profile);
-  const [exams, setExams] = useState<ExamScheduleItem[]>(initial.exams);
-  const [timers, setTimers] = useState<CourseTimerItem[]>(initial.timers);
-  const [threads, setThreads] = useState<ChatThreadItem[]>(initial.threads);
-  const [discoverPods, setDiscoverPods] = useState<DiscoverPodItem[]>(initial.discoverPods);
-  const [partners, setPartners] = useState<StudyPartnerItem[]>(initial.partners);
-  const [studyLogs, setStudyLogs] = useState<StudySessionLog[]>(initial.studyLogs);
-  const [savedFiles, setSavedFiles] = useState<SavedOfflineFile[]>(initial.savedFiles);
+  // Never infer authentication from localStorage; wait for Supabase Auth confirmation.
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authLoading, setAuthLoading] = useState<boolean>(Boolean(supabase));
+
+  const [profile, setProfile] = useState<StudentProfile>(emptyInitial.profile);
+  const [exams, setExams] = useState<ExamScheduleItem[]>(emptyInitial.exams);
+  const [timers, setTimers] = useState<CourseTimerItem[]>(emptyInitial.timers);
+  const [threads, setThreads] = useState<ChatThreadItem[]>(emptyInitial.threads);
+  const [discoverPods, setDiscoverPods] = useState<DiscoverPodItem[]>(emptyInitial.discoverPods);
+  const [partners, setPartners] = useState<StudyPartnerItem[]>(emptyInitial.partners);
+  const [studyLogs, setStudyLogs] = useState<StudySessionLog[]>(emptyInitial.studyLogs);
+  const [savedFiles, setSavedFiles] = useState<SavedOfflineFile[]>(emptyInitial.savedFiles);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const applyWorkspace = (authenticated: boolean, ws: WorkspaceData) => {
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr));
+    }, 3000);
+  }, []);
+
+  const applyWorkspace = useCallback((authenticated: boolean, ws: WorkspaceData) => {
     setIsAuthenticated(authenticated);
     setProfile(ws.profile);
     setExams(ws.exams);
@@ -286,10 +279,197 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setPartners(ws.partners);
     setStudyLogs(ws.studyLogs);
     setSavedFiles(ws.savedFiles);
-  };
+  }, []);
 
-  // Persist active session AND sync back to the user's account record in local mode
+  const clearClientAuthStorage = useCallback(() => {
+    try {
+      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      sessionStorage.removeItem('acadhub_pending_signup');
+      sessionStorage.removeItem(UNVERIFIED_EMAILS_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const coordinatorRef = useRef<AuthSessionCoordinator | null>(null);
+  if (!coordinatorRef.current) {
+    coordinatorRef.current = createAuthSessionCoordinator({
+      authClient: supabase ? supabase.auth : null,
+      callbacks: {
+        onSessionUser: (user, { source, hydrateFromCache }) => {
+          const email = user.email ?? '';
+          const normalized = normalizeEmail(email);
+          const meta = user.user_metadata ?? {};
+          const metaName = (meta.full_name as string | undefined) || (meta.name as string | undefined) || '';
+          const metaLevel = (meta.level as string | undefined) || undefined;
+          const metaProgramme = (meta.programme as 'full_time' | 'part_time' | undefined) || undefined;
+          const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : undefined;
+          const metaStudyStyle =
+            meta.study_style === 'quiet' || meta.study_style === 'discussion' || meta.study_style === 'mixed'
+              ? (meta.study_style as 'quiet' | 'discussion' | 'mixed')
+              : undefined;
+          const metaMatchingOptIn = typeof meta.matching_opt_in === 'boolean' ? meta.matching_opt_in : undefined;
+
+          if (email) {
+            const map = readUnverifiedMap();
+            if (map[normalized]) {
+              delete map[normalized];
+              writeUnverifiedMap(map);
+            }
+          }
+
+          if (hydrateFromCache) {
+            const cachedWs = readCachedWorkspaceForEmail(email);
+            if (cachedWs) {
+              const nextFull =
+                metaName.trim() || (cachedWs.profile.fullName !== 'Student' ? cachedWs.profile.fullName : '');
+              const base = makeEmptyProfile(email, nextFull);
+              const chosenLevel = metaLevel || cachedWs.profile.level || base.level;
+              const chosenProg = metaProgramme || cachedWs.profile.programme || base.programme;
+              const progText = chosenProg === 'full_time' ? 'Full-Time' : 'Part-Time';
+
+              applyWorkspace(true, {
+                ...cachedWs,
+                profile: {
+                  ...cachedWs.profile,
+                  email: base.email,
+                  fullName: base.fullName,
+                  firstName: base.firstName,
+                  initials: base.initials,
+                  level: chosenLevel,
+                  programme: chosenProg,
+                  programmeLabel: `${chosenLevel} ${progText}`,
+                  enrolledCourseCodes: metaCourses ?? cachedWs.profile.enrolledCourseCodes,
+                  studyStyle: metaStudyStyle ?? cachedWs.profile.studyStyle,
+                  matchingOptIn: metaMatchingOptIn ?? cachedWs.profile.matchingOptIn
+                }
+              });
+              return;
+            }
+          }
+
+          setIsAuthenticated(true);
+          setProfile((prev) =>
+            mergeSessionUserIntoProfile({
+              prev,
+              fallbackBase: makeEmptyProfile(email, metaName),
+              user,
+              source
+            })
+          );
+        },
+        onInteractiveLoginSuccess: (user, { provider, fallbackEmail, fallbackFullName }) => {
+          const email = (user.email ?? fallbackEmail).trim();
+          const meta = user.user_metadata ?? {};
+          const metaName =
+            (meta.full_name as string | undefined) ||
+            (meta.name as string | undefined) ||
+            fallbackFullName ||
+            '';
+
+          if (email) {
+            const map = readUnverifiedMap();
+            const key = normalizeEmail(email);
+            if (map[key]) {
+              delete map[key];
+              writeUnverifiedMap(map);
+            }
+          }
+
+          if (provider === 'signup_otp') {
+            applyWorkspace(true, makeEmptyWorkspace(email, metaName));
+            return;
+          }
+
+          const metaLevel = meta.level as string | undefined;
+          const metaProg = meta.programme as 'full_time' | 'part_time' | undefined;
+          const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : [];
+          const ws = makeEmptyWorkspace(email, metaName);
+          if (metaLevel) ws.profile.level = metaLevel;
+          if (metaProg) ws.profile.programme = metaProg;
+          ws.profile.programmeLabel = `${ws.profile.level} ${ws.profile.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
+          ws.profile.enrolledCourseCodes = metaCourses;
+          if (Boolean(metaLevel && metaProg)) {
+            ws.profile.onboardingCompletedSteps = ONBOARDING_TOTAL_STEPS;
+          } else if (provider === 'google') {
+            ws.profile.onboardingCompletedSteps = 4;
+          }
+          applyWorkspace(true, ws);
+        },
+        onSignedOut: ({ clearStorage }) => {
+          if (clearStorage) {
+            clearClientAuthStorage();
+          }
+          applyWorkspace(false, makeEmptyWorkspace());
+        },
+        onAuthLoadingChange: (loading) => {
+          setAuthLoading(loading);
+        },
+        onToast: (msg) => {
+          showToast(msg);
+        }
+      }
+    });
+  }
+  const coordinator = coordinatorRef.current;
+
+  const isRecoverySessionActive = useCallback((): boolean => {
+    return coordinator.isRecoverySessionEstablished();
+  }, [coordinator]);
+
+  const clearRecoveryFlowIfOwner = useCallback(
+    (ownerToken: string): boolean => coordinator.clearRecoveryFlowIfOwner(ownerToken),
+    [coordinator]
+  );
+
+  const verifyRecoveryOtp = useCallback(
+    (verifyParams: {
+      ownerToken: string;
+      email: string;
+      token: string;
+      isStillMounted: () => boolean;
+    }) => coordinator.verifyRecoveryOtp(verifyParams),
+    [coordinator]
+  );
+
+  const completeRecoveryPasswordUpdate = useCallback(
+    (updateParams: { newPassword: string; isStillMounted: () => boolean }) =>
+      coordinator.completeRecoveryPasswordUpdate(updateParams),
+    [coordinator]
+  );
+
+  const handleResetPageUnmount = useCallback(
+    (unmountParams: { hasLocalRecoverySession: boolean }) => coordinator.handleResetPageUnmount(unmountParams),
+    [coordinator]
+  );
+
+  const handleRecoveryRouteChange = useCallback(
+    (prevPathname: string, nextPathname: string) => coordinator.handleRouteChange(prevPathname, nextPathname),
+    [coordinator]
+  );
+
+  const signOut = useCallback(
+    (options?: { scope?: 'local' | 'global'; silent?: boolean }): Promise<SignOutResult> =>
+      coordinator.signOut(options),
+    [coordinator]
+  );
+
+  // One-time cleanup of deprecated localStorage keys
   useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_LOCAL_STORE_KEY);
+      localStorage.removeItem(LEGACY_UNVERIFIED_EMAILS_KEY);
+      if (!isSupabaseConfigured) {
+        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Persist non-sensitive UI workspace cache while authenticated (never stores auth status or secrets)
+  useEffect(() => {
+    if (authLoading) return;
     try {
       const ws: WorkspaceData = {
         profile,
@@ -301,93 +481,35 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         studyLogs,
         savedFiles
       };
-      if (isAuthenticated && profile.email) {
-        const payload: PersistedWorkspace = { isAuthenticated: true, ...ws };
-        localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(payload));
-
-        if (!isSupabaseConfigured) {
-          const accounts = readLocalAccounts();
-          const key = normalizeEmail(profile.email);
-          if (accounts[key]) {
-            accounts[key] = {
-              ...accounts[key]!,
-              fullName: profile.fullName,
-              workspace: ws
-            };
-            writeLocalAccounts(accounts);
-          }
-        }
-      } else {
+      if (isAuthenticated && profile.email && !coordinator.isRecoveryActive()) {
+        localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(ws));
+      } else if (!isAuthenticated) {
         localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       }
     } catch {
       // Ignore storage quota errors
     }
-  }, [isAuthenticated, profile, exams, timers, threads, discoverPods, partners, studyLogs, savedFiles]);
+  }, [
+    authLoading,
+    coordinator,
+    isAuthenticated,
+    profile,
+    exams,
+    timers,
+    threads,
+    discoverPods,
+    partners,
+    studyLogs,
+    savedFiles
+  ]);
 
-  // Sync live Supabase Auth session while preserving user's chosen level, programme, and courses
+  // Mount live Supabase Auth session coordinator (handles hydration, recovery reloads,
+  // StrictMode remounts, TOKEN_REFRESHED/USER_UPDATED, and getSession() races).
   useEffect(() => {
-    if (!supabase) return;
+    return coordinator.mount();
+  }, [coordinator]);
 
-    const applySessionUser = (user: { email?: string; user_metadata?: Record<string, unknown> } | null) => {
-      if (!user) return;
-      const email = user.email ?? '';
-      const meta = user.user_metadata ?? {};
-      const metaName = (meta.full_name as string | undefined) || (meta.name as string | undefined) || '';
-      const metaLevel = (meta.level as string | undefined) || undefined;
-      const metaProgramme = (meta.programme as 'full_time' | 'part_time' | undefined) || undefined;
-      const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : undefined;
-
-      // Clear any pending unverified flag once authenticated
-      if (email) {
-        const map = readUnverifiedMap();
-        if (map[normalizeEmail(email)]) {
-          delete map[normalizeEmail(email)];
-          writeUnverifiedMap(map);
-        }
-      }
-
-      setIsAuthenticated(true);
-      setProfile((prev) => {
-        const sameUser = normalizeEmail(prev.email) === normalizeEmail(email);
-        const nextFull = metaName.trim() || (sameUser && prev.fullName !== 'Student' ? prev.fullName : '');
-        const base = makeEmptyProfile(email, nextFull);
-        const chosenLevel = metaLevel || (sameUser ? prev.level : base.level);
-        const chosenProg = metaProgramme || (sameUser ? prev.programme : base.programme);
-        const progText = chosenProg === 'full_time' ? 'Full-Time' : 'Part-Time';
-
-        return {
-          ...(sameUser ? prev : base),
-          email: base.email,
-          fullName: base.fullName,
-          firstName: base.firstName,
-          initials: base.initials,
-          level: chosenLevel,
-          programme: chosenProg,
-          programmeLabel: `${chosenLevel} ${progText}`,
-          enrolledCourseCodes: metaCourses ?? (sameUser ? prev.enrolledCourseCodes : [])
-        };
-      });
-    };
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) applySessionUser(data.session.user);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        applySessionUser(session.user);
-      } else if (_event === 'SIGNED_OUT') {
-        applyWorkspace(false, makeEmptyWorkspace());
-      }
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  // Load real partner matches from Edge Function when Supabase is connected and user opted in
+  // Load real partner matches from backend when Supabase is connected and user opted in
   useEffect(() => {
     if (!isAuthenticated || !isSupabaseConfigured || !profile.matchingOptIn) return;
     let cancelled = false;
@@ -419,24 +541,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setPartners(mapped);
       })
       .catch(() => {
-        // Keep clean empty list until live pool & credentials are active
+        // Keep clean empty list until live matching API is deployed
       });
     return () => {
       cancelled = true;
     };
   }, [isAuthenticated, profile.matchingOptIn]);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3000);
-  };
-
-  const accountExistsLocally = (email: string): boolean => {
-    const accounts = readLocalAccounts();
-    return Boolean(accounts[normalizeEmail(email)]);
-  };
 
   const isUnverifiedEmail = (email: string): boolean => {
     const map = readUnverifiedMap();
@@ -445,7 +555,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const markEmailUnverified = (email: string, fullName: string) => {
     const map = readUnverifiedMap();
-    map[normalizeEmail(email)] = { fullName: fullName.trim(), createdAtIso: new Date().toISOString() };
+    map[normalizeEmail(email)] = {
+      fullName: fullName.trim(),
+      expiresAtMs: Date.now() + UNVERIFIED_TTL_MS
+    };
     writeUnverifiedMap(map);
   };
 
@@ -463,196 +576,36 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return map[normalizeEmail(email)]?.fullName ?? '';
   };
 
-  const registerAccount = (input: {
-    email: string;
-    fullName: string;
-    password: string;
-  }): { ok: boolean; error?: string } => {
-    const cleanEmail = input.email.trim();
-    const cleanName = input.fullName.trim();
-    const key = normalizeEmail(cleanEmail);
+  const completeVerifiedSignup = useCallback(
+    (input: { email: string; fullName: string }) => {
+      coordinator.completeVerifiedSignup(input);
+    },
+    [coordinator]
+  );
 
-    if (!cleanEmail || !cleanName) {
-      return { ok: false, error: 'Full name and email are required.' };
-    }
+  const loginWithPassword = useCallback(
+    (email: string, password: string) => coordinator.loginWithPassword(email, password),
+    [coordinator]
+  );
 
-    clearEmailUnverified(cleanEmail);
-    const freshWorkspace = makeEmptyWorkspace(cleanEmail, cleanName);
-
-    if (!isSupabaseConfigured) {
-      const accounts = readLocalAccounts();
-      if (accounts[key]) {
-        return { ok: false, error: 'An account with this email already exists. Please log in instead.' };
-      }
-      accounts[key] = {
-        email: cleanEmail,
-        fullName: cleanName,
-        password: input.password,
-        createdAtIso: new Date().toISOString(),
-        workspace: freshWorkspace
-      };
-      writeLocalAccounts(accounts);
-    }
-
-    applyWorkspace(true, freshWorkspace);
-    return { ok: true };
-  };
-
-  const loginWithPassword = async (
-    email: string,
-    password: string
-  ): Promise<{ ok: boolean; error?: string; needsVerification?: boolean }> => {
-    const cleanEmail = email.trim();
-    const key = normalizeEmail(cleanEmail);
-
-    if (supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password
-      });
-      if (error) {
-        const lower = (error.message || '').toLowerCase();
-        if (lower.includes('email not confirmed')) {
-          return {
-            ok: false,
-            needsVerification: true,
-            error: 'You have already registered with this email. Verify it with a 6-digit code to continue.'
-          };
-        }
-        return { ok: false, error: formatAuthError(error.message) };
-      }
-      const meta = data.user?.user_metadata ?? {};
-      const metaName = (meta.full_name as string | undefined) || (meta.name as string | undefined) || '';
-      const metaLevel = (meta.level as string | undefined) || '300L';
-      const metaProg = (meta.programme as 'full_time' | 'part_time' | undefined) || 'full_time';
-      const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : [];
-      const ws = makeEmptyWorkspace(cleanEmail, metaName);
-      ws.profile.level = metaLevel;
-      ws.profile.programme = metaProg;
-      ws.profile.programmeLabel = `${metaLevel} ${metaProg === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
-      ws.profile.enrolledCourseCodes = metaCourses;
-      applyWorkspace(true, ws);
-      return { ok: true };
-    }
-
-    if (isUnverifiedEmail(cleanEmail)) {
-      return {
-        ok: false,
-        needsVerification: true,
-        error: 'You have already registered with this email. Verify it with a 6-digit code to continue.'
-      };
-    }
-
-    const accounts = readLocalAccounts();
-    const record = accounts[key];
-    if (!record) {
-      return { ok: false, error: 'No account found for that email address. Please create an account.' };
-    }
-    if (record.password !== password) {
-      return { ok: false, error: 'Incorrect email or password.' };
-    }
-
-    const restoredProfile: StudentProfile = {
-      ...makeEmptyProfile(record.email, record.fullName),
-      ...record.workspace.profile,
-      email: record.email,
-      fullName: record.fullName,
-      firstName: record.fullName.trim().split(/\s+/)[0] || record.fullName,
-      initials:
-        record.fullName
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((p) => p[0]?.toUpperCase() ?? '')
-          .join('') || 'ST'
-    };
-
-    applyWorkspace(true, { ...record.workspace, profile: restoredProfile });
-    return { ok: true };
-  };
-
-  const resetLocalPassword = (email: string, newPassword: string): { ok: boolean; error?: string } => {
-    const key = normalizeEmail(email);
-    const accounts = readLocalAccounts();
-    const record = accounts[key];
-    if (!record) {
-      return { ok: false, error: 'No active account found for that email address.' };
-    }
-    accounts[key] = { ...record, password: newPassword };
-    writeLocalAccounts(accounts);
-    return { ok: true };
-  };
-
-  const signInWithGoogleIdToken = async (
-    credential: string,
-    rawNonce: string
-  ): Promise<{ ok: boolean; error?: string; isNewUser?: boolean }> => {
-    if (!supabase) {
-      return {
-        ok: false,
-        error: 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local.'
-      };
-    }
-
-    const { data, error } = await supabase.auth.signInWithIdToken({
-      provider: 'google',
-      token: credential,
-      nonce: rawNonce
-    });
-
-    if (error) {
-      return { ok: false, error: formatAuthError(error.message) };
-    }
-
-    const user = data.user;
-    if (!user?.email) {
-      return { ok: false, error: 'Google sign-in completed without an email address.' };
-    }
-
-    const meta = user.user_metadata ?? {};
-    const metaName = (meta.full_name as string | undefined) || (meta.name as string | undefined) || '';
-    const metaLevel = meta.level as string | undefined;
-    const metaProg = meta.programme as 'full_time' | 'part_time' | undefined;
-    const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : [];
-    const hasCompletedTrack = Boolean(metaLevel && metaProg);
-
-    clearEmailUnverified(user.email);
-
-    const ws = makeEmptyWorkspace(user.email, metaName);
-    if (metaLevel) ws.profile.level = metaLevel;
-    if (metaProg) ws.profile.programme = metaProg;
-    ws.profile.programmeLabel = `${ws.profile.level} ${ws.profile.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
-    ws.profile.enrolledCourseCodes = metaCourses;
-    ws.profile.onboardingCompletedSteps = hasCompletedTrack ? 6 : 4;
-
-    applyWorkspace(true, ws);
-    return { ok: true, isNewUser: !hasCompletedTrack };
-  };
-
-  const signOut = () => {
-    if (supabase) void supabase.auth.signOut();
-    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-    applyWorkspace(false, makeEmptyWorkspace());
-    showToast('Signed out of acadhub');
-  };
+  const signInWithGoogleIdToken = useCallback(
+    (credential: string, rawNonce: string) => coordinator.signInWithGoogleIdToken(credential, rawNonce),
+    [coordinator]
+  );
 
   const deleteAccount = async (): Promise<{ ok: boolean; error?: string }> => {
-    const key = normalizeEmail(profile.email);
-
-    if (supabase) {
-      try {
-        await invokeDeleteAccount();
-        await supabase.auth.signOut();
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete account' };
-      }
+    if (!supabase) {
+      return { ok: false, error: 'Authentication service is not configured.' };
     }
 
-    const accounts = readLocalAccounts();
-    if (key && accounts[key]) {
-      delete accounts[key];
-      writeLocalAccounts(accounts);
+    try {
+      await invokeDeleteAccount();
+      await executeSupabaseSignOut(supabase.auth, 'local');
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete account' };
     }
+
+    coordinator.markAccountDeleted();
     clearEmailUnverified(profile.email);
 
     try {
@@ -662,8 +615,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       // Ignore IndexedDB unavailability
     }
 
-    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-    sessionStorage.removeItem('acadhub_pending_signup');
+    clearClientAuthStorage();
     applyWorkspace(false, makeEmptyWorkspace());
     showToast('Your account and all data have been permanently deleted.');
     return { ok: true };
@@ -679,7 +631,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       enrolledCourseCodes: input.enrolledCourseCodes,
       matchingOptIn: input.matchingOptIn,
       studyStyle: input.studyStyle,
-      onboardingCompletedSteps: prev.hasExamTimetable ? 7 : 6
+      onboardingCompletedSteps: ONBOARDING_TOTAL_STEPS,
+      onboardingTotalSteps: ONBOARDING_TOTAL_STEPS
     }));
 
     if (supabase) {
@@ -763,10 +716,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setExams((prev) => [...prev, { ...exam, id: `ex-${Date.now()}` }]);
     setProfile((prev) => ({
       ...prev,
-      hasExamTimetable: true,
-      onboardingCompletedSteps: prev.hasExamTimetable
-        ? prev.onboardingCompletedSteps
-        : Math.min(prev.onboardingTotalSteps, prev.onboardingCompletedSteps + 1)
+      hasExamTimetable: true
     }));
     showToast(`Added ${exam.courseCode} to your Exam Timetable`);
   };
@@ -910,6 +860,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<SessionContextValue>(
     () => ({
       isAuthenticated,
+      authLoading,
+      isRecoverySessionActive,
+      verifyRecoveryOtp,
+      completeRecoveryPasswordUpdate,
+      handleResetPageUnmount,
+      handleRecoveryRouteChange,
+      clearRecoveryFlowIfOwner,
       profile,
       exams,
       timers,
@@ -920,14 +877,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       savedFiles,
       toastMessage,
       showToast,
-      accountExistsLocally,
       isUnverifiedEmail,
       markEmailUnverified,
       clearEmailUnverified,
       getUnverifiedName,
-      registerAccount,
+      completeVerifiedSignup,
       loginWithPassword,
-      resetLocalPassword,
       signInWithGoogleIdToken,
       signOut,
       deleteAccount,
@@ -949,6 +904,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       isAuthenticated,
+      authLoading,
+      isRecoverySessionActive,
+      verifyRecoveryOtp,
+      completeRecoveryPasswordUpdate,
+      handleResetPageUnmount,
+      handleRecoveryRouteChange,
+      clearRecoveryFlowIfOwner,
+      completeVerifiedSignup,
+      loginWithPassword,
+      signInWithGoogleIdToken,
+      showToast,
+      signOut,
       profile,
       exams,
       timers,

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck shared package
+        run: npm --workspace @acadhub/shared run typecheck
+
+      - name: Typecheck web app and Cloudflare Worker
+        run: npm --workspace @acadhub/web run typecheck
+
+      - name: Typecheck API
+        run: npm --workspace @acadhub/api run typecheck
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Build shared package, web PWA, and API
+        run: npm run build
+
+      - name: Security hygiene check (no plaintext local password storage)
+        run: |
+          if grep -rn --exclude='*.test.ts' --exclude='*.test.tsx' --exclude='*.spec.ts' "acadhub_local_accounts_v1" apps/web/src; then
+            echo "Insecure local password storage detected"
+            exit 1
+          fi

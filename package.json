@@ -8,9 +8,17 @@
   ],
   "scripts": {
     "dev": "npm --workspace @acadhub/web run dev",
-    "build": "npm --workspace @acadhub/shared run build && npm --workspace @acadhub/web run build",
-    "typecheck": "npm --workspace @acadhub/shared run typecheck && npm --workspace @acadhub/web run typecheck",
-    "test": "npm --workspace @acadhub/shared run test && npm --workspace @acadhub/web run test"
+    "dev:api": "npm --workspace @acadhub/api run dev",
+    "build": "npm --workspace @acadhub/shared run build && npm --workspace @acadhub/web run build && npm --workspace @acadhub/api run build",
+    "build:web": "npm --workspace @acadhub/shared run build && npm --workspace @acadhub/web run build",
+    "typecheck": "npm --workspace @acadhub/shared run typecheck && npm --workspace @acadhub/web run typecheck && npm --workspace @acadhub/api run typecheck",
+    "typecheck:rls": "tsc -p tsconfig.rls.json --noEmit",
+    "test": "npm --workspace @acadhub/shared run test && npm --workspace @acadhub/web run test && npm --workspace @acadhub/api run test",
+    "test:rls": "vitest run --config vitest.rls.config.ts",
+    "deploy:production": "npm run build:web && npx wrangler deploy --config apps/web/wrangler.jsonc",
+    "deploy:staging": "npm run build:web && npx wrangler deploy --config apps/web/wrangler.staging.jsonc",
+    "deploy:production:dry-run": "npm run build:web && npx wrangler deploy --config apps/web/wrangler.jsonc --dry-run",
+    "deploy:staging:dry-run": "npm run build:web && npx wrangler deploy --config apps/web/wrangler.staging.jsonc --dry-run"
   },
   "engines": {
     "node": ">=20.0.0"
