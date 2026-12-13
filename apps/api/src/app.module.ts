@@ -1,0 +1,17 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { AppConfigModule } from './config/config.module';
+import type { ApiEnvConfig } from './config/env';
+import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { HealthModule } from './modules/health/health.module';
+import { ProfileModule } from './modules/profile/profile.module';
+
+@Module({})
+export class AppModule {
+  static forRoot(config?: ApiEnvConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [AppConfigModule.forRoot(config), DatabaseModule, HealthModule, AuthModule, ProfileModule]
+    };
+  }
+}

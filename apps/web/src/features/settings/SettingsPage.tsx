@@ -4,6 +4,7 @@ import { Calendar, CreditCard, HardDrive, LogOut, ShieldAlert, Trash2 } from 'lu
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { useSession } from '../../context/SessionContext';
+import { describeSignOutOutcome } from '../../lib/authLifecycle';
 import { offlineDb } from '../../lib/offlineDb';
 
 export function SettingsPage() {
@@ -15,6 +16,8 @@ export function SettingsPage() {
   const [analyticsConsent, setAnalyticsConsent] = useState(true);
   const [timetableOpen, setTimetableOpen] = useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
 
@@ -69,7 +72,10 @@ export function SettingsPage() {
         </div>
         <button
           type="button"
-          onClick={() => setSignOutModalOpen(true)}
+          onClick={() => {
+            setSignOutError(null);
+            setSignOutModalOpen(true);
+          }}
           className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <LogOut size={14} />
@@ -248,25 +254,47 @@ export function SettingsPage() {
               <p className="text-xs text-slateWarm mt-1.5 leading-relaxed">
                 Your courses, pods, and study progress stay safely linked to your account.
               </p>
+              {signOutError ? (
+                <p className="text-xs font-semibold text-wine mt-3 leading-relaxed">{signOutError}</p>
+              ) : null}
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setSignOutModalOpen(false)}
-                className="px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                disabled={signingOut}
+                onClick={() => {
+                  setSignOutError(null);
+                  setSignOutModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-full bg-oat disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setSignOutModalOpen(false);
-                  signOut();
-                  navigate('/');
+                disabled={signingOut}
+                onClick={async () => {
+                  if (signingOut) return;
+                  setSignOutError(null);
+                  setSigningOut(true);
+                  try {
+                    const result = await signOut({ silent: true });
+                    const outcomeMessage = describeSignOutOutcome(result, 'standard');
+                    if (result.status === 'failed') {
+                      setSignOutError(outcomeMessage);
+                      showToast(outcomeMessage);
+                      return;
+                    }
+                    setSignOutModalOpen(false);
+                    showToast(outcomeMessage);
+                    navigate('/', { replace: true });
+                  } finally {
+                    setSigningOut(false);
+                  }
                 }}
-                className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
               >
-                Sign out
+                {signingOut ? 'Signing out...' : 'Sign out'}
               </button>
             </div>
           </div>

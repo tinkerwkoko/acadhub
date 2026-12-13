@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { ChevronDown, LogOut, Settings } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useSession } from '../context/SessionContext';
+import { describeSignOutOutcome } from '../lib/authLifecycle';
 
 // Exact locked order: Dashboard -> Courses -> Library -> Pods & Partners -> Messages -> Study Timer -> Analytics
 const APP_NAV = [
@@ -16,10 +17,12 @@ const APP_NAV = [
 ];
 
 export function AppLayout() {
-  const { profile, signOut } = useSession();
+  const { profile, signOut, showToast } = useSession();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -42,11 +45,25 @@ export function AppLayout() {
     };
   }, []);
 
-  const handleConfirmSignOut = () => {
-    setConfirmSignOutOpen(false);
-    setMenuOpen(false);
-    signOut();
-    navigate('/', { replace: true });
+  const handleConfirmSignOut = async () => {
+    if (signingOut) return;
+    setSignOutError(null);
+    setSigningOut(true);
+    try {
+      const result = await signOut({ silent: true });
+      const outcomeMessage = describeSignOutOutcome(result, 'standard');
+      if (result.status === 'failed') {
+        setSignOutError(outcomeMessage);
+        showToast(outcomeMessage);
+        return;
+      }
+      setConfirmSignOutOpen(false);
+      setMenuOpen(false);
+      showToast(outcomeMessage);
+      navigate('/', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -137,6 +154,7 @@ export function AppLayout() {
                       role="menuitem"
                       onClick={() => {
                         setMenuOpen(false);
+                        setSignOutError(null);
                         setConfirmSignOutOpen(true);
                       }}
                       className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-wine hover:bg-wineSoft/70 flex items-center gap-2.5 transition-colors cursor-pointer"
@@ -183,21 +201,29 @@ export function AppLayout() {
               <p className="text-xs text-slateWarm mt-1.5 leading-relaxed">
                 Your courses, pods, and study progress stay safely saved to your account. You can log back in anytime.
               </p>
+              {signOutError ? (
+                <p className="text-xs font-semibold text-wine mt-3 leading-relaxed">{signOutError}</p>
+              ) : null}
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setConfirmSignOutOpen(false)}
-                className="px-4 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+                disabled={signingOut}
+                onClick={() => {
+                  setSignOutError(null);
+                  setConfirmSignOutOpen(false);
+                }}
+                className="px-4 py-2 rounded-full bg-oat hover:bg-divider disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmSignOut}
-                className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                disabled={signingOut}
+                onClick={() => void handleConfirmSignOut()}
+                className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
               >
-                Sign out
+                {signingOut ? 'Signing out...' : 'Sign out'}
               </button>
             </div>
           </div>
