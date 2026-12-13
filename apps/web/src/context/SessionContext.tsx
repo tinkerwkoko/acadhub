@@ -171,6 +171,8 @@ function writeUnverifiedMap(map: Record<string, UnverifiedEmailEntry>) {
   }
 }
 
+const ONBOARDING_TOTAL_STEPS = 6;
+
 function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
   const trimmedName = fullName.trim();
   const cleanName = trimmedName || (email ? email.split('@')[0] ?? 'Student' : 'Student');
@@ -195,7 +197,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     matchingOptIn: false,
     studyStyle: 'mixed',
     onboardingCompletedSteps: 4,
-    onboardingTotalSteps: 7,
+    onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
     hasExamTimetable: false,
     topicProgressByCourse: {}
   };
@@ -223,8 +225,13 @@ function readCachedWorkspaceForEmail(email: string): WorkspaceData | null {
     if (!parsed?.profile?.email || normalizeEmail(parsed.profile.email) !== normalizeEmail(email)) {
       return null;
     }
+    const mergedProfile = { ...makeEmptyProfile(parsed.profile.email, parsed.profile.fullName), ...parsed.profile };
     return {
-      profile: { ...makeEmptyProfile(parsed.profile.email, parsed.profile.fullName), ...parsed.profile },
+      profile: {
+        ...mergedProfile,
+        onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
+        onboardingCompletedSteps: Math.min(ONBOARDING_TOTAL_STEPS, mergedProfile.onboardingCompletedSteps)
+      },
       exams: Array.isArray(parsed.exams) ? parsed.exams : [],
       timers: Array.isArray(parsed.timers) ? parsed.timers : [],
       threads: Array.isArray(parsed.threads) ? parsed.threads : [],
@@ -382,8 +389,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           if (metaProg) ws.profile.programme = metaProg;
           ws.profile.programmeLabel = `${ws.profile.level} ${ws.profile.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
           ws.profile.enrolledCourseCodes = metaCourses;
-          if (provider === 'google') {
-            ws.profile.onboardingCompletedSteps = Boolean(metaLevel && metaProg) ? 6 : 4;
+          if (Boolean(metaLevel && metaProg)) {
+            ws.profile.onboardingCompletedSteps = ONBOARDING_TOTAL_STEPS;
+          } else if (provider === 'google') {
+            ws.profile.onboardingCompletedSteps = 4;
           }
           applyWorkspace(true, ws);
         },
@@ -622,7 +631,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       enrolledCourseCodes: input.enrolledCourseCodes,
       matchingOptIn: input.matchingOptIn,
       studyStyle: input.studyStyle,
-      onboardingCompletedSteps: prev.hasExamTimetable ? 7 : 6
+      onboardingCompletedSteps: ONBOARDING_TOTAL_STEPS,
+      onboardingTotalSteps: ONBOARDING_TOTAL_STEPS
     }));
 
     if (supabase) {
@@ -706,10 +716,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setExams((prev) => [...prev, { ...exam, id: `ex-${Date.now()}` }]);
     setProfile((prev) => ({
       ...prev,
-      hasExamTimetable: true,
-      onboardingCompletedSteps: prev.hasExamTimetable
-        ? prev.onboardingCompletedSteps
-        : Math.min(prev.onboardingTotalSteps, prev.onboardingCompletedSteps + 1)
+      hasExamTimetable: true
     }));
     showToast(`Added ${exam.courseCode} to your Exam Timetable`);
   };

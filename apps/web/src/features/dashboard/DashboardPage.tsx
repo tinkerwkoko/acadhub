@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { COURSE_CATALOG } from '../../lib/seedData';
 import { useSession } from '../../context/SessionContext';
-import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -17,8 +16,6 @@ export function DashboardPage() {
     completeMatchingOnboarding,
     togglePartnerRequest
   } = useSession();
-
-  const [timetableOpen, setTimetableOpen] = useState(false);
 
   const podThreads = threads.filter((t) => t.kind === 'pod');
   const enrolledCourses = useMemo(
@@ -120,20 +117,17 @@ export function DashboardPage() {
               </div>
               <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold text-ink">Add Your Exam Timetable</p>
+                  <p className="text-xs font-bold text-ink">Semester Track &amp; Courses</p>
                   <p className="text-xs text-slateWarm mt-0.5">
-                    {profile.hasExamTimetable ? 'Timetable saved. Courses prioritized.' : 'Optional: add dates whenever released.'}
+                    Pick your level, programme, and courses for this semester.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setTimetableOpen(true)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
-                    profile.hasExamTimetable ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
-                  }`}
+                <Link
+                  to="/onboarding"
+                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0"
                 >
-                  {profile.hasExamTimetable ? 'Edit dates' : 'Add dates'}
-                </button>
+                  Continue
+                </Link>
               </div>
             </div>
           </div>
@@ -423,8 +417,6 @@ export function DashboardPage() {
           </div>
         </div>
       </section>
-
-      <ExamTimetableModal open={timetableOpen} onClose={() => setTimetableOpen(false)} />
     </div>
   );
 }
