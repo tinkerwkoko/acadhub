@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { API_GLOBAL_PREFIX, createApiApp } from './app.factory';
+import { formatSafeBootstrapError } from './common/bootstrap-error';
 import { loadApiDotenv, parseApiEnv } from './config/env';
 
 async function bootstrap(): Promise<void> {
@@ -11,4 +12,7 @@ async function bootstrap(): Promise<void> {
   console.log(`AcadHub API listening at http://${config.host}:${config.port}/${API_GLOBAL_PREFIX}`);
 }
 
-void bootstrap();
+bootstrap().catch((err: unknown) => {
+  console.error(`AcadHub API failed to start: ${formatSafeBootstrapError(err)}`);
+  process.exit(1);
+});
