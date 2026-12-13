@@ -1,0 +1,287 @@
+import 'reflect-metadata';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Test } from '@nestjs/testing';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { OpenAPIObject } from '@nestjs/swagger';
+import { AppModule } from '../src/app.module';
+import { configureApiApp } from '../src/app.factory';
+import {
+  DEFAULT_API_HOST,
+  DEFAULT_API_PORT,
+  DEFAULT_CORS_ORIGIN,
+  DEFAULT_DATABASE_POOL_MAX,
+  DEFAULT_SUPABASE_JWT_AUDIENCE,
+  parseApiEnv,
+  type ApiEnvConfig
+} from '../src/config/env';
+import { DATABASE_POOL } from '../src/database/database.service';
+import { SUPABASE_BEARER_AUTH_NAME } from '../src/docs/openapi';
+
+const TEST_SENTINEL_SUPABASE_HOST = 'sentinel-supabase-project.supabase.co';
+const TEST_SENTINEL_DB_PASSWORD = 'sentinel-db-password-never-expose';
+const TEST_SENTINEL_LEGACY_SECRET = 'sentinel-legacy-jwt-secret-never-expose';
+const TEST_LOCAL_DB_URL = 'postgresql://postgres:testpass@127.0.0.1:5432/postgres';
+const TEST_REMOTE_DB_URL =
+  'postgresql://postgres.devref:testpass@aws-1-eu-central-1.pooler.supabase.com:6543/postgres';
+const SYNTHETIC_PEM =
+  '-----BEGIN CERTIFICATE-----\nMIIBtestSyntheticCertificateOnly\n-----END CERTIFICATE-----';
+
+function buildDocsTestConfig(enableApiDocs: boolean): ApiEnvConfig {
+  return {
+    nodeEnv: 'test',
+    host: DEFAULT_API_HOST,
+    port: DEFAULT_API_PORT,
+    corsOrigins: [DEFAULT_CORS_ORIGIN],
+    enableApiDocs,
+    supabaseUrl: `https://${TEST_SENTINEL_SUPABASE_HOST}`,
+    supabaseIssuer: `https://${TEST_SENTINEL_SUPABASE_HOST}/auth/v1`,
+    supabaseJwksUrl: `https://${TEST_SENTINEL_SUPABASE_HOST}/auth/v1/.well-known/jwks.json`,
+    supabaseJwtAudience: DEFAULT_SUPABASE_JWT_AUDIENCE,
+    supabaseJwtLegacySecret: TEST_SENTINEL_LEGACY_SECRET,
+    database: {
+      host: '127.0.0.1',
+      port: 5432,
+      database: 'postgres',
+      user: 'postgres',
+      password: TEST_SENTINEL_DB_PASSWORD,
+      poolMax: DEFAULT_DATABASE_POOL_MAX,
+      sslMode: 'disable'
+    }
+  };
+}
+
+async function createTestApp(config: ApiEnvConfig): Promise<NestFastifyApplication> {
+  const noopPool = {
+    connect: vi.fn(),
+    end: vi.fn().mockResolvedValue(undefined),
+    on: vi.fn()
+  };
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule.forRoot(config)]
+  })
+    .overrideProvider(DATABASE_POOL)
+    .useValue(noopPool)
+    .compile();
+
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  configureApiApp(app, config);
+
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  return app;
+}
+
+describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
+  let app: NestFastifyApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp(buildDocsTestConfig(true));
+  });
+
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('serves Swagger UI at /docs outside the /api/v1 global prefix', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/docs'
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.body).toContain('AcadHub API Documentation');
+    expect(response.body).toContain('swagger-ui');
+
+    const initScript = await app.inject({
+      method: 'GET',
+      url: '/docs/swagger-ui-init.js'
+    });
+    expect(initScript.statusCode).toBe(200);
+    expect(initScript.headers['content-type']).toContain('javascript');
+    expect(initScript.body).toContain('/api/v1/health');
+
+    const stylesheet = await app.inject({
+      method: 'GET',
+      url: '/docs/swagger-ui.css'
+    });
+    expect(stylesheet.statusCode).toBe(200);
+
+    const prefixedDocs = await app.inject({
+      method: 'GET',
+      url: '/api/v1/docs'
+    });
+    expect(prefixedDocs.statusCode).toBe(404);
+  });
+
+  it('serves a valid OpenAPI JSON specification at /openapi.json documenting all v1 endpoints and Bearer JWT auth', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/openapi.json'
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('application/json');
+
+    const spec = response.json() as OpenAPIObject;
+    expect(spec.openapi).toMatch(/^3\./);
+    expect(spec.info.title).toBe('AcadHub API');
+    expect(spec.info.version).toBe('1.0.0');
+
+    // Global api/v1 prefix is preserved in documented paths
+    const documentedPaths = Object.keys(spec.paths ?? {}).sort();
+    expect(documentedPaths).toEqual([
+      '/api/v1/auth/me',
+      '/api/v1/health',
+      '/api/v1/profile/me'
+    ]);
+
+    // Supabase JWT Bearer security scheme
+    const securitySchemes = spec.components?.securitySchemes ?? {};
+    expect(securitySchemes[SUPABASE_BEARER_AUTH_NAME]).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT'
+    });
+
+    // Public health endpoint requires no auth; protected endpoints require supabase-jwt
+    expect(spec.paths['/api/v1/health']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/auth/me']?.get?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/profile/me']?.get?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+
+    // Response schemas are registered
+    const schemas = spec.components?.schemas ?? {};
+    expect(schemas).toHaveProperty('HealthResponseDto');
+    expect(schemas).toHaveProperty('AuthMeResponseDto');
+    expect(schemas).toHaveProperty('StudentProfileResponseDto');
+    expect(schemas).toHaveProperty('StudentInstitutionSummaryDto');
+    expect(schemas).toHaveProperty('StudentDepartmentSummaryDto');
+    expect(schemas).toHaveProperty('StudentProgrammeSummaryDto');
+    expect(schemas).toHaveProperty('ApiErrorResponseDto');
+  });
+
+  it('does not leak environment variables, secrets, or database credentials in /openapi.json or Swagger UI', async () => {
+    const [jsonRes, htmlRes, initRes] = await Promise.all([
+      app.inject({ method: 'GET', url: '/openapi.json' }),
+      app.inject({ method: 'GET', url: '/docs' }),
+      app.inject({ method: 'GET', url: '/docs/swagger-ui-init.js' })
+    ]);
+
+    const combined = `${jsonRes.body}\n${htmlRes.body}\n${initRes.body}`;
+    expect(combined).not.toContain(TEST_SENTINEL_SUPABASE_HOST);
+    expect(combined).not.toContain(TEST_SENTINEL_DB_PASSWORD);
+    expect(combined).not.toContain(TEST_SENTINEL_LEGACY_SECRET);
+    expect(combined).not.toContain('DATABASE_URL');
+    expect(combined).not.toContain('SUPABASE_JWT_LEGACY_SECRET');
+    expect(combined).not.toContain('postgresql://');
+  });
+
+  it('preserves existing endpoint behaviour alongside documentation routes', async () => {
+    const health = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(health.statusCode).toBe(200);
+    expect(health.json()).toMatchObject({
+      status: 'ok',
+      service: 'acadhub-api',
+      version: 'v1'
+    });
+
+    const authMe = await app.inject({ method: 'GET', url: '/api/v1/auth/me' });
+    expect(authMe.statusCode).toBe(401);
+
+    const profileMe = await app.inject({ method: 'GET', url: '/api/v1/profile/me' });
+    expect(profileMe.statusCode).toBe(401);
+  });
+});
+
+describe('AcadHub OpenAPI / Swagger documentation (disabled & env defaults)', () => {
+  let app: NestFastifyApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp(buildDocsTestConfig(false));
+  });
+
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('returns 404 for /docs, static docs assets, and /openapi.json when disabled while API routes stay active', async () => {
+    const [docsRes, initRes, cssRes, jsonRes] = await Promise.all([
+      app.inject({ method: 'GET', url: '/docs' }),
+      app.inject({ method: 'GET', url: '/docs/swagger-ui-init.js' }),
+      app.inject({ method: 'GET', url: '/docs/swagger-ui.css' }),
+      app.inject({ method: 'GET', url: '/openapi.json' })
+    ]);
+
+    expect(docsRes.statusCode).toBe(404);
+    expect(initRes.statusCode).toBe(404);
+    expect(cssRes.statusCode).toBe(404);
+    expect(jsonRes.statusCode).toBe(404);
+
+    // Core API endpoints remain unaffected
+    const health = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(health.statusCode).toBe(200);
+
+    const authMe = await app.inject({ method: 'GET', url: '/api/v1/auth/me' });
+    expect(authMe.statusCode).toBe(401);
+
+    const profileMe = await app.inject({ method: 'GET', url: '/api/v1/profile/me' });
+    expect(profileMe.statusCode).toBe(401);
+  });
+
+  it('enforces safe ENABLE_API_DOCS defaults and strict boolean validation', () => {
+    // Production defaults to false when ENABLE_API_DOCS is unset
+    const prodDefault = parseApiEnv({
+      NODE_ENV: 'production',
+      SUPABASE_URL: 'https://prod-example.supabase.co',
+      DATABASE_URL: TEST_REMOTE_DB_URL,
+      DATABASE_SSL_MODE: 'verify-full',
+      DATABASE_SSL_CA: SYNTHETIC_PEM
+    });
+    expect(prodDefault.enableApiDocs).toBe(false);
+
+    // Production can still opt in explicitly when desired (e.g. staging running NODE_ENV=production)
+    const prodExplicitTrue = parseApiEnv({
+      NODE_ENV: 'production',
+      ENABLE_API_DOCS: 'true',
+      SUPABASE_URL: 'https://staging-example.supabase.co',
+      DATABASE_URL: TEST_REMOTE_DB_URL,
+      DATABASE_SSL_MODE: 'verify-full',
+      DATABASE_SSL_CA: SYNTHETIC_PEM
+    });
+    expect(prodExplicitTrue.enableApiDocs).toBe(true);
+
+    // Non-production defaults to true and honours explicit false
+    const devDefault = parseApiEnv({
+      NODE_ENV: 'development',
+      SUPABASE_URL: 'https://dev-example.supabase.co',
+      DATABASE_URL: TEST_LOCAL_DB_URL
+    });
+    expect(devDefault.enableApiDocs).toBe(true);
+
+    const devExplicitFalse = parseApiEnv({
+      NODE_ENV: 'development',
+      ENABLE_API_DOCS: 'false',
+      SUPABASE_URL: 'https://dev-example.supabase.co',
+      DATABASE_URL: TEST_LOCAL_DB_URL
+    });
+    expect(devExplicitFalse.enableApiDocs).toBe(false);
+
+    // Invalid values are rejected
+    expect(() =>
+      parseApiEnv({
+        ENABLE_API_DOCS: 'yes',
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL
+      })
+    ).toThrow(/Invalid ENABLE_API_DOCS/i);
+  });
+});
