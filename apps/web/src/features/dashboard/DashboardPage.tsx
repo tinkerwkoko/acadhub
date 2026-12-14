@@ -8,6 +8,8 @@ const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 export function DashboardPage() {
   const {
     profile,
+    profileError,
+    refreshProfile,
     threads,
     timers,
     partners,
@@ -18,10 +20,38 @@ export function DashboardPage() {
   } = useSession();
 
   const podThreads = threads.filter((t) => t.kind === 'pod');
-  const enrolledCourses = useMemo(
-    () => COURSE_CATALOG.filter((c) => profile.enrolledCourseCodes.includes(c.code)),
-    [profile.enrolledCourseCodes]
-  );
+  const enrolledCourses = useMemo(() => {
+    if (profile.enrolledCourses.length > 0) {
+      return profile.enrolledCourses.map((c) => ({
+        id: c.courseOfferingId,
+        code: c.courseCode,
+        slug: c.slug,
+        title: c.title,
+        units: c.units,
+        academicLevel: c.academicLevel,
+        semester: c.semester
+      }));
+    }
+    if (!profile.backendHydrated && profile.enrolledCourseCodes.length > 0) {
+      return COURSE_CATALOG.filter((c) => profile.enrolledCourseCodes.includes(c.code)).map(
+        (c) => ({
+          id: c.slug,
+          code: c.code,
+          slug: c.slug,
+          title: c.title,
+          units: c.units,
+          academicLevel: c.level,
+          semester: profile.activeSemester
+        })
+      );
+    }
+    return [];
+  }, [
+    profile.enrolledCourses,
+    profile.backendHydrated,
+    profile.enrolledCourseCodes,
+    profile.activeSemester
+  ]);
 
   const totalHours = useMemo(() => {
     const secs = studyLogs.reduce((acc, log) => acc + log.durationSeconds, 0);
@@ -40,8 +70,12 @@ export function DashboardPage() {
   }, [studyLogs]);
 
   const nextTimer = timers[0] ?? null;
-  const onbPct = Math.round((profile.onboardingCompletedSteps / profile.onboardingTotalSteps) * 100);
-  const remaining = Math.max(0, profile.onboardingTotalSteps - profile.onboardingCompletedSteps);
+  const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
+  const onbPct = Math.min(
+    100,
+    Math.round((profile.onboardingCompletedSteps / safeTotalSteps) * 100)
+  );
+  const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
   const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || podThreads.length > 0;
   const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
 
@@ -55,10 +89,30 @@ export function DashboardPage() {
               {hasActivity ? `Welcome back, ${profile.firstName}` : `Welcome, ${profile.firstName}`}
             </h1>
             <p className="text-sm sm:text-base text-slateWarm mt-1.5">
+              {profile.institutionShortName || profile.programmeName ? (
+                <span className="font-semibold text-ink">
+                  {[profile.institutionShortName, profile.departmentName, profile.programmeLabel]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {' · '}
+                </span>
+              ) : null}
               {enrolledCourses.length > 0
                 ? `${enrolledCourses.length} ${enrolledCourses.length === 1 ? 'course' : 'courses'} on your shelf · ${podThreads.length} ${podThreads.length === 1 ? 'Course Pod' : 'Course Pods'} · ${totalHours.toFixed(1)} hrs logged.`
                 : 'Pick your courses, open verified past papers, and start your first study block whenever you are ready.'}
             </p>
+            {profileError ? (
+              <div className="mt-2 inline-flex items-center gap-2 text-xs text-wine">
+                <span>Could not refresh your saved profile ({profileError}).</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshProfile()}
+                  className="underline font-semibold cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
@@ -212,13 +266,18 @@ export function DashboardPage() {
               const pct = Math.min(100, Math.round((covered / 4) * 100));
               const savedCount = savedFiles.filter((f) => f.courseCode === c.code).length;
               return (
-                <div key={c.slug} className="card-float card-float-hover p-6 flex flex-col justify-between">
+                <div key={c.id} className="card-float card-float-hover p-6 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
-                      <span className="text-xs text-stoneWarm">{savedCount} saved offline</span>
+                      <span className="text-xs text-stoneWarm">
+                        {c.units} {c.units === 1 ? 'unit' : 'units'} · {savedCount} offline
+                      </span>
                     </div>
                     <h3 className="text-base font-bold text-ink">{c.title}</h3>
+                    <p className="mt-1 text-[11px] text-stoneWarm">
+                      {c.academicLevel} · {c.semester === 'second' ? 'Second Semester' : 'First Semester'}
+                    </p>
                     <div className="mt-4 h-1.5 rounded-full bg-oat overflow-hidden">
                       <div className="h-full bg-wine rounded-full transition-all" style={{ width: `${pct}%` }} />
                     </div>

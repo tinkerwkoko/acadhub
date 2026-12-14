@@ -19,24 +19,23 @@ import {
   type SignOutResult
 } from '../lib/authLifecycle';
 import { invokeDeleteAccount, invokeMatchPartners, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  apiClient,
+  isApiConfigured,
+  type AcademicSemester,
+  type CompleteOnboardingApiPayload,
+  type StudentEnrolledCourse,
+  type StudentProfileApiResponse,
+  type UpdateProfileApiPayload
+} from '../lib/apiClient';
+import {
+  formatApiErrorForUi,
+  mapApiProfileToStudentProfile,
+  type HydratableStudentProfile,
+  type OnboardingSubmitResult
+} from '../features/onboarding/onboardingController';
 
-export interface StudentProfile {
-  fullName: string;
-  firstName: string;
-  email: string;
-  initials: string;
-  level: string;
-  programme: 'full_time' | 'part_time';
-  programmeLabel: string;
-  tier: StudyTier;
-  enrolledCourseCodes: string[];
-  matchingOptIn: boolean;
-  studyStyle: 'quiet' | 'discussion' | 'mixed';
-  onboardingCompletedSteps: number;
-  onboardingTotalSteps: number;
-  hasExamTimetable: boolean;
-  topicProgressByCourse: Record<string, Record<string, boolean>>;
-}
+export type StudentProfile = HydratableStudentProfile;
 
 interface WorkspaceData {
   profile: StudentProfile;
@@ -67,6 +66,9 @@ interface SessionContextValue {
   handleRecoveryRouteChange: (prevPathname: string, nextPathname: string) => Promise<void>;
   clearRecoveryFlowIfOwner: (ownerToken: string) => boolean;
   profile: StudentProfile;
+  profileLoading: boolean;
+  profileError: string | null;
+  refreshProfile: () => Promise<void>;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
   threads: ChatThreadItem[];
@@ -91,8 +93,11 @@ interface SessionContextValue {
   ) => Promise<{ ok: boolean; error?: string; isNewUser?: boolean }>;
   signOut: (options?: { scope?: 'local' | 'global'; silent?: boolean }) => Promise<SignOutResult>;
   deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
-  saveOnboarding: (input: OnboardingPayload) => void;
-  completeMatchingOnboarding: () => void;
+  saveOnboarding: (input: CompleteOnboardingApiPayload) => Promise<OnboardingSubmitResult>;
+  updateProfilePreferences: (
+    patch: UpdateProfileApiPayload
+  ) => Promise<{ ok: boolean; profile?: StudentProfileApiResponse; error?: string; messages?: string[] }>;
+  completeMatchingOnboarding: () => Promise<void>;
   toggleCourseEnrollment: (courseCode: string) => void;
   toggleTopicCovered: (courseCode: string, topicTitle: string) => void;
   saveOfflineMaterial: (file: Omit<SavedOfflineFile, 'id' | 'savedAtIso'>) => void;
@@ -108,13 +113,7 @@ interface SessionContextValue {
   togglePartnerRequest: (partnerId: string) => void;
 }
 
-interface OnboardingPayload {
-  level: string;
-  programme: 'full_time' | 'part_time';
-  enrolledCourseCodes: string[];
-  matchingOptIn: boolean;
-  studyStyle: 'quiet' | 'discussion' | 'mixed';
-}
+export type { CompleteOnboardingApiPayload as OnboardingPayload, StudentEnrolledCourse, AcademicSemester };
 
 interface UnverifiedEmailEntry {
   fullName: string;
@@ -189,17 +188,32 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     firstName,
     email: email.trim(),
     initials,
+    institutionId: null,
+    institutionName: null,
+    institutionShortName: null,
+    departmentId: null,
+    departmentName: null,
+    programmeId: null,
+    programmeName: null,
     level: '300L',
     programme: 'full_time',
     programmeLabel: '300L Full-Time',
+    activeSemester: 'first',
     tier: 'New',
+    enrolledCourses: [],
     enrolledCourseCodes: [],
     matchingOptIn: false,
     studyStyle: 'mixed',
-    onboardingCompletedSteps: 4,
+    preferredSlot: null,
+    contactHandle: null,
+    ndpaAnalyticsConsent: true,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    onboardingCompletedSteps: isApiConfigured ? 0 : 4,
     onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
     hasExamTimetable: false,
-    topicProgressByCourse: {}
+    topicProgressByCourse: {},
+    backendHydrated: false
   };
 }
 
@@ -253,6 +267,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState<boolean>(Boolean(supabase));
 
   const [profile, setProfile] = useState<StudentProfile>(emptyInitial.profile);
+  const [profileLoading, setProfileLoading] = useState<boolean>(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [exams, setExams] = useState<ExamScheduleItem[]>(emptyInitial.exams);
   const [timers, setTimers] = useState<CourseTimerItem[]>(emptyInitial.timers);
   const [threads, setThreads] = useState<ChatThreadItem[]>(emptyInitial.threads);
@@ -400,6 +416,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           if (clearStorage) {
             clearClientAuthStorage();
           }
+          setProfileLoading(false);
+          setProfileError(null);
           applyWorkspace(false, makeEmptyWorkspace());
         },
         onAuthLoadingChange: (loading) => {
@@ -508,6 +526,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     return coordinator.mount();
   }, [coordinator]);
+
+  const hydrateProfileFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setProfileLoading(true);
+      setProfileError(null);
+      try {
+        const apiProfile = await apiClient.fetchMyProfile(signal);
+        if (signal?.aborted) return;
+        setProfile((prev) => mapApiProfileToStudentProfile(apiProfile, prev));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setProfileError(formatted.error);
+      } finally {
+        if (!signal?.aborted) {
+          setProfileLoading(false);
+        }
+      }
+    },
+    [coordinator]
+  );
+
+  // Hydrate authoritative profile & enrolledCourses from NestJS API once authenticated.
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !isApiConfigured || coordinator.isRecoveryActive()) {
+      return;
+    }
+    const controller = new AbortController();
+    void hydrateProfileFromApi(controller.signal);
+    return () => controller.abort();
+  }, [authLoading, isAuthenticated, coordinator, hydrateProfileFromApi]);
+
+  const refreshProfile = useCallback(async () => {
+    await hydrateProfileFromApi();
+  }, [hydrateProfileFromApi]);
 
   // Load real partner matches from backend when Supabase is connected and user opted in
   useEffect(() => {
@@ -621,41 +677,93 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
-  const saveOnboarding = (input: OnboardingPayload) => {
-    const progText = input.programme === 'full_time' ? 'Full-Time' : 'Part-Time';
-    setProfile((prev) => ({
-      ...prev,
-      level: input.level,
-      programme: input.programme,
-      programmeLabel: `${input.level} ${progText}`,
-      enrolledCourseCodes: input.enrolledCourseCodes,
-      matchingOptIn: input.matchingOptIn,
-      studyStyle: input.studyStyle,
-      onboardingCompletedSteps: ONBOARDING_TOTAL_STEPS,
-      onboardingTotalSteps: ONBOARDING_TOTAL_STEPS
-    }));
+  const saveOnboarding = useCallback(
+    async (input: CompleteOnboardingApiPayload): Promise<OnboardingSubmitResult> => {
+      if (!isApiConfigured) {
+        return {
+          ok: false,
+          error: 'API base URL (VITE_API_BASE_URL) is not configured.',
+          messages: ['API base URL (VITE_API_BASE_URL) is not configured.']
+        };
+      }
+      if (coordinator.isRecoveryActive()) {
+        return {
+          ok: false,
+          error: 'Complete your password reset before updating onboarding.',
+          messages: ['Complete your password reset before updating onboarding.'],
+          unauthorized: true
+        };
+      }
 
-    if (supabase) {
-      void supabase.auth.updateUser({
-        data: {
-          level: input.level,
-          programme: input.programme,
-          enrolled_courses: input.enrolledCourseCodes,
-          study_style: input.studyStyle,
-          matching_opt_in: input.matchingOptIn
-        }
-      });
+      try {
+        const apiProfile = await apiClient.submitOnboarding(input);
+        setProfile((prev) => mapApiProfileToStudentProfile(apiProfile, prev));
+        setProfileError(null);
+        return { ok: true, profile: apiProfile };
+      } catch (err) {
+        const formatted = formatApiErrorForUi(err);
+        return {
+          ok: false,
+          error: formatted.error,
+          messages: formatted.messages,
+          unauthorized: formatted.unauthorized
+        };
+      }
+    },
+    [coordinator]
+  );
+
+  const updateProfilePreferences = useCallback(
+    async (
+      patch: UpdateProfileApiPayload
+    ): Promise<{ ok: boolean; profile?: StudentProfileApiResponse; error?: string; messages?: string[] }> => {
+      if (!isApiConfigured) {
+        setProfile((prev) => ({
+          ...prev,
+          ...(patch.optInMatching !== undefined ? { matchingOptIn: patch.optInMatching } : {}),
+          ...(patch.studyStyle !== undefined && patch.studyStyle !== null ? { studyStyle: patch.studyStyle } : {}),
+          ...(patch.ndpaAnalyticsConsent !== undefined
+            ? { ndpaAnalyticsConsent: patch.ndpaAnalyticsConsent }
+            : {}),
+          ...(patch.quietHoursStart !== undefined ? { quietHoursStart: patch.quietHoursStart } : {}),
+          ...(patch.quietHoursEnd !== undefined ? { quietHoursEnd: patch.quietHoursEnd } : {})
+        }));
+        return { ok: true };
+      }
+
+      if (coordinator.isRecoveryActive()) {
+        return {
+          ok: false,
+          error: 'Complete your password reset before updating profile preferences.',
+          messages: ['Complete your password reset before updating profile preferences.']
+        };
+      }
+
+      try {
+        const apiProfile = await apiClient.updateMyProfile(patch);
+        setProfile((prev) => mapApiProfileToStudentProfile(apiProfile, prev));
+        setProfileError(null);
+        return { ok: true, profile: apiProfile };
+      } catch (err) {
+        const formatted = formatApiErrorForUi(err);
+        return {
+          ok: false,
+          error: formatted.error,
+          messages: formatted.messages
+        };
+      }
+    },
+    [coordinator]
+  );
+
+  const completeMatchingOnboarding = useCallback(async () => {
+    const res = await updateProfilePreferences({ optInMatching: true });
+    if (res.ok) {
+      showToast('Partner matching preferences saved');
+    } else {
+      showToast(res.error ?? 'Unable to save partner matching preference');
     }
-  };
-
-  const completeMatchingOnboarding = () => {
-    setProfile((prev) => ({
-      ...prev,
-      matchingOptIn: true,
-      onboardingCompletedSteps: Math.min(prev.onboardingTotalSteps, prev.onboardingCompletedSteps + 1)
-    }));
-    showToast('Partner matching preferences saved');
-  };
+  }, [updateProfilePreferences, showToast]);
 
   const toggleCourseEnrollment = (courseCode: string) => {
     setProfile((prev) => {
@@ -868,6 +976,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       handleRecoveryRouteChange,
       clearRecoveryFlowIfOwner,
       profile,
+      profileLoading,
+      profileError,
+      refreshProfile,
       exams,
       timers,
       threads,
@@ -887,6 +998,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccount,
       saveOnboarding,
+      updateProfilePreferences,
       completeMatchingOnboarding,
       toggleCourseEnrollment,
       toggleTopicCovered,
@@ -916,7 +1028,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogleIdToken,
       showToast,
       signOut,
+      saveOnboarding,
+      updateProfilePreferences,
+      completeMatchingOnboarding,
+      refreshProfile,
       profile,
+      profileLoading,
+      profileError,
       exams,
       timers,
       threads,
