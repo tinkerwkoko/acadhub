@@ -124,6 +124,82 @@ export interface CompleteOnboardingApiPayload {
   courseOfferingIds?: string[];
 }
 
+export type PodScope = 'mine' | 'discover';
+export type PodJoinPolicy = 'open' | 'approval_required';
+export type PodStatus = 'active' | 'inactive';
+export type PodMemberRole = 'leader' | 'member';
+
+export interface PodCourseSummary {
+  courseOfferingId: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+}
+
+export interface PodCreatorSummary {
+  id: string;
+  fullName: string;
+  firstName: string | null;
+  studyTier: StudyTierApi;
+}
+
+export interface CoursePodMember {
+  userId: string;
+  fullName: string;
+  firstName: string | null;
+  studyTier: StudyTierApi;
+  role: PodMemberRole;
+  joinedAt: string;
+  isCreator: boolean;
+}
+
+export interface CoursePodSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  checkInSlot: string;
+  joinPolicy: PodJoinPolicy;
+  maxMembers: number;
+  memberCount: number;
+  isFull: boolean;
+  status: PodStatus;
+  course: PodCourseSummary;
+  creator: PodCreatorSummary;
+  isCreator: boolean;
+  isMember: boolean;
+  myRole: PodMemberRole | null;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
+export interface CoursePodDetail extends CoursePodSummary {
+  members: CoursePodMember[];
+}
+
+export interface CreateCoursePodPayload {
+  courseOfferingId: string;
+  name: string;
+  description?: string | null;
+  checkInSlot: string;
+  maxMembers?: number;
+  joinPolicy?: PodJoinPolicy;
+}
+
+export interface UpdateCoursePodPayload {
+  name?: string;
+  description?: string | null;
+  checkInSlot?: string;
+  maxMembers?: number;
+  joinPolicy?: PodJoinPolicy;
+  status?: PodStatus;
+}
+
+export interface LeaveCoursePodResponse {
+  left: true;
+  podId: string;
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -151,7 +227,7 @@ export class ApiClientError extends Error {
   }
 }
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 export interface ApiRequestOptions {
   method?: HttpMethod;
@@ -505,6 +581,75 @@ export function createApiClient(deps: ApiClientDeps) {
         auth: true,
         body: sanitized
       });
+    },
+
+    async fetchPods(params?: {
+      scope?: PodScope;
+      courseOfferingId?: string;
+      search?: string;
+      limit?: number;
+      signal?: AbortSignal;
+    }): Promise<CoursePodSummary[]> {
+      const res = await request<{ items: CoursePodSummary[] }>('/api/v1/pods', {
+        method: 'GET',
+        auth: true,
+        query: {
+          scope: params?.scope,
+          courseOfferingId: params?.courseOfferingId,
+          search: params?.search,
+          limit: params?.limit
+        },
+        signal: params?.signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    fetchPodDetail(podId: string, signal?: AbortSignal): Promise<CoursePodDetail> {
+      return request<CoursePodDetail>(`/api/v1/pods/${encodeURIComponent(podId)}`, {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createPod(payload: CreateCoursePodPayload): Promise<CoursePodDetail> {
+      return request<CoursePodDetail>('/api/v1/pods', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updatePod(podId: string, payload: UpdateCoursePodPayload): Promise<CoursePodDetail> {
+      return request<CoursePodDetail>(`/api/v1/pods/${encodeURIComponent(podId)}`, {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    joinPod(podId: string): Promise<CoursePodDetail> {
+      return request<CoursePodDetail>(`/api/v1/pods/${encodeURIComponent(podId)}/join`, {
+        method: 'POST',
+        auth: true
+      });
+    },
+
+    leavePod(podId: string): Promise<LeaveCoursePodResponse> {
+      return request<LeaveCoursePodResponse>(`/api/v1/pods/${encodeURIComponent(podId)}/members/me`, {
+        method: 'DELETE',
+        auth: true
+      });
+    },
+
+    removePodMember(podId: string, memberUserId: string): Promise<CoursePodDetail> {
+      return request<CoursePodDetail>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/members/${encodeURIComponent(memberUserId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
     }
   };
 }
