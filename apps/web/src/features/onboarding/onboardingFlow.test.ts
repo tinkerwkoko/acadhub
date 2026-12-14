@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError, createApiClient, type StudentProfileApiResponse } from '../../lib/apiClient';
 import {
@@ -674,5 +676,25 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
     expect(afterNewUserHydration.institutionId).toBe(INST_ID);
     expect(afterNewUserHydration.departmentId).toBe(DEPT_ID);
     expect(afterNewUserHydration.programmeId).toBe(PROG_FT_ID);
+  });
+
+  it('uses semantic fieldset/legend controls for Programme, Level, and Semester with zero orphaned labels', () => {
+    const onboardingPage = readFileSync(
+      resolve(process.cwd(), 'src/features/onboarding/OnboardingPage.tsx'),
+      'utf8'
+    );
+
+    const labelTags = onboardingPage.match(/<label\b[^>]*>/g) ?? [];
+    expect(labelTags.length).toBe(2);
+    for (const tag of labelTags) {
+      expect(tag).toMatch(/\bhtmlFor=/);
+    }
+
+    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Programme</legend>');
+    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Level</legend>');
+    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Semester</legend>');
+    expect(onboardingPage).toContain('aria-pressed={active}');
+    expect(onboardingPage).toContain('aria-pressed={selection.academicLevel === lvl}');
+    expect(onboardingPage).toContain('aria-pressed={selection.activeSemester === sem.value}');
   });
 });

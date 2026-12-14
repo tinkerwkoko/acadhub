@@ -473,8 +473,8 @@ export function OnboardingPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-ink mb-2">Programme</label>
+            <fieldset className="border-0 p-0 m-0 min-w-0">
+              <legend className="block text-xs font-semibold text-ink mb-2">Programme</legend>
               {programmesError ? (
                 <div className="p-3 rounded-xl bg-wineSoft/70 flex items-center justify-between gap-3 text-xs">
                   <span className="text-ink">{programmesError}</span>
@@ -502,6 +502,7 @@ export function OnboardingPage() {
                       <button
                         key={prog.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => {
                           dirtyRef.current.track = true;
                           dirtyRef.current.courses = true;
@@ -524,16 +525,17 @@ export function OnboardingPage() {
                   })}
                 </div>
               )}
-            </div>
+            </fieldset>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-2">Level</label>
+              <fieldset className="border-0 p-0 m-0 min-w-0">
+                <legend className="block text-xs font-semibold text-ink mb-2">Level</legend>
                 <div className="grid grid-cols-5 gap-2">
                   {LEVEL_OPTIONS.map((lvl) => (
                     <button
                       key={lvl}
                       type="button"
+                      aria-pressed={selection.academicLevel === lvl}
                       onClick={() => {
                         dirtyRef.current.track = true;
                         dirtyRef.current.courses = true;
@@ -551,14 +553,15 @@ export function OnboardingPage() {
                     </button>
                   ))}
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-2">Semester</label>
+              </fieldset>
+              <fieldset className="border-0 p-0 m-0 min-w-0">
+                <legend className="block text-xs font-semibold text-ink mb-2">Semester</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {SEMESTER_OPTIONS.map((sem) => (
                     <button
                       key={sem.value}
                       type="button"
+                      aria-pressed={selection.activeSemester === sem.value}
                       onClick={() => {
                         dirtyRef.current.track = true;
                         dirtyRef.current.courses = true;
@@ -576,7 +579,7 @@ export function OnboardingPage() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
             </div>
 
             <div className="pt-3 flex justify-end">
