@@ -143,6 +143,169 @@ export interface OnboardingSelectionState {
   optInMatching?: boolean;
 }
 
+export interface OnboardingDirtySections {
+  track: boolean;
+  courses: boolean;
+  preferences: boolean;
+}
+
+export function toAcademicLevel(value: string | null | undefined): AcademicLevel {
+  if (
+    value === '100L' ||
+    value === '200L' ||
+    value === '300L' ||
+    value === '400L' ||
+    value === '500L'
+  ) {
+    return value;
+  }
+  return '300L';
+}
+
+export function filterValidCourseOfferingIds(
+  selectedOfferingIds: readonly string[],
+  availableOfferings: ReadonlyArray<{ id: string }>
+): string[] {
+  const validIds = new Set(availableOfferings.map((o) => o.id));
+  return selectedOfferingIds.filter((id) => validIds.has(id));
+}
+
+/**
+ * Merges a temporary localStorage-cached profile with Supabase Auth session metadata.
+ * - Always clears `backendHydrated` to `false` so cached data is never mistaken for
+ *   a confirmed live backend response in the current page session.
+ * - Prevents stale legacy `user_metadata` from overwriting backend academic fields
+ *   whenever the NestJS API is configured or the cache already holds backend academic IDs.
+ */
+export function mergeCachedProfileWithSessionUser(params: {
+  cachedProfile: HydratableStudentProfile;
+  identityBase: Pick<HydratableStudentProfile, 'email' | 'fullName' | 'firstName' | 'initials' | 'level' | 'programme'>;
+  userMetadata?: Record<string, unknown> | null;
+  preferBackendOverLegacyMetadata: boolean;
+}): HydratableStudentProfile {
+  const { cachedProfile, identityBase, preferBackendOverLegacyMetadata } = params;
+  const meta = params.userMetadata ?? {};
+
+  const hasCachedBackendAcademicData = Boolean(
+    cachedProfile.institutionId ||
+      cachedProfile.departmentId ||
+      cachedProfile.programmeId ||
+      cachedProfile.enrolledCourses.length > 0
+  );
+
+  if (preferBackendOverLegacyMetadata || hasCachedBackendAcademicData) {
+    return {
+      ...cachedProfile,
+      email: identityBase.email,
+      fullName: identityBase.fullName,
+      firstName: identityBase.firstName,
+      initials: identityBase.initials,
+      backendHydrated: false
+    };
+  }
+
+  const metaLevel = (meta.level as string | undefined) || undefined;
+  const metaProgramme = (meta.programme as ProgrammeType | undefined) || undefined;
+  const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : undefined;
+  const metaStudyStyle =
+    meta.study_style === 'quiet' || meta.study_style === 'discussion' || meta.study_style === 'mixed'
+      ? (meta.study_style as StudyStyle)
+      : undefined;
+  const metaMatchingOptIn = typeof meta.matching_opt_in === 'boolean' ? meta.matching_opt_in : undefined;
+
+  const chosenLevel = metaLevel || cachedProfile.level || identityBase.level;
+  const chosenProg = metaProgramme || cachedProfile.programme || identityBase.programme;
+  const progText = chosenProg === 'full_time' ? 'Full-Time' : 'Part-Time';
+
+  return {
+    ...cachedProfile,
+    email: identityBase.email,
+    fullName: identityBase.fullName,
+    firstName: identityBase.firstName,
+    initials: identityBase.initials,
+    level: chosenLevel,
+    programme: chosenProg,
+    programmeLabel: `${chosenLevel} ${progText}`,
+    enrolledCourseCodes: metaCourses ?? cachedProfile.enrolledCourseCodes,
+    studyStyle: metaStudyStyle ?? cachedProfile.studyStyle,
+    matchingOptIn: metaMatchingOptIn ?? cachedProfile.matchingOptIn,
+    backendHydrated: false
+  };
+}
+
+/**
+ * Applies a freshly backend-hydrated profile to the onboarding form selection.
+ * - Replaces stale cached/default track, courses, and preferences with authoritative
+ *   backend values when the user has not yet edited those sections.
+ * - Preserves any section the user has already edited (`dirty`).
+ * - Preserves auto-selected catalog defaults for brand-new users whose backend profile
+ *   does not yet have an institution/department/programme saved.
+ */
+export function applyBackendProfileToOnboardingSelection(params: {
+  prev: OnboardingSelectionState;
+  profile: HydratableStudentProfile;
+  dirty: OnboardingDirtySections;
+}): OnboardingSelectionState {
+  const { prev, profile, dirty } = params;
+  if (!profile.backendHydrated) {
+    return prev;
+  }
+
+  let next = prev;
+
+  if (!dirty.track) {
+    const nextInstitutionId = profile.institutionId ?? prev.institutionId;
+    const institutionChanged =
+      Boolean(profile.institutionId) && profile.institutionId !== prev.institutionId;
+
+    const nextDepartmentId =
+      profile.departmentId ?? (institutionChanged ? '' : prev.departmentId);
+    const departmentChanged =
+      institutionChanged ||
+      (Boolean(profile.departmentId) && profile.departmentId !== prev.departmentId);
+
+    const nextProgrammeId =
+      profile.programmeId ?? (departmentChanged ? '' : prev.programmeId);
+
+    const nextLevel = profile.level ? toAcademicLevel(profile.level) : prev.academicLevel;
+    const nextSemester = profile.activeSemester ?? prev.activeSemester;
+
+    next = {
+      ...next,
+      institutionId: nextInstitutionId,
+      departmentId: nextDepartmentId,
+      programmeId: nextProgrammeId,
+      academicLevel: nextLevel,
+      activeSemester: nextSemester
+    };
+  }
+
+  if (!dirty.courses) {
+    const trackMatchesBackend =
+      (!profile.programmeId || next.programmeId === profile.programmeId) &&
+      toAcademicLevel(profile.level) === next.academicLevel &&
+      profile.activeSemester === next.activeSemester;
+
+    if (trackMatchesBackend) {
+      next = {
+        ...next,
+        selectedOfferingIds: profile.enrolledCourses.map((c) => c.courseOfferingId)
+      };
+    }
+  }
+
+  if (!dirty.preferences) {
+    next = {
+      ...next,
+      studyStyle: profile.studyStyle,
+      preferredSlot: profile.preferredSlot ?? undefined,
+      optInMatching: profile.matchingOptIn
+    };
+  }
+
+  return next;
+}
+
 export function clearOnInstitutionChange(
   prev: OnboardingSelectionState,
   nextInstitutionId: string

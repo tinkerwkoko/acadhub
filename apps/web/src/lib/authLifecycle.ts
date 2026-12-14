@@ -1052,6 +1052,11 @@ export interface MergeableStudentProfile {
   enrolledCourseCodes: string[];
   matchingOptIn: boolean;
   studyStyle: 'quiet' | 'discussion' | 'mixed';
+  backendHydrated?: boolean;
+  institutionId?: string | null;
+  departmentId?: string | null;
+  programmeId?: string | null;
+  enrolledCourses?: ReadonlyArray<unknown>;
 }
 
 function buildIdentityFields(email: string, fullName: string) {
@@ -1078,6 +1083,7 @@ export function mergeSessionUserIntoProfile<T extends MergeableStudentProfile>(p
   fallbackBase: T;
   user: SessionUserLike;
   source: SessionSyncSource;
+  preferBackendOverLegacyMetadata?: boolean;
 }): T {
   const email = (params.user.email ?? '').trim();
   const sameUser = params.prev.email.trim().toLowerCase() === email.toLowerCase();
@@ -1100,6 +1106,26 @@ export function mergeSessionUserIntoProfile<T extends MergeableStudentProfile>(p
   const base = sameUser ? params.prev : params.fallbackBase;
   const nextFull = metaName.trim() || (sameUser && params.prev.fullName !== 'Student' ? params.prev.fullName : '');
   const identity = buildIdentityFields(email, nextFull);
+
+  const hasAuthoritativeAcademicProfile =
+    sameUser &&
+    Boolean(
+      params.prev.backendHydrated ||
+        params.prev.institutionId ||
+        params.prev.departmentId ||
+        params.prev.programmeId ||
+        (Array.isArray(params.prev.enrolledCourses) && params.prev.enrolledCourses.length > 0)
+    );
+
+  // Never allow stale legacy Supabase user_metadata to overwrite backend-authoritative
+  // academic fields (or seed stale legacy metadata when the NestJS API is authoritative).
+  if (hasAuthoritativeAcademicProfile || params.preferBackendOverLegacyMetadata) {
+    return {
+      ...base,
+      ...identity
+    };
+  }
+
   const chosenLevel = metaLevel || base.level;
   const chosenProg = metaProgramme || base.programme;
   const progText = chosenProg === 'full_time' ? 'Full-Time' : 'Part-Time';

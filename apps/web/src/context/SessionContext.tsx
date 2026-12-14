@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem, type StudyTier } from '@acadhub/shared';
+import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem } from '@acadhub/shared';
 import {
   COURSE_CATALOG,
   type ChatMessageItem,
@@ -18,7 +18,7 @@ import {
   type AuthSessionCoordinator,
   type SignOutResult
 } from '../lib/authLifecycle';
-import { invokeDeleteAccount, invokeMatchPartners, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { invokeDeleteAccount, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   apiClient,
   isApiConfigured,
@@ -31,6 +31,7 @@ import {
 import {
   formatApiErrorForUi,
   mapApiProfileToStudentProfile,
+  mergeCachedProfileWithSessionUser,
   type HydratableStudentProfile,
   type OnboardingSubmitResult
 } from '../features/onboarding/onboardingController';
@@ -244,7 +245,9 @@ function readCachedWorkspaceForEmail(email: string): WorkspaceData | null {
       profile: {
         ...mergedProfile,
         onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
-        onboardingCompletedSteps: Math.min(ONBOARDING_TOTAL_STEPS, mergedProfile.onboardingCompletedSteps)
+        onboardingCompletedSteps: Math.min(ONBOARDING_TOTAL_STEPS, mergedProfile.onboardingCompletedSteps),
+        // Cached localStorage data is temporary UI state while loading, never confirmed live hydration.
+        backendHydrated: false
       },
       exams: Array.isArray(parsed.exams) ? parsed.exams : [],
       timers: Array.isArray(parsed.timers) ? parsed.timers : [],
@@ -317,14 +320,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           const normalized = normalizeEmail(email);
           const meta = user.user_metadata ?? {};
           const metaName = (meta.full_name as string | undefined) || (meta.name as string | undefined) || '';
-          const metaLevel = (meta.level as string | undefined) || undefined;
-          const metaProgramme = (meta.programme as 'full_time' | 'part_time' | undefined) || undefined;
-          const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : undefined;
-          const metaStudyStyle =
-            meta.study_style === 'quiet' || meta.study_style === 'discussion' || meta.study_style === 'mixed'
-              ? (meta.study_style as 'quiet' | 'discussion' | 'mixed')
-              : undefined;
-          const metaMatchingOptIn = typeof meta.matching_opt_in === 'boolean' ? meta.matching_opt_in : undefined;
 
           if (email) {
             const map = readUnverifiedMap();
@@ -340,25 +335,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               const nextFull =
                 metaName.trim() || (cachedWs.profile.fullName !== 'Student' ? cachedWs.profile.fullName : '');
               const base = makeEmptyProfile(email, nextFull);
-              const chosenLevel = metaLevel || cachedWs.profile.level || base.level;
-              const chosenProg = metaProgramme || cachedWs.profile.programme || base.programme;
-              const progText = chosenProg === 'full_time' ? 'Full-Time' : 'Part-Time';
 
               applyWorkspace(true, {
                 ...cachedWs,
-                profile: {
-                  ...cachedWs.profile,
-                  email: base.email,
-                  fullName: base.fullName,
-                  firstName: base.firstName,
-                  initials: base.initials,
-                  level: chosenLevel,
-                  programme: chosenProg,
-                  programmeLabel: `${chosenLevel} ${progText}`,
-                  enrolledCourseCodes: metaCourses ?? cachedWs.profile.enrolledCourseCodes,
-                  studyStyle: metaStudyStyle ?? cachedWs.profile.studyStyle,
-                  matchingOptIn: metaMatchingOptIn ?? cachedWs.profile.matchingOptIn
-                }
+                profile: mergeCachedProfileWithSessionUser({
+                  cachedProfile: cachedWs.profile,
+                  identityBase: base,
+                  userMetadata: meta,
+                  preferBackendOverLegacyMetadata: isApiConfigured
+                })
               });
               return;
             }
@@ -370,7 +355,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               prev,
               fallbackBase: makeEmptyProfile(email, metaName),
               user,
-              source
+              source,
+              preferBackendOverLegacyMetadata: isApiConfigured
             })
           );
         },
@@ -397,18 +383,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             return;
           }
 
-          const metaLevel = meta.level as string | undefined;
-          const metaProg = meta.programme as 'full_time' | 'part_time' | undefined;
-          const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : [];
           const ws = makeEmptyWorkspace(email, metaName);
-          if (metaLevel) ws.profile.level = metaLevel;
-          if (metaProg) ws.profile.programme = metaProg;
-          ws.profile.programmeLabel = `${ws.profile.level} ${ws.profile.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
-          ws.profile.enrolledCourseCodes = metaCourses;
-          if (Boolean(metaLevel && metaProg)) {
-            ws.profile.onboardingCompletedSteps = ONBOARDING_TOTAL_STEPS;
-          } else if (provider === 'google') {
-            ws.profile.onboardingCompletedSteps = 4;
+          if (!isApiConfigured) {
+            const metaLevel = meta.level as string | undefined;
+            const metaProg = meta.programme as 'full_time' | 'part_time' | undefined;
+            const metaCourses = Array.isArray(meta.enrolled_courses) ? (meta.enrolled_courses as string[]) : [];
+            if (metaLevel) ws.profile.level = metaLevel;
+            if (metaProg) ws.profile.programme = metaProg;
+            ws.profile.programmeLabel = `${ws.profile.level} ${ws.profile.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}`;
+            ws.profile.enrolledCourseCodes = metaCourses;
+            if (Boolean(metaLevel && metaProg)) {
+              ws.profile.onboardingCompletedSteps = ONBOARDING_TOTAL_STEPS;
+            } else if (provider === 'google') {
+              ws.profile.onboardingCompletedSteps = 4;
+            }
           }
           applyWorkspace(true, ws);
         },
@@ -490,7 +478,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (authLoading) return;
     try {
       const ws: WorkspaceData = {
-        profile,
+        profile: { ...profile, backendHydrated: false },
         exams,
         timers,
         threads,
@@ -565,44 +553,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await hydrateProfileFromApi();
   }, [hydrateProfileFromApi]);
 
-  // Load real partner matches from backend when Supabase is connected and user opted in
-  useEffect(() => {
-    if (!isAuthenticated || !isSupabaseConfigured || !profile.matchingOptIn) return;
-    let cancelled = false;
-    invokeMatchPartners()
-      .then((res) => {
-        if (cancelled || !res?.matches) return;
-        const mapped: StudyPartnerItem[] = (
-          res.matches as Array<{
-            candidateId: string;
-            alias: string;
-            initials: string;
-            levelLabel: string;
-            tier: StudyTier;
-            sharedCourses: string[];
-            whyMatch: string;
-          }>
-        ).map((m) => ({
-          id: m.candidateId,
-          dmThreadId: null,
-          accepted: false,
-          initials: m.initials,
-          name: m.alias,
-          levelLabel: m.levelLabel,
-          tier: m.tier,
-          sharedCourses: m.sharedCourses.join(', '),
-          whyMatch: m.whyMatch,
-          requested: false
-        }));
-        setPartners(mapped);
-      })
-      .catch(() => {
-        // Keep clean empty list until live matching API is deployed
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated, profile.matchingOptIn]);
+  // Partner matching recommendations are deferred to the upcoming NestJS Matching module.
+  // The legacy Supabase `match-partners` Edge Function is intentionally not auto-invoked on
+  // authenticated page loads (it is not deployed on staging and caused recurring 404/CORS errors).
+  // Users' `matchingOptIn` preferences remain persisted through `PATCH /api/v1/profile/me` and
+  // `PUT /api/v1/profile/onboarding`, while `partners` remains empty until the NestJS module lands.
 
   const isUnverifiedEmail = (email: string): boolean => {
     const map = readUnverifiedMap();
