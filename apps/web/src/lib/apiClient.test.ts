@@ -235,4 +235,80 @@ describe('frontend apiClient', () => {
     // Non-idempotent PUT was NOT retried
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it('calls Course Pods REST endpoints (GET, POST, PATCH, DELETE) with Bearer authorization', async () => {
+    const podId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const memberId = '22222222-2222-4222-8222-222222222222';
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: podId, members: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: podId, members: [] }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: podId, members: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: podId, members: [] }))
+      .mockResolvedValueOnce(jsonResponse({ left: true, podId }))
+      .mockResolvedValueOnce(jsonResponse({ id: podId, members: [] }));
+
+    const client = createApiClient({
+      baseUrl: 'https://api-staging.acadhub.study',
+      getAccessToken: async () => 'synthetic-jwt-token',
+      fetchImpl: fetchMock
+    });
+
+    await client.fetchPods({ scope: 'discover', courseOfferingId: INST_ID });
+    await client.fetchPodDetail(podId);
+    await client.createPod({
+      courseOfferingId: INST_ID,
+      name: 'CSC 301 Pod',
+      checkInSlot: 'Tue 7pm'
+    });
+    await client.updatePod(podId, { name: 'CSC 301 Updated' });
+    await client.joinPod(podId);
+    await client.leavePod(podId);
+    await client.removePodMember(podId, memberId);
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => ({
+      url: String(url),
+      method: init?.method,
+      auth: (init?.headers as Record<string, string>)?.Authorization
+    }));
+
+    expect(calls).toEqual([
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods?scope=discover&courseOfferingId=${INST_ID}`,
+        method: 'GET',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods/${podId}`,
+        method: 'GET',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/pods',
+        method: 'POST',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods/${podId}`,
+        method: 'PATCH',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods/${podId}/join`,
+        method: 'POST',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods/${podId}/members/me`,
+        method: 'DELETE',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/pods/${podId}/members/${memberId}`,
+        method: 'DELETE',
+        auth: 'Bearer synthetic-jwt-token'
+      }
+    ]);
+  });
 });
