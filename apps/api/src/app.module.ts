@@ -5,6 +5,7 @@ import { DatabaseModule } from './database/database.module';
 import { AcademicModule } from './modules/academic/academic.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
 
 @Module({})
@@ -18,7 +19,8 @@ export class AppModule {
         HealthModule,
         AuthModule,
         AcademicModule,
-        ProfileModule
+        ProfileModule,
+        PodsModule
       ]
     };
   }
