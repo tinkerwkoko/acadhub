@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem, type StudyTier } from '@acadhub/shared';
+import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem } from '@acadhub/shared';
 import {
   COURSE_CATALOG,
   type ChatMessageItem,
@@ -18,7 +18,7 @@ import {
   type AuthSessionCoordinator,
   type SignOutResult
 } from '../lib/authLifecycle';
-import { invokeDeleteAccount, invokeMatchPartners, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { invokeDeleteAccount, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   apiClient,
   isApiConfigured,
@@ -553,44 +553,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await hydrateProfileFromApi();
   }, [hydrateProfileFromApi]);
 
-  // Load real partner matches from backend when Supabase is connected and user opted in
-  useEffect(() => {
-    if (!isAuthenticated || !isSupabaseConfigured || !profile.matchingOptIn) return;
-    let cancelled = false;
-    invokeMatchPartners()
-      .then((res) => {
-        if (cancelled || !res?.matches) return;
-        const mapped: StudyPartnerItem[] = (
-          res.matches as Array<{
-            candidateId: string;
-            alias: string;
-            initials: string;
-            levelLabel: string;
-            tier: StudyTier;
-            sharedCourses: string[];
-            whyMatch: string;
-          }>
-        ).map((m) => ({
-          id: m.candidateId,
-          dmThreadId: null,
-          accepted: false,
-          initials: m.initials,
-          name: m.alias,
-          levelLabel: m.levelLabel,
-          tier: m.tier,
-          sharedCourses: m.sharedCourses.join(', '),
-          whyMatch: m.whyMatch,
-          requested: false
-        }));
-        setPartners(mapped);
-      })
-      .catch(() => {
-        // Keep clean empty list until live matching API is deployed
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated, profile.matchingOptIn]);
+  // Partner matching recommendations are deferred to the upcoming NestJS Matching module.
+  // The legacy Supabase `match-partners` Edge Function is intentionally not auto-invoked on
+  // authenticated page loads (it is not deployed on staging and caused recurring 404/CORS errors).
+  // Users' `matchingOptIn` preferences remain persisted through `PATCH /api/v1/profile/me` and
+  // `PUT /api/v1/profile/onboarding`, while `partners` remains empty until the NestJS module lands.
 
   const isUnverifiedEmail = (email: string): boolean => {
     const map = readUnverifiedMap();
