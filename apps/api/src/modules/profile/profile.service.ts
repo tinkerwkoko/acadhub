@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
   courseOfferings,
@@ -224,6 +224,26 @@ export class ProfileService {
       throw new NotFoundException('Profile not found.');
     }
 
+    const enrolledCourses = await tx
+      .select({
+        courseOfferingId: courseOfferings.id,
+        canonicalCourseId: courseOfferings.canonicalCourseId,
+        slug: courseOfferings.slug,
+        courseCode: courseOfferings.courseCode,
+        title: courseOfferings.title,
+        academicLevel: courseOfferings.academicLevel,
+        semester: courseOfferings.semester,
+        units: courseOfferings.units
+      })
+      .from(studentCourses)
+      .innerJoin(courseOfferings, eq(studentCourses.courseOfferingId, courseOfferings.id))
+      .where(eq(studentCourses.userId, userId))
+      .orderBy(
+        asc(courseOfferings.academicLevel),
+        asc(courseOfferings.semester),
+        asc(courseOfferings.courseCode)
+      );
+
     return {
       id: row.id,
       fullName: row.fullName,
@@ -267,6 +287,7 @@ export class ProfileService {
               programmeType: row.programmeType
             }
           : null,
+      enrolledCourses,
       createdAt: toIsoString(row.createdAt),
       updatedAt: toIsoString(row.updatedAt)
     };

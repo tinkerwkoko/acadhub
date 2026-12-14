@@ -14,12 +14,15 @@ import {
   studyTierEnum,
   userRoleEnum
 } from './enums';
+import { coursePodMembers, coursePods } from './pods';
 import { profiles } from './profiles';
 
 export {
   academicSemesterEnum,
   canonicalCourses,
   courseOfferings,
+  coursePodMembers,
+  coursePods,
   courseTopics,
   departments,
   institutions,
@@ -40,7 +43,9 @@ export const databaseSchema = {
   courseOfferings,
   courseTopics,
   profiles,
-  studentCourses
+  studentCourses,
+  coursePods,
+  coursePodMembers
 };
 
 export type DatabaseSchema = typeof databaseSchema;

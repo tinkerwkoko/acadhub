@@ -1,8 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useSession } from '../../context/SessionContext';
-import { COURSE_CATALOG } from '../../lib/seedData';
+import {
+  apiClient,
+  type AcademicCourseOffering,
+  type AcademicDepartment,
+  type AcademicInstitution,
+  type AcademicLevel,
+  type AcademicProgramme,
+  type AcademicSemester,
+  type StudyStyle
+} from '../../lib/apiClient';
+import {
+  applyBackendProfileToOnboardingSelection,
+  buildOnboardingApiPayload,
+  clearOnDepartmentChange,
+  clearOnInstitutionChange,
+  clearOnLevelOrSemesterChange,
+  clearOnProgrammeChange,
+  filterValidCourseOfferingIds,
+  formatApiErrorForUi,
+  toAcademicLevel,
+  type OnboardingDirtySections,
+  type OnboardingSelectionState
+} from './onboardingController';
+
+const LEVEL_OPTIONS: AcademicLevel[] = ['100L', '200L', '300L', '400L', '500L'];
+const SEMESTER_OPTIONS: Array<{ value: AcademicSemester; label: string }> = [
+  { value: 'first', label: 'First Semester' },
+  { value: 'second', label: 'Second Semester' }
+];
 
 export function OnboardingPage() {
   const { profile, saveOnboarding, showToast } = useSession();
@@ -10,164 +38,558 @@ export function OnboardingPage() {
   const [searchParams] = useSearchParams();
   const nextUrl = searchParams.get('next') || '/app';
 
-  const [step, setStep] = useState<1 | 2 | 3 | 'personalizing'>(1);
-  const [programme, setProgramme] = useState<'full_time' | 'part_time'>(profile.programme);
-  const [level, setLevel] = useState(profile.level);
-  const [semester, setSemester] = useState('First Semester');
+  const [step, setStep] = useState<1 | 2 | 3 | 'saving'>(1);
 
-  const availableCourses = useMemo(
-    () => COURSE_CATALOG.filter((c) => c.programme === programme && c.level === level),
-    [programme, level]
+  const [selection, setSelection] = useState<OnboardingSelectionState>(() => ({
+    institutionId: profile.institutionId ?? '',
+    departmentId: profile.departmentId ?? '',
+    programmeId: profile.programmeId ?? '',
+    academicLevel: toAcademicLevel(profile.level),
+    activeSemester: profile.activeSemester ?? 'first',
+    selectedOfferingIds: profile.enrolledCourses.map((c) => c.courseOfferingId),
+    studyStyle: profile.studyStyle,
+    preferredSlot: profile.preferredSlot ?? undefined,
+    optInMatching: profile.matchingOptIn
+  }));
+
+  // Track which sections the user explicitly edited so background hydration never clobbers edits.
+  const dirtyRef = useRef<OnboardingDirtySections>({
+    track: false,
+    courses: false,
+    preferences: false
+  });
+  const hydratedPrefillApplied = useRef(profile.backendHydrated);
+  const hydratedUserIdRef = useRef<string | undefined>(profile.id);
+
+  // Sync authoritative backend profile once fresh GET /api/v1/profile/me hydration completes.
+  useEffect(() => {
+    if (profile.id && hydratedUserIdRef.current && profile.id !== hydratedUserIdRef.current) {
+      hydratedPrefillApplied.current = false;
+      dirtyRef.current = { track: false, courses: false, preferences: false };
+    }
+    if (!profile.backendHydrated || hydratedPrefillApplied.current) return;
+    hydratedPrefillApplied.current = true;
+    hydratedUserIdRef.current = profile.id;
+    setSelection((prev) =>
+      applyBackendProfileToOnboardingSelection({
+        prev,
+        profile,
+        dirty: dirtyRef.current
+      })
+    );
+  }, [profile]);
+
+  // Live catalog state (zero hardcoded LASU fallback)
+  const [institutions, setInstitutions] = useState<AcademicInstitution[]>([]);
+  const [institutionsLoading, setInstitutionsLoading] = useState(true);
+  const [institutionsError, setInstitutionsError] = useState<string | null>(null);
+  const [institutionsReloadKey, setInstitutionsReloadKey] = useState(0);
+
+  const [departments, setDepartments] = useState<AcademicDepartment[]>([]);
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [departmentsError, setDepartmentsError] = useState<string | null>(null);
+  const [departmentsReloadKey, setDepartmentsReloadKey] = useState(0);
+
+  const [programmes, setProgrammes] = useState<AcademicProgramme[]>([]);
+  const [programmesLoading, setProgrammesLoading] = useState(false);
+  const [programmesError, setProgrammesError] = useState<string | null>(null);
+  const [programmesReloadKey, setProgrammesReloadKey] = useState(0);
+
+  const [offerings, setOfferings] = useState<AcademicCourseOffering[]>([]);
+  const [offeringsLoading, setOfferingsLoading] = useState(false);
+  const [offeringsError, setOfferingsError] = useState<string | null>(null);
+  const [offeringsReloadKey, setOfferingsReloadKey] = useState(0);
+
+  // Submission state with duplicate-submit guard
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitErrors, setSubmitErrors] = useState<string[]>([]);
+
+  // 1. Load institutions
+  useEffect(() => {
+    const controller = new AbortController();
+    setInstitutionsLoading(true);
+    setInstitutionsError(null);
+
+    apiClient
+      .fetchInstitutions({ pilotOnly: true, signal: controller.signal })
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setInstitutions(items);
+        setSelection((prev) => {
+          if (prev.institutionId && items.some((i) => i.id === prev.institutionId)) {
+            return prev;
+          }
+          if (items.length === 1) {
+            return { ...prev, institutionId: items[0]!.id };
+          }
+          return clearOnInstitutionChange(prev, '');
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setInstitutions([]);
+        setInstitutionsError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setInstitutionsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [institutionsReloadKey]);
+
+  // 2. Load departments when institutionId changes
+  useEffect(() => {
+    if (!selection.institutionId) {
+      setDepartments([]);
+      setDepartmentsError(null);
+      setDepartmentsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setDepartmentsLoading(true);
+    setDepartmentsError(null);
+
+    apiClient
+      .fetchDepartments({ institutionId: selection.institutionId, signal: controller.signal })
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setDepartments(items);
+        setSelection((prev) => {
+          if (prev.departmentId && items.some((d) => d.id === prev.departmentId)) {
+            return prev;
+          }
+          if (items.length === 1) {
+            return { ...prev, departmentId: items[0]!.id };
+          }
+          return clearOnDepartmentChange(prev, '');
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setDepartments([]);
+        setDepartmentsError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setDepartmentsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [selection.institutionId, departmentsReloadKey]);
+
+  // 3. Load programmes when departmentId changes
+  useEffect(() => {
+    if (!selection.departmentId) {
+      setProgrammes([]);
+      setProgrammesError(null);
+      setProgrammesLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setProgrammesLoading(true);
+    setProgrammesError(null);
+
+    apiClient
+      .fetchProgrammes({ departmentId: selection.departmentId, signal: controller.signal })
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setProgrammes(items);
+        setSelection((prev) => {
+          if (prev.programmeId && items.some((p) => p.id === prev.programmeId)) {
+            return prev;
+          }
+          const preferred =
+            items.find((p) => p.programmeType === profile.programme) ?? items[0];
+          if (preferred) {
+            return { ...prev, programmeId: preferred.id };
+          }
+          return clearOnProgrammeChange(prev, '');
+        });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setProgrammes([]);
+        setProgrammesError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setProgrammesLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [selection.departmentId, profile.programme, programmesReloadKey]);
+
+  // 4. Load course offerings when programmeId, academicLevel, or activeSemester changes
+  useEffect(() => {
+    if (!selection.programmeId) {
+      setOfferings([]);
+      setOfferingsError(null);
+      setOfferingsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setOfferingsLoading(true);
+    setOfferingsError(null);
+
+    apiClient
+      .fetchCourseOfferings({
+        programmeId: selection.programmeId,
+        academicLevel: selection.academicLevel,
+        semester: selection.activeSemester,
+        signal: controller.signal
+      })
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setOfferings(items);
+        setSelection((prev) => ({
+          ...prev,
+          selectedOfferingIds: filterValidCourseOfferingIds(prev.selectedOfferingIds, items)
+        }));
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setOfferings([]);
+        setOfferingsError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setOfferingsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    selection.programmeId,
+    selection.academicLevel,
+    selection.activeSemester,
+    offeringsReloadKey
+  ]);
+
+  const selectedProgramme = useMemo(
+    () => programmes.find((p) => p.id === selection.programmeId) ?? null,
+    [programmes, selection.programmeId]
   );
 
-  const [selectedCodes, setSelectedCodes] = useState<string[]>(profile.enrolledCourseCodes);
-  const [optInMatch, setOptInMatch] = useState(profile.matchingOptIn);
-  const [style, setStyle] = useState<'quiet' | 'discussion' | 'mixed'>(profile.studyStyle);
-  const [loadPhase, setLoadPhase] = useState(1);
+  const programmeLabel = selectedProgramme
+    ? selectedProgramme.programmeType === 'part_time'
+      ? 'Part-Time'
+      : 'Full-Time'
+    : 'Selected Track';
 
-  const toggleCourse = (code: string) => {
-    setSelectedCodes((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-    );
-  };
+  const canContinueStep1 = Boolean(
+    selection.institutionId &&
+      selection.departmentId &&
+      selection.programmeId &&
+      !institutionsLoading &&
+      !departmentsLoading &&
+      !programmesLoading
+  );
 
-  const finishSetup = () => {
-    const validForSelection = selectedCodes.filter((code) =>
-      availableCourses.some((c) => c.code === code)
-    );
-    saveOnboarding({
-      level,
-      programme,
-      enrolledCourseCodes: validForSelection,
-      matchingOptIn: optInMatch,
-      studyStyle: style
+  const toggleOffering = useCallback((offeringId: string) => {
+    dirtyRef.current.courses = true;
+    setSelection((prev) => {
+      const exists = prev.selectedOfferingIds.includes(offeringId);
+      if (exists) {
+        return {
+          ...prev,
+          selectedOfferingIds: prev.selectedOfferingIds.filter((id) => id !== offeringId)
+        };
+      }
+      if (prev.selectedOfferingIds.length >= 20) {
+        return prev;
+      }
+      return {
+        ...prev,
+        selectedOfferingIds: [...prev.selectedOfferingIds, offeringId]
+      };
     });
-    setStep('personalizing');
+  }, []);
+
+  const handleFinishSetup = async () => {
+    if (submittingRef.current) return;
+
+    const built = buildOnboardingApiPayload(selection);
+    if (!built.ok) {
+      setSubmitErrors([built.error]);
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitErrors([]);
+    setStep('saving');
+
+    try {
+      const result = await saveOnboarding(built.payload);
+      if (!result.ok) {
+        setStep(3);
+        setSubmitErrors(
+          result.messages && result.messages.length > 0
+            ? result.messages
+            : [result.error ?? 'Unable to save your onboarding details. Please try again.']
+        );
+        if (result.unauthorized) {
+          showToast('Your session expired. Please sign in again.');
+        }
+        return;
+      }
+
+      showToast(`Your ${selection.academicLevel} ${programmeLabel} workspace is ready.`);
+      navigate(nextUrl, { replace: true });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
-  useEffect(() => {
-    if (step !== 'personalizing') return;
-    const t1 = window.setTimeout(() => setLoadPhase(2), 650);
-    const t2 = window.setTimeout(() => setLoadPhase(3), 1300);
-    const t3 = window.setTimeout(() => {
-      showToast(`Your ${level} ${programme === 'full_time' ? 'Full-Time' : 'Part-Time'} workspace is ready.`);
-      navigate(nextUrl, { replace: true });
-    }, 2000);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [step, level, programme, navigate, nextUrl, showToast]);
-
-  const progressPct = step === 'personalizing' ? 100 : Math.round((step / 3) * 100);
-  const programmeLabel = programme === 'full_time' ? 'Full-Time' : 'Part-Time';
-  const validSelectedCount = selectedCodes.filter((code) =>
-    availableCourses.some((c) => c.code === code)
-  ).length;
+  const progressPct = step === 'saving' ? 100 : Math.round((step / 3) * 100);
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-slateWarm">Quick Semester Setup</span>
         <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold">
-          {step === 'personalizing' ? 'Personalizing' : `Step ${step} of 3`}
+          {step === 'saving' ? 'Saving' : `Step ${step} of 3`}
         </span>
       </div>
 
       <div className="h-1.5 w-full rounded-full bg-oat overflow-hidden">
-        <div className="h-full bg-wine rounded-full transition-all duration-300" style={{ width: `${progressPct}%` }} />
+        <div
+          className="h-full bg-wine rounded-full transition-all duration-300"
+          style={{ width: `${progressPct}%` }}
+        />
       </div>
 
       <div className="card-float p-8 sm:p-11">
         {step === 1 ? (
           <div className="space-y-6">
             <div>
-              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">Set up your academic track</h1>
+              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
+                Set up your academic track
+              </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
                 Tailors your course shelf, past papers, and study matches.
               </p>
             </div>
+
+            {institutionsError ? (
+              <div className="p-4 rounded-2xl bg-wineSoft/70 border border-wine/30 flex items-center justify-between gap-3">
+                <p className="text-xs text-ink font-medium">{institutionsError}</p>
+                <button
+                  type="button"
+                  onClick={() => setInstitutionsReloadKey((k) => k + 1)}
+                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Institution</label>
-                <select className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm">
-                  <option>Lagos State University (LASU)</option>
-                  <option>Request another university</option>
+                <label htmlFor="onb-institution" className="block text-xs font-semibold text-ink mb-1.5">
+                  Institution
+                </label>
+                <select
+                  id="onb-institution"
+                  value={selection.institutionId}
+                  disabled={institutionsLoading || institutions.length === 0}
+                  onChange={(e) => {
+                    dirtyRef.current.track = true;
+                    dirtyRef.current.courses = true;
+                    setSelection((prev) => clearOnInstitutionChange(prev, e.target.value));
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
+                >
+                  {institutionsLoading ? (
+                    <option value="">Loading institutions...</option>
+                  ) : institutions.length === 0 ? (
+                    <option value="">No institutions available</option>
+                  ) : (
+                    <>
+                      <option value="">Select institution</option>
+                      {institutions.map((inst) => (
+                        <option key={inst.id} value={inst.id}>
+                          {inst.name} ({inst.shortName})
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Department</label>
-                <select className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm">
-                  <option>Computer Science</option>
+                <label htmlFor="onb-department" className="block text-xs font-semibold text-ink mb-1.5">
+                  Department
+                </label>
+                <select
+                  id="onb-department"
+                  value={selection.departmentId}
+                  disabled={!selection.institutionId || departmentsLoading || departments.length === 0}
+                  onChange={(e) => {
+                    dirtyRef.current.track = true;
+                    dirtyRef.current.courses = true;
+                    setSelection((prev) => clearOnDepartmentChange(prev, e.target.value));
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
+                >
+                  {!selection.institutionId ? (
+                    <option value="">Select an institution first</option>
+                  ) : departmentsLoading ? (
+                    <option value="">Loading departments...</option>
+                  ) : departments.length === 0 ? (
+                    <option value="">No departments available</option>
+                  ) : (
+                    <>
+                      <option value="">Select department</option>
+                      {departments.map((dept) => (
+                        <option key={dept.id} value={dept.id}>
+                          {dept.name}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
+                {departmentsError ? (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-wine">
+                    <span>{departmentsError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDepartmentsReloadKey((k) => k + 1)}
+                      className="underline font-semibold cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-ink mb-2">Programme Type</label>
-              <div className="grid grid-cols-2 gap-3">
-                {(
-                  [
-                    ['full_time', 'Full-Time'],
-                    ['part_time', 'Part-Time']
-                  ] as const
-                ).map(([val, label]) => (
+
+            <fieldset className="border-0 p-0 m-0 min-w-0">
+              <legend className="block text-xs font-semibold text-ink mb-2">Programme</legend>
+              {programmesError ? (
+                <div className="p-3 rounded-xl bg-wineSoft/70 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-ink">{programmesError}</span>
                   <button
-                    key={val}
                     type="button"
-                    onClick={() => setProgramme(val)}
-                    className={`py-3 rounded-xl text-sm font-semibold cursor-pointer ${
-                      programme === val ? 'bg-wine text-white' : 'bg-body text-slateWarm'
-                    }`}
+                    onClick={() => setProgrammesReloadKey((k) => k + 1)}
+                    className="px-3 py-1 rounded-full bg-wine text-white font-semibold cursor-pointer"
                   >
-                    {label}
+                    Retry
                   </button>
-                ))}
-              </div>
-            </div>
+                </div>
+              ) : programmesLoading ? (
+                <p className="text-xs text-slateWarm py-2">Loading programmes...</p>
+              ) : programmes.length === 0 ? (
+                <p className="text-xs text-slateWarm py-2">
+                  {selection.departmentId
+                    ? 'No programmes available for this department yet.'
+                    : 'Select your department to view available programmes.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {programmes.map((prog) => {
+                    const active = selection.programmeId === prog.id;
+                    return (
+                      <button
+                        key={prog.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          dirtyRef.current.track = true;
+                          dirtyRef.current.courses = true;
+                          setSelection((prev) => clearOnProgrammeChange(prev, prog.id));
+                        }}
+                        className={`py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer text-left ${
+                          active ? 'bg-wine text-white' : 'bg-body text-slateWarm hover:bg-oatSoft'
+                        }`}
+                      >
+                        <span className="block">{prog.name}</span>
+                        <span
+                          className={`text-[11px] font-medium ${
+                            active ? 'text-white/80' : 'text-stoneWarm'
+                          }`}
+                        >
+                          {prog.programmeType === 'part_time' ? 'Part-Time' : 'Full-Time'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-2">Level</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {['100L', '200L', '300L', '400L'].map((l) => (
+              <fieldset className="border-0 p-0 m-0 min-w-0">
+                <legend className="block text-xs font-semibold text-ink mb-2">Level</legend>
+                <div className="grid grid-cols-5 gap-2">
+                  {LEVEL_OPTIONS.map((lvl) => (
                     <button
-                      key={l}
+                      key={lvl}
                       type="button"
-                      onClick={() => setLevel(l)}
+                      aria-pressed={selection.academicLevel === lvl}
+                      onClick={() => {
+                        dirtyRef.current.track = true;
+                        dirtyRef.current.courses = true;
+                        setSelection((prev) =>
+                          clearOnLevelOrSemesterChange(prev, { academicLevel: lvl })
+                        );
+                      }}
                       className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                        level === l ? 'bg-wine text-white' : 'bg-body text-slateWarm'
+                        selection.academicLevel === lvl
+                          ? 'bg-wine text-white'
+                          : 'bg-body text-slateWarm'
                       }`}
                     >
-                      {l}
+                      {lvl}
                     </button>
                   ))}
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-2">Semester</label>
+              </fieldset>
+              <fieldset className="border-0 p-0 m-0 min-w-0">
+                <legend className="block text-xs font-semibold text-ink mb-2">Semester</legend>
                 <div className="grid grid-cols-2 gap-2">
-                  {['First Semester', 'Second Semester'].map((s) => (
+                  {SEMESTER_OPTIONS.map((sem) => (
                     <button
-                      key={s}
+                      key={sem.value}
                       type="button"
-                      onClick={() => setSemester(s)}
+                      aria-pressed={selection.activeSemester === sem.value}
+                      onClick={() => {
+                        dirtyRef.current.track = true;
+                        dirtyRef.current.courses = true;
+                        setSelection((prev) =>
+                          clearOnLevelOrSemesterChange(prev, { activeSemester: sem.value })
+                        );
+                      }}
                       className={`py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                        semester === s ? 'bg-wine text-white' : 'bg-body text-slateWarm'
+                        selection.activeSemester === sem.value
+                          ? 'bg-wine text-white'
+                          : 'bg-body text-slateWarm'
                       }`}
                     >
-                      {s}
+                      {sem.label}
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
             </div>
+
             <div className="pt-3 flex justify-end">
               <button
                 type="button"
+                disabled={!canContinueStep1}
                 onClick={() => setStep(2)}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
-                Continue to {level} courses →
+                Continue to {selection.academicLevel} courses →
               </button>
             </div>
           </div>
@@ -177,42 +599,84 @@ export function OnboardingPage() {
           <div className="space-y-6">
             <div>
               <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
-                Pick your {level} courses
+                Pick your {selection.academicLevel} courses
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Select the {level} {programmeLabel} courses you are taking this semester. You can edit anytime.
+                Select the {selection.academicLevel} {programmeLabel} ({selection.activeSemester}{' '}
+                semester) courses you are taking. You can update them anytime.
               </p>
             </div>
-            <div className="space-y-2.5">
-              {availableCourses.map((c) => {
-                const picked = selectedCodes.includes(c.code);
-                return (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() => toggleCourse(c.code)}
-                    className={`w-full text-left p-4 rounded-2xl flex items-center justify-between gap-3 cursor-pointer ${
-                      picked ? 'bg-wineSoft/70' : 'bg-body hover:bg-oatSoft'
-                    }`}
-                  >
-                    <div>
-                      <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
-                      <p className="text-sm font-bold text-ink">{c.title}</p>
-                      <p className="text-xs text-slateWarm">
-                        {c.pastPapersCount} past papers · {c.units} Units
-                      </p>
-                    </div>
-                    <span
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
-                        picked ? 'bg-wine text-white' : 'bg-white text-ink shadow-sm'
+
+            {offeringsError ? (
+              <div className="p-4 rounded-2xl bg-wineSoft/70 border border-wine/30 flex items-center justify-between gap-3">
+                <p className="text-xs text-ink font-medium">{offeringsError}</p>
+                <button
+                  type="button"
+                  onClick={() => setOfferingsReloadKey((k) => k + 1)}
+                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : offeringsLoading ? (
+              <div className="py-10 text-center space-y-3">
+                <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+                <p className="text-xs text-slateWarm">Loading courses for your track...</p>
+              </div>
+            ) : offerings.length === 0 ? (
+              <div className="p-6 rounded-2xl bg-body text-center space-y-2">
+                <p className="text-sm font-semibold text-ink">
+                  No courses published for {selection.academicLevel} ({selection.activeSemester}{' '}
+                  semester) yet
+                </p>
+                <p className="text-xs text-slateWarm">
+                  You can continue without picking courses now and enroll once offerings are added.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {offerings.map((offering) => {
+                  const picked = selection.selectedOfferingIds.includes(offering.id);
+                  return (
+                    <button
+                      key={offering.id}
+                      type="button"
+                      onClick={() => toggleOffering(offering.id)}
+                      className={`w-full text-left p-4 rounded-2xl flex items-center justify-between gap-3 cursor-pointer ${
+                        picked ? 'bg-wineSoft/70' : 'bg-body hover:bg-oatSoft'
                       }`}
                     >
-                      {picked ? 'Added ✓' : '+ Add'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-wine">
+                            {offering.courseCode}
+                          </span>
+                          {offering.isSuggestedWeekOne ? (
+                            <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-slateWarm">
+                              Suggested
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-sm font-bold text-ink">{offering.title}</p>
+                        <p className="text-xs text-slateWarm">
+                          {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
+                          {offering.academicLevel} ·{' '}
+                          {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
+                          picked ? 'bg-wine text-white' : 'bg-white text-ink shadow-sm'
+                        }`}
+                      >
+                        {picked ? 'Added ✓' : '+ Add'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="pt-3 flex items-center justify-between">
               <button
                 type="button"
@@ -223,7 +687,10 @@ export function OnboardingPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => {
+                  setSubmitErrors([]);
+                  setStep(3);
+                }}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
               >
                 Continue →
@@ -239,94 +706,115 @@ export function OnboardingPage() {
                 Study preferences &amp; matching
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Helps match you with study partners in {level} {programmeLabel} who share your schedule and grit.
+                Helps match you with study partners in {selection.academicLevel} {programmeLabel}{' '}
+                who share your schedule and grit.
               </p>
             </div>
+
+            {submitErrors.length > 0 ? (
+              <div
+                role="alert"
+                className="p-4 rounded-2xl bg-wineSoft/80 border border-wine/40 space-y-1"
+              >
+                <p className="text-xs font-bold text-wine">Could not save onboarding</p>
+                <ul className="list-disc pl-4 space-y-0.5 text-xs text-ink">
+                  {submitErrors.map((msg, idx) => (
+                    <li key={`${idx}-${msg}`}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-bold text-ink">Opt into 1-to-1 Partner Matching</p>
-                <p className="text-xs text-slateWarm">Contact details stay private until accepted.</p>
+                <p className="text-xs text-slateWarm">
+                  Contact details stay private until accepted.
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setOptInMatch((v) => !v)}
+                onClick={() => {
+                  dirtyRef.current.preferences = true;
+                  setSelection((prev) => ({
+                    ...prev,
+                    optInMatching: !(prev.optInMatching ?? false)
+                  }));
+                }}
                 className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer ${
-                  optInMatch ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
+                  selection.optInMatching ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
                 }`}
               >
-                {optInMatch ? 'Opted In' : 'Off'}
+                {selection.optInMatching ? 'Opted In' : 'Off'}
               </button>
             </div>
+
             <div className="grid grid-cols-3 gap-2.5">
               {(
                 [
                   ['quiet', 'Quiet'],
                   ['discussion', 'Discussion'],
                   ['mixed', 'Mixed']
-                ] as const
+                ] as ReadonlyArray<readonly [StudyStyle, string]>
               ).map(([val, label]) => (
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setStyle(val)}
+                  onClick={() => {
+                    dirtyRef.current.preferences = true;
+                    setSelection((prev) => ({ ...prev, studyStyle: val }));
+                  }}
                   className={`py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                    style === val ? 'bg-wine text-white' : 'bg-body text-slateWarm'
+                    selection.studyStyle === val
+                      ? 'bg-wine text-white'
+                      : 'bg-body text-slateWarm'
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </div>
+
             <div className="pt-3 flex items-center justify-between gap-3">
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => setStep(2)}
-                className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 ← Back
               </button>
               <button
                 type="button"
-                onClick={finishSetup}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+                disabled={submitting}
+                onClick={() => void handleFinishSetup()}
+                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
-                Personalize dashboard
+                {submitting ? 'Saving setup...' : 'Personalize dashboard'}
               </button>
             </div>
           </div>
         ) : null}
 
-        {step === 'personalizing' ? (
-          <div className="py-8 text-center space-y-6">
+        {step === 'saving' ? (
+          <div className="py-10 text-center space-y-6">
             <div className="flex justify-center">
               <BrandLogo />
             </div>
+            <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
             <div>
               <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
-                Personalizing your dashboard...
+                Saving your workspace...
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Setting up your {level} {programmeLabel} courses and study shelf.
+                Persisting your {selection.academicLevel} {programmeLabel} track
+                {selection.selectedOfferingIds.length > 0
+                  ? ` and ${selection.selectedOfferingIds.length} selected ${
+                      selection.selectedOfferingIds.length === 1 ? 'course' : 'courses'
+                    }`
+                  : ''}
+                .
               </p>
-            </div>
-            <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
-              <div className="p-3 rounded-xl bg-wineSoft text-wineSoftInk font-semibold">
-                ✓ Organizing your {level} courses ({validSelectedCount} added)
-              </div>
-              <div
-                className={`p-3 rounded-xl ${
-                  loadPhase >= 2 ? 'bg-wineSoft text-wineSoftInk font-semibold' : 'bg-body text-slateWarm'
-                }`}
-              >
-                {loadPhase >= 2 ? '✓ Study preferences & Course Pod access ready' : 'Configuring study preferences...'}
-              </div>
-              <div
-                className={`p-3 rounded-xl ${
-                  loadPhase >= 3 ? 'bg-wineSoft text-wineSoftInk font-semibold' : 'bg-body text-slateWarm'
-                }`}
-              >
-                {loadPhase >= 3 ? '✓ Offline shelf & Flip timers ready' : 'Preparing your offline shelf...'}
-              </div>
             </div>
           </div>
         ) : null}

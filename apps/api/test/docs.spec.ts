@@ -140,6 +140,11 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/academic/programmes',
       '/api/v1/auth/me',
       '/api/v1/health',
+      '/api/v1/pods',
+      '/api/v1/pods/{podId}',
+      '/api/v1/pods/{podId}/join',
+      '/api/v1/pods/{podId}/members/me',
+      '/api/v1/pods/{podId}/members/{memberUserId}',
       '/api/v1/profile/me',
       '/api/v1/profile/onboarding'
     ]);
@@ -171,6 +176,27 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
     expect(spec.paths['/api/v1/profile/onboarding']?.put?.security).toEqual([
       { [SUPABASE_BEARER_AUTH_NAME]: [] }
     ]);
+    expect(spec.paths['/api/v1/pods']?.get?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods']?.post?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods/{podId}']?.get?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods/{podId}']?.patch?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods/{podId}/join']?.post?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods/{podId}/members/me']?.delete?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
+    expect(spec.paths['/api/v1/pods/{podId}/members/{memberUserId}']?.delete?.security).toEqual([
+      { [SUPABASE_BEARER_AUTH_NAME]: [] }
+    ]);
 
     // Response & request schemas are registered
     const schemas = spec.components?.schemas ?? {};
@@ -186,6 +212,7 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
     expect(schemas).toHaveProperty('StudentInstitutionSummaryDto');
     expect(schemas).toHaveProperty('StudentDepartmentSummaryDto');
     expect(schemas).toHaveProperty('StudentProgrammeSummaryDto');
+    expect(schemas).toHaveProperty('StudentEnrolledCourseDto');
     expect(schemas).toHaveProperty('ApiErrorResponseDto');
 
     // Public catalog endpoints document optional bounded limit query parameter
