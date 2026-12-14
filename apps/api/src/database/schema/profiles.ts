@@ -24,7 +24,7 @@ export const profiles = pgTable('profiles', {
   contactHandle: text('contact_handle'),
   studyTier: studyTierEnum('study_tier').notNull().default('New'),
   onboardingCompletedSteps: integer('onboarding_completed_steps').notNull().default(0),
-  onboardingTotalSteps: integer('onboarding_total_steps').notNull().default(7),
+  onboardingTotalSteps: integer('onboarding_total_steps').notNull().default(6),
   ndpaAnalyticsConsent: boolean('ndpa_analytics_consent').notNull().default(true),
   quietHoursStart: time('quiet_hours_start').notNull().default('22:00'),
   quietHoursEnd: time('quiet_hours_end').notNull().default('06:00'),
