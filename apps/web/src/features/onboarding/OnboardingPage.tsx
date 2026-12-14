@@ -13,12 +13,16 @@ import {
   type StudyStyle
 } from '../../lib/apiClient';
 import {
+  applyBackendProfileToOnboardingSelection,
   buildOnboardingApiPayload,
   clearOnDepartmentChange,
   clearOnInstitutionChange,
   clearOnLevelOrSemesterChange,
   clearOnProgrammeChange,
+  filterValidCourseOfferingIds,
   formatApiErrorForUi,
+  toAcademicLevel,
+  type OnboardingDirtySections,
   type OnboardingSelectionState
 } from './onboardingController';
 
@@ -27,19 +31,6 @@ const SEMESTER_OPTIONS: Array<{ value: AcademicSemester; label: string }> = [
   { value: 'first', label: 'First Semester' },
   { value: 'second', label: 'Second Semester' }
 ];
-
-function toAcademicLevel(value: string | null | undefined): AcademicLevel {
-  if (
-    value === '100L' ||
-    value === '200L' ||
-    value === '300L' ||
-    value === '400L' ||
-    value === '500L'
-  ) {
-    return value;
-  }
-  return '300L';
-}
 
 export function OnboardingPage() {
   const { profile, saveOnboarding, showToast } = useSession();
@@ -57,28 +48,35 @@ export function OnboardingPage() {
     activeSemester: profile.activeSemester ?? 'first',
     selectedOfferingIds: profile.enrolledCourses.map((c) => c.courseOfferingId),
     studyStyle: profile.studyStyle,
+    preferredSlot: profile.preferredSlot ?? undefined,
     optInMatching: profile.matchingOptIn
   }));
 
-  // Sync once when backend profile finishes hydrating on page reload
-  const hydratedPrefillApplied = useRef(false);
+  // Track which sections the user explicitly edited so background hydration never clobbers edits.
+  const dirtyRef = useRef<OnboardingDirtySections>({
+    track: false,
+    courses: false,
+    preferences: false
+  });
+  const hydratedPrefillApplied = useRef(profile.backendHydrated);
+  const hydratedUserIdRef = useRef<string | undefined>(profile.id);
+
+  // Sync authoritative backend profile once fresh GET /api/v1/profile/me hydration completes.
   useEffect(() => {
+    if (profile.id && hydratedUserIdRef.current && profile.id !== hydratedUserIdRef.current) {
+      hydratedPrefillApplied.current = false;
+      dirtyRef.current = { track: false, courses: false, preferences: false };
+    }
     if (!profile.backendHydrated || hydratedPrefillApplied.current) return;
     hydratedPrefillApplied.current = true;
-    setSelection((prev) => ({
-      ...prev,
-      institutionId: prev.institutionId || profile.institutionId || '',
-      departmentId: prev.departmentId || profile.departmentId || '',
-      programmeId: prev.programmeId || profile.programmeId || '',
-      academicLevel: toAcademicLevel(profile.level),
-      activeSemester: profile.activeSemester ?? prev.activeSemester,
-      selectedOfferingIds:
-        prev.selectedOfferingIds.length > 0
-          ? prev.selectedOfferingIds
-          : profile.enrolledCourses.map((c) => c.courseOfferingId),
-      studyStyle: profile.studyStyle,
-      optInMatching: profile.matchingOptIn
-    }));
+    hydratedUserIdRef.current = profile.id;
+    setSelection((prev) =>
+      applyBackendProfileToOnboardingSelection({
+        prev,
+        profile,
+        dirty: dirtyRef.current
+      })
+    );
   }, [profile]);
 
   // Live catalog state (zero hardcoded LASU fallback)
@@ -251,10 +249,9 @@ export function OnboardingPage() {
       .then((items) => {
         if (controller.signal.aborted) return;
         setOfferings(items);
-        const validIds = new Set(items.map((o) => o.id));
         setSelection((prev) => ({
           ...prev,
-          selectedOfferingIds: prev.selectedOfferingIds.filter((id) => validIds.has(id))
+          selectedOfferingIds: filterValidCourseOfferingIds(prev.selectedOfferingIds, items)
         }));
       })
       .catch((err) => {
@@ -297,6 +294,7 @@ export function OnboardingPage() {
   );
 
   const toggleOffering = useCallback((offeringId: string) => {
+    dirtyRef.current.courses = true;
     setSelection((prev) => {
       const exists = prev.selectedOfferingIds.includes(offeringId);
       if (exists) {
@@ -404,9 +402,11 @@ export function OnboardingPage() {
                   id="onb-institution"
                   value={selection.institutionId}
                   disabled={institutionsLoading || institutions.length === 0}
-                  onChange={(e) =>
-                    setSelection((prev) => clearOnInstitutionChange(prev, e.target.value))
-                  }
+                  onChange={(e) => {
+                    dirtyRef.current.track = true;
+                    dirtyRef.current.courses = true;
+                    setSelection((prev) => clearOnInstitutionChange(prev, e.target.value));
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
                 >
                   {institutionsLoading ? (
@@ -434,9 +434,11 @@ export function OnboardingPage() {
                   id="onb-department"
                   value={selection.departmentId}
                   disabled={!selection.institutionId || departmentsLoading || departments.length === 0}
-                  onChange={(e) =>
-                    setSelection((prev) => clearOnDepartmentChange(prev, e.target.value))
-                  }
+                  onChange={(e) => {
+                    dirtyRef.current.track = true;
+                    dirtyRef.current.courses = true;
+                    setSelection((prev) => clearOnDepartmentChange(prev, e.target.value));
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
                 >
                   {!selection.institutionId ? (
@@ -500,9 +502,11 @@ export function OnboardingPage() {
                       <button
                         key={prog.id}
                         type="button"
-                        onClick={() =>
-                          setSelection((prev) => clearOnProgrammeChange(prev, prog.id))
-                        }
+                        onClick={() => {
+                          dirtyRef.current.track = true;
+                          dirtyRef.current.courses = true;
+                          setSelection((prev) => clearOnProgrammeChange(prev, prog.id));
+                        }}
                         className={`py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer text-left ${
                           active ? 'bg-wine text-white' : 'bg-body text-slateWarm hover:bg-oatSoft'
                         }`}
@@ -530,11 +534,13 @@ export function OnboardingPage() {
                     <button
                       key={lvl}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        dirtyRef.current.track = true;
+                        dirtyRef.current.courses = true;
                         setSelection((prev) =>
                           clearOnLevelOrSemesterChange(prev, { academicLevel: lvl })
-                        )
-                      }
+                        );
+                      }}
                       className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
                         selection.academicLevel === lvl
                           ? 'bg-wine text-white'
@@ -553,11 +559,13 @@ export function OnboardingPage() {
                     <button
                       key={sem.value}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        dirtyRef.current.track = true;
+                        dirtyRef.current.courses = true;
                         setSelection((prev) =>
                           clearOnLevelOrSemesterChange(prev, { activeSemester: sem.value })
-                        )
-                      }
+                        );
+                      }}
                       className={`py-2 rounded-xl text-xs font-semibold cursor-pointer ${
                         selection.activeSemester === sem.value
                           ? 'bg-wine text-white'
@@ -723,12 +731,13 @@ export function OnboardingPage() {
               </div>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  dirtyRef.current.preferences = true;
                   setSelection((prev) => ({
                     ...prev,
                     optInMatching: !(prev.optInMatching ?? false)
-                  }))
-                }
+                  }));
+                }}
                 className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer ${
                   selection.optInMatching ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
                 }`}
@@ -748,7 +757,10 @@ export function OnboardingPage() {
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setSelection((prev) => ({ ...prev, studyStyle: val }))}
+                  onClick={() => {
+                    dirtyRef.current.preferences = true;
+                    setSelection((prev) => ({ ...prev, studyStyle: val }));
+                  }}
                   className={`py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
                     selection.studyStyle === val
                       ? 'bg-wine text-white'

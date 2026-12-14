@@ -879,6 +879,44 @@ describe('AuthSessionCoordinator end-to-end lifecycle orchestration', () => {
     expect(afterUserUpdated.matchingOptIn).toBe(true);
     expect(afterUserUpdated.studyStyle).toBe('quiet');
 
+    // Once backendHydrated is true, stale legacy Supabase user_metadata (e.g. 400L)
+    // must never overwrite authoritative backend academic fields on USER_UPDATED.
+    const backendHydratedProfile = {
+      ...makeProfile({
+        level: '300L',
+        programme: 'full_time',
+        programmeLabel: 'LASU · 300L Full-Time',
+        enrolledCourseCodes: ['CSC 301', 'CSC 305'],
+        matchingOptIn: true,
+        studyStyle: 'mixed'
+      }),
+      backendHydrated: true
+    };
+    const afterLegacyMetadataEvent = mergeSessionUserIntoProfile({
+      prev: backendHydratedProfile,
+      fallbackBase,
+      source: 'USER_UPDATED',
+      preferBackendOverLegacyMetadata: true,
+      user: {
+        email: 'ada@acadhub.study',
+        user_metadata: {
+          full_name: 'Ada Lovelace',
+          level: '400L',
+          programme: 'part_time',
+          enrolled_courses: ['CSC 401'],
+          matching_opt_in: false,
+          study_style: 'quiet'
+        }
+      }
+    });
+    expect(afterLegacyMetadataEvent.fullName).toBe('Ada Lovelace');
+    expect(afterLegacyMetadataEvent.level).toBe('300L');
+    expect(afterLegacyMetadataEvent.programme).toBe('full_time');
+    expect(afterLegacyMetadataEvent.programmeLabel).toBe('LASU · 300L Full-Time');
+    expect(afterLegacyMetadataEvent.enrolledCourseCodes).toEqual(['CSC 301', 'CSC 305']);
+    expect(afterLegacyMetadataEvent.matchingOptIn).toBe(true);
+    expect(afterLegacyMetadataEvent.studyStyle).toBe('mixed');
+
     unmountProvider();
   });
 });
