@@ -114,10 +114,14 @@ export function App() {
           <Route path="reset-password" element={<ResetPasswordPage />} />
         </Route>
 
-        {/* Guided Onboarding Flow */}
+        {/* Guided Onboarding Flow (authenticated students only) */}
         <Route
           path="onboarding"
-          element={<AuthLayout variant="onboarding" maxWidthClass="max-w-[660px]" />}
+          element={
+            <ProtectedRoute>
+              <AuthLayout variant="onboarding" maxWidthClass="max-w-[660px]" />
+            </ProtectedRoute>
+          }
         >
           <Route index element={<OnboardingPage />} />
         </Route>

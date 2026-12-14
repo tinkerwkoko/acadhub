@@ -193,6 +193,43 @@ export class StudentProgrammeSummaryDto implements StudentProgrammeSummary {
   programmeType!: 'full_time' | 'part_time';
 }
 
+export interface StudentEnrolledCourse {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: 'first' | 'second';
+  units: number;
+}
+
+export class StudentEnrolledCourseDto implements StudentEnrolledCourse {
+  @ApiProperty({ format: 'uuid', example: '55555555-5555-4555-8555-555555555555' })
+  courseOfferingId!: string;
+
+  @ApiProperty({ format: 'uuid', example: '66666666-6666-4666-8666-666666666666' })
+  canonicalCourseId!: string;
+
+  @ApiProperty({ example: 'csc-301' })
+  slug!: string;
+
+  @ApiProperty({ example: 'CSC 301' })
+  courseCode!: string;
+
+  @ApiProperty({ example: 'Data Structures & Algorithms' })
+  title!: string;
+
+  @ApiProperty({ enum: ACADEMIC_LEVEL_VALUES, example: '300L' })
+  academicLevel!: string;
+
+  @ApiProperty({ enum: ACADEMIC_SEMESTER_VALUES, example: 'first' })
+  semester!: 'first' | 'second';
+
+  @ApiProperty({ example: 3 })
+  units!: number;
+}
+
 export interface StudentProfileResponse {
   id: string;
   fullName: string;
@@ -213,6 +250,7 @@ export interface StudentProfileResponse {
   institution: StudentInstitutionSummary | null;
   department: StudentDepartmentSummary | null;
   programme: StudentProgrammeSummary | null;
+  enrolledCourses: StudentEnrolledCourse[];
   createdAt: string;
   updatedAt: string;
 }
@@ -274,6 +312,9 @@ export class StudentProfileResponseDto implements StudentProfileResponse {
 
   @ApiProperty({ type: StudentProgrammeSummaryDto, nullable: true })
   programme!: StudentProgrammeSummaryDto | null;
+
+  @ApiProperty({ type: [StudentEnrolledCourseDto] })
+  enrolledCourses!: StudentEnrolledCourseDto[];
 
   @ApiProperty({ format: 'date-time', example: '2026-12-10T10:00:00.000Z' })
   createdAt!: string;

@@ -186,6 +186,7 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
     expect(schemas).toHaveProperty('StudentInstitutionSummaryDto');
     expect(schemas).toHaveProperty('StudentDepartmentSummaryDto');
     expect(schemas).toHaveProperty('StudentProgrammeSummaryDto');
+    expect(schemas).toHaveProperty('StudentEnrolledCourseDto');
     expect(schemas).toHaveProperty('ApiErrorResponseDto');
 
     // Public catalog endpoints document optional bounded limit query parameter
