@@ -5,6 +5,35 @@ import { useSession } from '../../context/SessionContext';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
+export function formatDashboardAcademicContext(profile: {
+  institutionShortName: string | null;
+  departmentName: string | null;
+  programmeName: string | null;
+  programmeLabel: string;
+}): string | null {
+  if (!profile.institutionShortName && !profile.programmeName) {
+    return null;
+  }
+
+  const shortName = profile.institutionShortName?.trim() || null;
+  const departmentName = profile.departmentName?.trim() || null;
+  let trackLabel = profile.programmeLabel.trim();
+
+  if (shortName) {
+    const duplicatePrefix = `${shortName} · `;
+    if (trackLabel.toLowerCase().startsWith(duplicatePrefix.toLowerCase())) {
+      trackLabel = trackLabel.slice(duplicatePrefix.length).trim();
+    } else if (trackLabel.toLowerCase() === shortName.toLowerCase()) {
+      trackLabel = '';
+    }
+  }
+
+  const parts = [shortName, departmentName, trackLabel || null].filter((part): part is string =>
+    Boolean(part)
+  );
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 export function DashboardPage() {
   const {
     profile,
@@ -78,6 +107,7 @@ export function DashboardPage() {
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
   const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || podThreads.length > 0;
   const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
+  const academicContextLabel = formatDashboardAcademicContext(profile);
 
   return (
     <div className="space-y-12">
@@ -89,11 +119,9 @@ export function DashboardPage() {
               {hasActivity ? `Welcome back, ${profile.firstName}` : `Welcome, ${profile.firstName}`}
             </h1>
             <p className="text-sm sm:text-base text-slateWarm mt-1.5">
-              {profile.institutionShortName || profile.programmeName ? (
+              {academicContextLabel ? (
                 <span className="font-semibold text-ink">
-                  {[profile.institutionShortName, profile.departmentName, profile.programmeLabel]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {academicContextLabel}
                   {' · '}
                 </span>
               ) : null}
