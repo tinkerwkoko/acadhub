@@ -496,4 +496,55 @@ describe('Courses, Topics & Exam Timetable frontend helpers', () => {
     expect(publicLayoutSource).toContain('<BrandLink />');
     expect(publicLayoutSource).toContain('tagline="A calm study platform built for university students."');
   });
+
+  it('uses consistent reduced-motion skeleton loaders across workspace pages without showing fake 0 counts while loading', () => {
+    const skeletonsSource = readFileSync(
+      resolve(process.cwd(), 'src/components/Skeletons.tsx'),
+      'utf8'
+    );
+    expect(skeletonsSource).toContain('motion-reduce:animate-none');
+    expect(skeletonsSource).toContain('export function DashboardWorkspaceSkeleton');
+    expect(skeletonsSource).toContain('export function CoursesGridSkeleton');
+    expect(skeletonsSource).toContain('export function CatalogOfferingsSkeleton');
+    expect(skeletonsSource).toContain('export function CourseDetailSkeleton');
+    expect(skeletonsSource).toContain('export function ExamTimetableSkeleton');
+    expect(skeletonsSource).toContain('export function PodsGridSkeleton');
+    expect(skeletonsSource).toContain('export function PodDetailSkeleton');
+    expect(skeletonsSource).toContain('export function SettingsProfileSkeleton');
+
+    const dashboardSource = readFileSync(
+      resolve(process.cwd(), 'src/features/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    const coursesSource = readFileSync(
+      resolve(process.cwd(), 'src/features/courses/CoursesPage.tsx'),
+      'utf8'
+    );
+    const courseDetailSource = readFileSync(
+      resolve(process.cwd(), 'src/features/courses/CourseDetailPage.tsx'),
+      'utf8'
+    );
+    const podsSource = readFileSync(
+      resolve(process.cwd(), 'src/features/pods/PodsPartnersPage.tsx'),
+      'utf8'
+    );
+    const examModalSource = readFileSync(
+      resolve(process.cwd(), 'src/components/ExamTimetableModal.tsx'),
+      'utf8'
+    );
+    const settingsSource = readFileSync(
+      resolve(process.cwd(), 'src/features/settings/SettingsPage.tsx'),
+      'utf8'
+    );
+
+    expect(dashboardSource).toContain('<DashboardWorkspaceSkeleton />');
+    expect(coursesSource).toContain('<CoursesGridSkeleton');
+    expect(coursesSource).toContain('<CatalogOfferingsSkeleton');
+    expect(coursesSource).toContain('<ExamTimetableSkeleton');
+    expect(courseDetailSource).toContain('<CourseDetailSkeleton />');
+    expect(podsSource).toContain('<PodsGridSkeleton');
+    expect(podsSource).toContain('<PodDetailSkeleton');
+    expect(examModalSource).toContain('<ExamTimetableSkeleton');
+    expect(settingsSource).toContain('<SettingsProfileSkeleton />');
+  });
 });

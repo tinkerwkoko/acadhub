@@ -21,6 +21,7 @@ import {
   resolveDashboardLoadingMode
 } from '../../lib/workspaceHydration';
 import { extractSubmittedLoginCredentials } from './loginFormHelpers';
+import { resolveOAuthCallbackDestination } from './OAuthCallbackPage';
 import {
   extractOtpDigits,
   isCompleteOtpCode,
@@ -385,8 +386,8 @@ describe('OTP automatic verification and Login password-manager autofill', () =>
     expect(loginSource).toContain("const [email, setEmail] = useState('')");
     expect(loginSource).toContain("const [password, setPassword] = useState('')");
 
-    // Single labelled form with explicit autoComplete="on"
-    expect(loginSource).toContain('<form onSubmit={handleSubmit} method="post" autoComplete="on"');
+    // Single labelled form with explicit autoComplete="on" and noValidate (empty submit runs React validation cleanly)
+    expect(loginSource).toContain('<form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate');
 
     // Email input: stable name, type="email", autoComplete="username", linked label, no readOnly hack
     expect(loginSource).toContain('id="login-email"');
@@ -442,5 +443,52 @@ describe('OTP automatic verification and Login password-manager autofill', () =>
     } finally {
       globalThis.FormData = originalFormData;
     }
+  });
+
+  it('routes Google OAuth callback accurately for first-time vs returning users and blocks unsafe next URLs', () => {
+    // New Google account -> /onboarding (never /app/settings)
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: null
+      })
+    ).toBe('/onboarding');
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: '/app/settings'
+      })
+    ).toBe('/onboarding');
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: '/app/courses'
+      })
+    ).toBe('/onboarding?next=%2Fapp%2Fcourses');
+
+    // Returning Google account -> /app or safe explicit next (never triggers onboarding)
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: false,
+        rawNext: null
+      })
+    ).toBe('/app');
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: false,
+        rawNext: '/app/courses'
+      })
+    ).toBe('/app/courses');
+    expect(
+      resolveOAuthCallbackDestination({
+        isFirstTimeOnboarding: false,
+        rawNext: 'https://evil.example/phish'
+      })
+    ).toBe('/app');
+
+    // App router mounts /auth/callback under path="auth"
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain('path="auth"');
+    expect(appSource).toContain('path="callback" element={<OAuthCallbackPage />}');
   });
 });
