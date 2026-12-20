@@ -15,7 +15,15 @@ import { applyTopicProgressToDetail } from './coursesController';
 export function CourseDetailPage() {
   const { courseSlug } = useParams();
   const [searchParams] = useSearchParams();
-  const { profile, refreshProfile, showToast } = useSession();
+  const {
+    isAuthenticated,
+    authLoading,
+    profile,
+    refreshProfile,
+    refreshEnrolledCourses,
+    syncCourseTopicProgress,
+    showToast
+  } = useSession();
 
   const [course, setCourse] = useState<CourseDetailResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
@@ -32,6 +40,9 @@ export function CourseDetailPage() {
   );
 
   useEffect(() => {
+    if (authLoading || !isAuthenticated) {
+      return;
+    }
     if (!courseSlug) {
       setNotFound(true);
       setLoading(false);
@@ -54,6 +65,9 @@ export function CourseDetailPage() {
       .then((detail) => {
         if (!controller.signal.aborted) {
           setCourse(detail);
+          if (detail.isEnrolled) {
+            syncCourseTopicProgress(detail.slug, detail.progress);
+          }
         }
       })
       .catch((err) => {
@@ -73,7 +87,7 @@ export function CourseDetailPage() {
       });
 
     return () => controller.abort();
-  }, [courseSlug, reloadTick]);
+  }, [authLoading, isAuthenticated, profile.id, courseSlug, reloadTick, syncCourseTopicProgress]);
 
   const handleEnrollHere = useCallback(async () => {
     if (!course || enrolling) return;
@@ -82,7 +96,7 @@ export function CourseDetailPage() {
     try {
       await apiClient.enrollInCourse(course.courseOfferingId);
       setCourse((prev) => (prev ? { ...prev, isEnrolled: true } : prev));
-      void refreshProfile();
+      void Promise.all([refreshEnrolledCourses(), refreshProfile()]);
       showToast(`Enrolled in ${course.courseCode}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
@@ -91,7 +105,7 @@ export function CourseDetailPage() {
     } finally {
       setEnrolling(false);
     }
-  }, [course, enrolling, refreshProfile, showToast]);
+  }, [course, enrolling, refreshEnrolledCourses, refreshProfile, showToast]);
 
   const handleToggleTopic = useCallback(
     async (topic: CourseTopicItem) => {
@@ -110,6 +124,7 @@ export function CourseDetailPage() {
           !topic.completed
         );
         setCourse((prev) => (prev ? applyTopicProgressToDetail(prev, updated) : prev));
+        syncCourseTopicProgress(course.slug, updated.progress);
       } catch (err) {
         const msg = formatApiErrorForUi(err).error;
         setActionError(msg);
@@ -118,7 +133,7 @@ export function CourseDetailPage() {
         setBusyTopicId(null);
       }
     },
-    [course, busyTopicId, showToast]
+    [course, busyTopicId, syncCourseTopicProgress, showToast]
   );
 
   if (loading) {

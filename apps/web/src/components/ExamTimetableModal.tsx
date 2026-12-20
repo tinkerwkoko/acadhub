@@ -1,30 +1,53 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Pencil, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
-import { apiClient, isApiConfigured, type ExamEntryApiResponse } from '../lib/apiClient';
+import {
+  apiClient,
+  isApiConfigured,
+  type AcademicCourseOffering,
+  type ExamEntryApiResponse
+} from '../lib/apiClient';
 import { formatApiErrorForUi } from '../features/onboarding/onboardingController';
 import {
-  formatExamCountdownLabel,
+  buildExamCourseOptions,
+  formatExamCountdownBadge,
   getTodayWatIso,
   sortExamEntries,
   validateCreateExamForm,
-  validateUpdateExamForm
+  validateUpdateExamForm,
+  type ExamCourseOption
 } from '../features/courses/coursesController';
 
 interface ExamTimetableModalProps {
   open: boolean;
   onClose: () => void;
   onChanged?: (items: ExamEntryApiResponse[]) => void;
+  initialEditExamId?: string | null;
 }
 
-export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableModalProps) {
-  const { profile, showToast } = useSession();
+export function ExamTimetableModal({
+  open,
+  onClose,
+  onChanged,
+  initialEditExamId = null
+}: ExamTimetableModalProps) {
+  const { profile, enrolledCoursesWithProgress, showToast } = useSession();
 
   const [items, setItems] = useState<ExamEntryApiResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Programme catalogue offerings for searchable course dropdown (does NOT auto-enroll)
+  const [catalogueOfferings, setCatalogueOfferings] = useState<AcademicCourseOffering[]>([]);
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+
+  // Searchable course dropdown & custom fallback state
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [selectedCourseKey, setSelectedCourseKey] = useState<string | null>(null);
+  const [customCourseMode, setCustomCourseMode] = useState(false);
 
   // Add form state (uses current WAT date, never hardcoded historical date)
   const [courseCode, setCourseCode] = useState('');
@@ -33,12 +56,23 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
   const [examTime, setExamTime] = useState('09:00 AM');
   const [submitting, setSubmitting] = useState(false);
 
-  // Inline edit state
+  // Per-entry inline edit & delete confirmation state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCode, setEditCode] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editTime, setEditTime] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const startEditing = useCallback((ex: ExamEntryApiResponse) => {
+    setActionError(null);
+    setConfirmDeleteId(null);
+    setEditingId(ex.id);
+    setEditCode(ex.courseCode);
+    setEditTitle(ex.courseTitle);
+    setEditDate(ex.examDate);
+    setEditTime(ex.examTime);
+  }, []);
 
   const loadExams = useCallback(
     async (signal?: AbortSignal) => {
@@ -54,6 +88,12 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
         const sorted = sortExamEntries(res.items);
         setItems(sorted);
         onChanged?.(sorted);
+        if (initialEditExamId) {
+          const target = sorted.find((ex) => ex.id === initialEditExamId);
+          if (target) {
+            startEditing(target);
+          }
+        }
       } catch (err) {
         if (signal?.aborted) return;
         setLoadError(formatApiErrorForUi(err).error);
@@ -63,35 +103,107 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
         }
       }
     },
-    [onChanged]
+    [onChanged, initialEditExamId, startEditing]
   );
 
   useEffect(() => {
     if (!open) return;
     setActionError(null);
     setEditingId(null);
+    setConfirmDeleteId(null);
+    setDropdownOpen(false);
+    setCourseSearch('');
+    setSelectedCourseKey(null);
+    setCustomCourseMode(false);
+    setCourseCode('');
+    setCourseTitle('');
     setExamDate(getTodayWatIso());
+    setExamTime('09:00 AM');
     const controller = new AbortController();
     void loadExams(controller.signal);
     return () => controller.abort();
   }, [open, loadExams]);
 
+  // Fetch eligible programme catalogue offerings when modal opens
+  useEffect(() => {
+    if (!open || !isApiConfigured || !profile.programmeId) {
+      setCatalogueOfferings([]);
+      setCatalogueLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setCatalogueLoading(true);
+    apiClient
+      .fetchCourseOfferings({
+        programmeId: profile.programmeId,
+        signal: controller.signal
+      })
+      .then((offerings) => {
+        if (!controller.signal.aborted) {
+          setCatalogueOfferings(offerings);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCatalogueOfferings([]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCatalogueLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [open, profile.programmeId]);
+
+  const enrolledChoices = useMemo(
+    () =>
+      enrolledCoursesWithProgress.length > 0
+        ? enrolledCoursesWithProgress
+        : profile.enrolledCourses,
+    [enrolledCoursesWithProgress, profile.enrolledCourses]
+  );
+
+  const groupedOptions = useMemo(
+    () =>
+      buildExamCourseOptions({
+        enrolledCourses: enrolledChoices,
+        catalogueOfferings,
+        searchQuery: courseSearch
+      }),
+    [enrolledChoices, catalogueOfferings, courseSearch]
+  );
+
+  const hasCatalogueChoices =
+    enrolledChoices.length > 0 || catalogueOfferings.length > 0;
+
   if (!open) return null;
 
-  const enrolledChoices = profile.enrolledCourses;
+  const handleSelectOption = (option: ExamCourseOption) => {
+    setSelectedCourseKey(option.key);
+    setCustomCourseMode(false);
+    setCourseCode(option.courseCode);
+    setCourseTitle(option.title);
+    setDropdownOpen(false);
+    setActionError(null);
+  };
 
-  const handleSelectEnrolledCourse = (selectedCode: string) => {
-    setCourseCode(selectedCode);
-    const match = enrolledChoices.find((c) => c.courseCode === selectedCode);
-    if (match) {
-      setCourseTitle(match.title);
-    }
+  const handleEnterCustomCourse = () => {
+    setCustomCourseMode(true);
+    setSelectedCourseKey(null);
+    setDropdownOpen(false);
+    setActionError(null);
   };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setActionError(null);
+
+    if (!courseCode.trim()) {
+      setActionError('Select a course from the dropdown or enter a custom course.');
+      return;
+    }
 
     const checked = validateCreateExamForm({
       courseCode,
@@ -112,6 +224,9 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
       onChanged?.(next);
       setCourseCode('');
       setCourseTitle('');
+      setSelectedCourseKey(null);
+      setCourseSearch('');
+      setCustomCourseMode(false);
       setExamTime('09:00 AM');
       showToast(`Added ${created.courseCode} exam (${created.examDate})`);
     } catch (err) {
@@ -119,15 +234,6 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const startEditing = (ex: ExamEntryApiResponse) => {
-    setActionError(null);
-    setEditingId(ex.id);
-    setEditCode(ex.courseCode);
-    setEditTitle(ex.courseTitle);
-    setEditDate(ex.examDate);
-    setEditTime(ex.examTime);
   };
 
   const handleSaveEdit = async (original: ExamEntryApiResponse) => {
@@ -160,7 +266,7 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
     }
   };
 
-  const handleDelete = async (ex: ExamEntryApiResponse) => {
+  const handleConfirmDelete = async (ex: ExamEntryApiResponse) => {
     if (busyId) return;
     setActionError(null);
     setBusyId(ex.id);
@@ -172,6 +278,7 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
       if (editingId === ex.id) {
         setEditingId(null);
       }
+      setConfirmDeleteId(null);
       showToast(`Removed ${ex.courseCode} exam`);
     } catch (err) {
       setActionError(formatApiErrorForUi(err).error);
@@ -194,7 +301,7 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
               Your Exam Timetable
             </h3>
             <p className="text-xs text-slateWarm mt-0.5">
-              Add, update, or remove your exam dates whenever released. Dates are saved to your account and synced across devices.
+              Add, edit, or delete individual exam dates. Dates are saved to your account and synced across devices.
             </p>
           </div>
           <button
@@ -232,11 +339,13 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
           <div className="space-y-2.5 max-h-64 overflow-y-auto">
             {items.map((ex, idx) => {
               const isEditing = editingId === ex.id;
+              const isConfirmingDelete = confirmDeleteId === ex.id;
               const isBusy = busyId === ex.id;
 
               if (isEditing) {
                 return (
                   <div key={ex.id} className="p-4 rounded-xl bg-body border border-wine/30 space-y-3 text-xs">
+                    <p className="font-bold text-ink">Edit {ex.courseCode} Exam</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         type="text"
@@ -295,50 +404,86 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
               return (
                 <div
                   key={ex.id}
-                  className="p-3.5 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="p-3.5 rounded-xl bg-body space-y-2.5 text-xs"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!ex.isPast ? (
-                        <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-bold">
-                          Priority {idx + 1}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-oat text-slateWarm font-semibold">
-                          Past
-                        </span>
-                      )}
-                      <strong className="text-ink font-mono">{ex.courseCode}</strong>
-                      <span className="text-slateWarm truncate">{ex.courseTitle}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!ex.isPast ? (
+                          <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-bold">
+                            Priority {idx + 1}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-oat text-slateWarm font-semibold">
+                            Past
+                          </span>
+                        )}
+                        <strong className="text-ink font-mono">{ex.courseCode}</strong>
+                        <span className="text-slateWarm truncate">{ex.courseTitle}</span>
+                      </div>
+                      <p className="text-slateWarm mt-1">
+                        {ex.examDate} · {ex.examTime}
+                      </p>
                     </div>
-                    <p className="text-slateWarm mt-1">
-                      {ex.examDate} · {ex.examTime}
-                    </p>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono font-bold text-wine">
+                        {formatExamCountdownBadge(ex)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => startEditing(ex)}
+                        aria-label={`Edit ${ex.courseCode} exam`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider/70 hover:bg-oat text-ink font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Pencil size={12} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setEditingId(null);
+                          setConfirmDeleteId(isConfirmingDelete ? null : ex.id);
+                        }}
+                        aria-label={`Delete ${ex.courseCode} exam`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 size={12} />
+                        Delete
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono font-bold text-wine">
-                      {formatExamCountdownLabel(ex)}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => startEditing(ex)}
-                      aria-label={`Edit ${ex.courseCode} exam`}
-                      className="p-1.5 rounded-full hover:bg-oat text-slateWarm hover:text-ink cursor-pointer disabled:opacity-50"
+                  {isConfirmingDelete ? (
+                    <div
+                      role="alert"
+                      className="p-2.5 rounded-xl bg-wineSoft/70 border border-wine/30 flex flex-wrap items-center justify-between gap-2"
                     >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleDelete(ex)}
-                      aria-label={`Delete ${ex.courseCode} exam`}
-                      className="p-1.5 rounded-full hover:bg-wineSoft text-slateWarm hover:text-wine cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
+                      <span className="text-ink font-medium">
+                        Delete <strong>{ex.courseCode}</strong> ({ex.examDate})?
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-3 py-1 rounded-full bg-white text-ink font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleConfirmDelete(ex)}
+                          className="px-3 py-1 rounded-full bg-oxblood hover:bg-wine text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {isBusy ? 'Deleting...' : 'Confirm Delete'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -347,62 +492,218 @@ export function ExamTimetableModal({ open, onClose, onChanged }: ExamTimetableMo
           <div className="p-5 rounded-xl bg-body text-center space-y-1">
             <p className="text-xs font-bold text-ink">No exams scheduled yet</p>
             <p className="text-xs text-slateWarm">
-              Add your first exam date below whenever your timetable is published.
+              Pick a course and enter your exam date below whenever your timetable is published.
             </p>
           </div>
         )}
 
-        <form onSubmit={(e) => void handleAdd(e)} className="pt-4 border-t border-divider/60 space-y-3">
-          <p className="text-xs font-bold text-ink">Add Exam Date</p>
+        <form onSubmit={(e) => void handleAdd(e)} className="pt-4 border-t border-divider/60 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-ink">Add Exam Date</p>
+            {hasCatalogueChoices ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (customCourseMode) {
+                    setCustomCourseMode(false);
+                  } else {
+                    handleEnterCustomCourse();
+                  }
+                }}
+                className="text-[11px] font-semibold text-wine hover:underline cursor-pointer"
+              >
+                {customCourseMode
+                  ? '← Choose from course dropdown'
+                  : 'Course not in list? Enter manually'}
+              </button>
+            ) : null}
+          </div>
 
-          {enrolledChoices.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {enrolledChoices.map((course) => (
-                <button
-                  key={course.courseOfferingId}
-                  type="button"
-                  onClick={() => handleSelectEnrolledCourse(course.courseCode)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-                    courseCode.toUpperCase() === course.courseCode.toUpperCase()
-                      ? 'bg-wine text-white'
-                      : 'bg-oat text-slateWarm hover:text-ink'
+          {/* Searchable Course Dropdown (Enrolled prominently first, then Programme Catalogue) */}
+          {!customCourseMode && hasCatalogueChoices ? (
+            <div className="relative">
+              <label
+                htmlFor="exam-course-picker"
+                className="block text-[11px] font-semibold text-slateWarm mb-1"
+              >
+                Course (selecting a catalogue course will not enrol you)
+              </label>
+              <button
+                id="exam-course-picker"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={dropdownOpen}
+                onClick={() => setDropdownOpen((v) => !v)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-left text-xs flex items-center justify-between gap-2 cursor-pointer hover:border-wine/60"
+              >
+                <span className={courseCode ? 'text-ink font-semibold truncate' : 'text-stoneWarm'}>
+                  {courseCode
+                    ? `${courseCode} — ${courseTitle}`
+                    : 'Search and select a course...'}
+                </span>
+                <ChevronDown
+                  size={15}
+                  className={`text-stoneWarm shrink-0 transition-transform ${
+                    dropdownOpen ? 'rotate-180' : ''
                   }`}
-                >
-                  {course.courseCode}
-                </button>
-              ))}
+                />
+              </button>
+
+              {dropdownOpen ? (
+                <div className="mt-1.5 rounded-xl bg-white border border-divider shadow-lg p-2 space-y-2 z-20 relative">
+                  <div className="relative">
+                    <Search
+                      size={13}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-stoneWarm"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Search courses by code or title"
+                      value={courseSearch}
+                      onChange={(e) => setCourseSearch(e.target.value)}
+                      placeholder="Filter by code, title, or level (e.g. CSC 301)..."
+                      className="w-full pl-8 pr-3 py-2 rounded-lg bg-body border border-divider text-xs focus:outline-none focus:border-wine"
+                    />
+                  </div>
+
+                  <div role="listbox" aria-label="Available courses" className="max-h-52 overflow-y-auto space-y-2">
+                    {groupedOptions.enrolled.length > 0 ? (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-wine">
+                          Your Enrolled Courses
+                        </p>
+                        <div className="space-y-0.5">
+                          {groupedOptions.enrolled.map((opt) => {
+                            const selected = selectedCourseKey === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => handleSelectOption(opt)}
+                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                  selected
+                                    ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                                    : 'hover:bg-body text-ink'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  <strong className="font-mono text-wine">{opt.courseCode}</strong>{' '}
+                                  — {opt.title}
+                                </span>
+                                <span className="flex items-center gap-1.5 shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                    Enrolled
+                                  </span>
+                                  {selected ? <Check size={13} className="text-wine" /> : null}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {groupedOptions.catalogue.length > 0 ? (
+                      <div>
+                        <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-stoneWarm">
+                          Other Programme Courses
+                        </p>
+                        <div className="space-y-0.5">
+                          {groupedOptions.catalogue.map((opt) => {
+                            const selected = selectedCourseKey === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => handleSelectOption(opt)}
+                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                  selected
+                                    ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                                    : 'hover:bg-body text-ink'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  <strong className="font-mono text-ink">{opt.courseCode}</strong>{' '}
+                                  — {opt.title}
+                                </span>
+                                <span className="flex items-center gap-1.5 shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-oat text-slateWarm text-[10px] font-semibold">
+                                    {opt.academicLevel} · Catalogue
+                                  </span>
+                                  {selected ? <Check size={13} className="text-wine" /> : null}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : catalogueLoading ? (
+                      <p className="px-2.5 py-2 text-xs text-slateWarm">
+                        Loading programme catalogue...
+                      </p>
+                    ) : null}
+
+                    {groupedOptions.enrolled.length === 0 &&
+                    groupedOptions.catalogue.length === 0 &&
+                    !catalogueLoading ? (
+                      <div className="p-3 text-center space-y-1.5">
+                        <p className="text-xs text-slateWarm">
+                          No catalogue course matches &ldquo;{courseSearch}&rdquo;.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleEnterCustomCourse}
+                          className="text-xs font-semibold text-wine hover:underline cursor-pointer"
+                        >
+                          Enter custom course manually →
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Manual custom course fallback (or shown automatically when catalogue unavailable) */}
+          {customCourseMode || !hasCatalogueChoices ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="exam-course-code" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                  Course Code (Custom)
+                </label>
+                <input
+                  id="exam-course-code"
+                  type="text"
+                  required
+                  value={courseCode}
+                  onChange={(e) => setCourseCode(e.target.value)}
+                  placeholder="e.g. GNS 301"
+                  className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs focus:outline-none focus:border-wine"
+                />
+              </div>
+              <div>
+                <label htmlFor="exam-course-title" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                  Course Title (Custom)
+                </label>
+                <input
+                  id="exam-course-title"
+                  type="text"
+                  required
+                  value={courseTitle}
+                  onChange={(e) => setCourseTitle(e.target.value)}
+                  placeholder="e.g. Logic & Philosophy"
+                  className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs focus:outline-none focus:border-wine"
+                />
+              </div>
             </div>
           ) : null}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label htmlFor="exam-course-code" className="block text-[11px] font-semibold text-slateWarm mb-1">
-                Course Code
-              </label>
-              <input
-                id="exam-course-code"
-                type="text"
-                required
-                value={courseCode}
-                onChange={(e) => setCourseCode(e.target.value)}
-                placeholder="e.g. CSC 301"
-                className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs focus:outline-none focus:border-wine"
-              />
-            </div>
-            <div>
-              <label htmlFor="exam-course-title" className="block text-[11px] font-semibold text-slateWarm mb-1">
-                Course Title
-              </label>
-              <input
-                id="exam-course-title"
-                type="text"
-                required
-                value={courseTitle}
-                onChange={(e) => setCourseTitle(e.target.value)}
-                placeholder="e.g. Data Structures & Algorithms"
-                className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs focus:outline-none focus:border-wine"
-              />
-            </div>
             <div>
               <label htmlFor="exam-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
                 Exam Date
