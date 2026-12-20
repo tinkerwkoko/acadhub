@@ -14,6 +14,12 @@ export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept', 
 export const EXPOSED_CORS_HEADERS = ['X-Request-Id'];
 
 export const LOG_REDACT_PATHS = [
+  'headers.authorization',
+  'headers["proxy-authorization"]',
+  'headers.cookie',
+  'headers["set-cookie"]',
+  'headers["x-api-key"]',
+  'headers.apikey',
   'req.headers.authorization',
   'req.headers["proxy-authorization"]',
   'req.headers.cookie',
