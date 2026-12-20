@@ -10,7 +10,7 @@ import {
   type StudyPartnerItem,
   type StudySessionLog
 } from '../lib/seedData';
-import { offlineDb } from '../lib/offlineDb';
+import { clearOfflineMaterialsForUser, offlineDb } from '../lib/offlineDb';
 import {
   createAuthSessionCoordinator,
   executeSupabaseSignOut,
@@ -462,6 +462,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         onSignedOut: ({ clearStorage }) => {
           if (clearStorage) {
             clearClientAuthStorage();
+            // Clear user-scoped offline cached materials on shared devices during sign-out
+            void offlineDb.offlineMaterials.clear().catch(() => {});
           }
           setIsFirstTimeOnboardingHandoff(false);
           setProfileLoading(false);
@@ -518,13 +520,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(
     async (options?: { scope?: 'local' | 'global'; silent?: boolean }): Promise<SignOutResult> => {
       setSuppressNextRedirect(true);
+      const activeUserId = profile.id;
       const result = await coordinator.signOut(options);
       if (result.status === 'failed') {
         setSuppressNextRedirect(false);
+      } else if (activeUserId) {
+        void clearOfflineMaterialsForUser(activeUserId).catch(() => {});
       }
       return result;
     },
-    [coordinator]
+    [coordinator, profile.id]
   );
 
   // One-time cleanup of deprecated localStorage keys
