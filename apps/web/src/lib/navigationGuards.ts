@@ -36,6 +36,24 @@ export function resolvePostLoginDestination(rawNext: string | null | undefined):
 }
 
 /**
+ * Unified post-authentication destination for both email/password and Google OAuth login.
+ * Brand-new un-onboarded accounts are routed directly to `/onboarding` (preserving safe
+ * non-settings `?next=` when supplied), while onboarded accounts go to `resolvePostLoginDestination`.
+ */
+export function resolvePostAuthDestination(params: {
+  isFirstTimeOnboarding: boolean;
+  rawNext: string | null | undefined;
+}): string {
+  if (params.isFirstTimeOnboarding) {
+    const postOnb = resolvePostOnboardingDestination(params.rawNext);
+    return postOnb === '/app'
+      ? '/onboarding'
+      : `/onboarding?next=${encodeURIComponent(postOnb)}`;
+  }
+  return resolvePostLoginDestination(params.rawNext);
+}
+
+/**
  * New-account signup / onboarding destination: newly registered accounts must land
  * on the Dashboard (/app) after completing onboarding — never /app/settings.
  */

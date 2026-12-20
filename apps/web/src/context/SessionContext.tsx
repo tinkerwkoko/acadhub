@@ -241,7 +241,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     programmeName: null,
     level: '300L',
     programme: 'full_time',
-    programmeLabel: '300L Full-Time',
+    programmeLabel: isApiConfigured ? 'Setup incomplete' : '300L Full-Time',
     activeSemester: 'first',
     tier: 'New',
     enrolledCourses: [],
@@ -329,12 +329,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [studyLogs, setStudyLogs] = useState<StudySessionLog[]>(emptyInitial.studyLogs);
   const [savedFiles, setSavedFiles] = useState<SavedOfflineFile[]>(emptyInitial.savedFiles);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3000);
+      toastTimerRef.current = null;
+    }, 4500);
   }, []);
 
   const applyWorkspace = useCallback((authenticated: boolean, ws: WorkspaceData) => {
@@ -1249,7 +1254,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     <SessionContext.Provider value={value}>
       {children}
       {toastMessage ? (
-        <div className="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-full bg-ink text-body text-xs font-semibold shadow-lg">
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="acadhub-toast"
+          className="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-full bg-ink text-body text-xs font-semibold shadow-lg"
+        >
           {toastMessage}
         </div>
       ) : null}
