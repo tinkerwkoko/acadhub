@@ -15,6 +15,7 @@ import {
 import {
   applyBackendProfileToOnboardingSelection,
   buildOnboardingApiPayload,
+  buildOnboardingTrackKey,
   clearOnDepartmentChange,
   clearOnInstitutionChange,
   clearOnLevelOrSemesterChange,
@@ -40,17 +41,30 @@ export function OnboardingPage() {
 
   const [step, setStep] = useState<1 | 2 | 3 | 'saving'>(1);
 
-  const [selection, setSelection] = useState<OnboardingSelectionState>(() => ({
-    institutionId: profile.institutionId ?? '',
-    departmentId: profile.departmentId ?? '',
-    programmeId: profile.programmeId ?? '',
-    academicLevel: toAcademicLevel(profile.level),
-    activeSemester: profile.activeSemester ?? 'first',
-    selectedOfferingIds: profile.enrolledCourses.map((c) => c.courseOfferingId),
-    studyStyle: profile.studyStyle,
-    preferredSlot: profile.preferredSlot ?? undefined,
-    optInMatching: profile.matchingOptIn
-  }));
+  const [selection, setSelection] = useState<OnboardingSelectionState>(() => {
+    const initialLevel = toAcademicLevel(profile.level);
+    const initialSemester = profile.activeSemester ?? 'first';
+    const initialIds = profile.enrolledCourses.map((c) => c.courseOfferingId);
+    const initialTrackKey = profile.programmeId
+      ? buildOnboardingTrackKey({
+          programmeId: profile.programmeId,
+          academicLevel: initialLevel,
+          activeSemester: initialSemester
+        })
+      : '';
+    return {
+      institutionId: profile.institutionId ?? '',
+      departmentId: profile.departmentId ?? '',
+      programmeId: profile.programmeId ?? '',
+      academicLevel: initialLevel,
+      activeSemester: initialSemester,
+      selectedOfferingIds: initialIds,
+      draftCoursesByTrack: initialTrackKey ? { [initialTrackKey]: initialIds } : {},
+      studyStyle: profile.studyStyle,
+      preferredSlot: profile.preferredSlot ?? undefined,
+      optInMatching: profile.matchingOptIn
+    };
+  });
 
   // Track which sections the user explicitly edited so background hydration never clobbers edits.
   const dirtyRef = useRef<OnboardingDirtySections>({
@@ -297,18 +311,22 @@ export function OnboardingPage() {
     dirtyRef.current.courses = true;
     setSelection((prev) => {
       const exists = prev.selectedOfferingIds.includes(offeringId);
+      let nextIds: string[];
       if (exists) {
-        return {
-          ...prev,
-          selectedOfferingIds: prev.selectedOfferingIds.filter((id) => id !== offeringId)
-        };
-      }
-      if (prev.selectedOfferingIds.length >= 20) {
+        nextIds = prev.selectedOfferingIds.filter((id) => id !== offeringId);
+      } else if (prev.selectedOfferingIds.length >= 20) {
         return prev;
+      } else {
+        nextIds = [...prev.selectedOfferingIds, offeringId];
+      }
+      const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
+      if (prev.programmeId) {
+        nextDrafts[buildOnboardingTrackKey(prev)] = nextIds;
       }
       return {
         ...prev,
-        selectedOfferingIds: [...prev.selectedOfferingIds, offeringId]
+        selectedOfferingIds: nextIds,
+        draftCoursesByTrack: nextDrafts
       };
     });
   }, []);

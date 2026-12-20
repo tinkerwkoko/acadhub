@@ -697,4 +697,50 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
     expect(onboardingPage).toContain('aria-pressed={selection.academicLevel === lvl}');
     expect(onboardingPage).toContain('aria-pressed={selection.activeSemester === sem.value}');
   });
+
+  it('preserves unsaved per-track course selections when toggling 300L -> 500L -> 300L and across semesters', () => {
+    const start300LFirst: OnboardingSelectionState = {
+      institutionId: INST_ID,
+      departmentId: DEPT_ID,
+      programmeId: PROG_FT_ID,
+      academicLevel: '300L',
+      activeSemester: 'first',
+      selectedOfferingIds: [OFF_1, OFF_2]
+    };
+
+    // Switch to 500L (no courses yet): 300L draft is stashed, 500L starts empty
+    const at500L = clearOnLevelOrSemesterChange(start300LFirst, { academicLevel: '500L' });
+    expect(at500L.academicLevel).toBe('500L');
+    expect(at500L.selectedOfferingIds).toEqual([]);
+
+    // Switch back to 300L: previously selected 300L courses are restored without losing unsaved draft
+    const backTo300L = clearOnLevelOrSemesterChange(at500L, { academicLevel: '300L' });
+    expect(backTo300L.academicLevel).toBe('300L');
+    expect(backTo300L.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
+
+    // Switch to 300L second semester, pick a different offering, then toggle back to first semester
+    const atSecondSem = clearOnLevelOrSemesterChange(backTo300L, { activeSemester: 'second' });
+    expect(atSecondSem.selectedOfferingIds).toEqual([]);
+    const secondSemEdited: OnboardingSelectionState = {
+      ...atSecondSem,
+      selectedOfferingIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']
+    };
+
+    const backToFirstSem = clearOnLevelOrSemesterChange(secondSemEdited, {
+      activeSemester: 'first'
+    });
+    expect(backToFirstSem.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
+
+    // Toggling back to second semester restores the unsaved second-semester draft too
+    const backToSecondSem = clearOnLevelOrSemesterChange(backToFirstSem, {
+      activeSemester: 'second'
+    });
+    expect(backToSecondSem.selectedOfferingIds).toEqual(['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']);
+
+    // Switching programme stashes FT draft and restores it when returning to FT
+    const switchedToPt = clearOnProgrammeChange(backToFirstSem, PROG_PT_ID);
+    expect(switchedToPt.selectedOfferingIds).toEqual([]);
+    const returnedToFt = clearOnProgrammeChange(switchedToPt, PROG_FT_ID);
+    expect(returnedToFt.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
+  });
 });

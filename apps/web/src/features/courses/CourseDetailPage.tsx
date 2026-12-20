@@ -1,80 +1,248 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { COURSE_CATALOG } from '../../lib/seedData';
 import { useSession } from '../../context/SessionContext';
+import {
+  ApiClientError,
+  apiClient,
+  isApiConfigured,
+  type CourseDetailResponse,
+  type CourseTopicItem
+} from '../../lib/apiClient';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
-
-const DEFAULT_TOPICS = [
-  'Arrays, Stacks & Queues',
-  'Linked Lists & Recursion',
-  'AVL & Red-Black Trees',
-  'Shortest Path & Graphs'
-];
+import { formatApiErrorForUi } from '../onboarding/onboardingController';
+import { applyTopicProgressToDetail } from './coursesController';
 
 export function CourseDetailPage() {
   const { courseSlug } = useParams();
   const [searchParams] = useSearchParams();
-  const { profile, savedFiles, toggleTopicCovered, saveOfflineMaterial, showToast } = useSession();
+  const { profile, refreshProfile, showToast } = useSession();
 
-  const course = COURSE_CATALOG.find((c) => c.slug === courseSlug) ?? COURSE_CATALOG[0]!;
-  const [subTab, setSubTab] = useState<'materials' | 'quiz'>(
-    searchParams.get('tab') === 'quiz' ? 'quiz' : 'materials'
-  );
-  const [selectedPaper, setSelectedPaper] = useState('2023/2024 First Semester Exam');
-  const [quizAnswer, setQuizAnswer] = useState<number | null>(null);
+  const [course, setCourse] = useState<CourseDetailResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(isApiConfigured);
+  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const topicMap = profile.topicProgressByCourse[course.code] ?? {};
-  const coveredCount = DEFAULT_TOPICS.filter((t) => Boolean(topicMap[t])).length;
-  const isCurrentPaperSaved = savedFiles.some(
-    (f) => f.courseCode === course.code && f.title === selectedPaper
+  const [enrolling, setEnrolling] = useState(false);
+  const [busyTopicId, setBusyTopicId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [subTab, setSubTab] = useState<'topics' | 'materials'>(
+    searchParams.get('tab') === 'materials' ? 'materials' : 'topics'
   );
+
+  useEffect(() => {
+    if (!courseSlug) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
+    if (!isApiConfigured) {
+      setLoading(false);
+      setLoadError('API base URL (VITE_API_BASE_URL) is not configured.');
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoading(true);
+    setNotFound(false);
+    setLoadError(null);
+    setActionError(null);
+
+    apiClient
+      .fetchCourseDetail(courseSlug, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) {
+          setCourse(detail);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiClientError && err.statusCode === 404) {
+          setCourse(null);
+          setNotFound(true);
+          return;
+        }
+        setCourse(null);
+        setLoadError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [courseSlug, reloadTick]);
+
+  const handleEnrollHere = useCallback(async () => {
+    if (!course || enrolling) return;
+    setEnrolling(true);
+    setActionError(null);
+    try {
+      await apiClient.enrollInCourse(course.courseOfferingId);
+      setCourse((prev) => (prev ? { ...prev, isEnrolled: true } : prev));
+      void refreshProfile();
+      showToast(`Enrolled in ${course.courseCode}`);
+    } catch (err) {
+      const msg = formatApiErrorForUi(err).error;
+      setActionError(msg);
+      showToast(msg);
+    } finally {
+      setEnrolling(false);
+    }
+  }, [course, enrolling, refreshProfile, showToast]);
+
+  const handleToggleTopic = useCallback(
+    async (topic: CourseTopicItem) => {
+      if (!course || busyTopicId) return;
+      if (!course.isEnrolled) {
+        setActionError('Enrol in this course first to track your syllabus progress.');
+        return;
+      }
+
+      setBusyTopicId(topic.id);
+      setActionError(null);
+      try {
+        const updated = await apiClient.updateTopicProgress(
+          course.slug,
+          topic.id,
+          !topic.completed
+        );
+        setCourse((prev) => (prev ? applyTopicProgressToDetail(prev, updated) : prev));
+      } catch (err) {
+        const msg = formatApiErrorForUi(err).error;
+        setActionError(msg);
+        showToast(msg);
+      } finally {
+        setBusyTopicId(null);
+      }
+    },
+    [course, busyTopicId, showToast]
+  );
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Link to="/app/courses" className="text-xs font-semibold text-wine hover:underline inline-block">
+          ← Back to Courses
+        </Link>
+        <div className="card-float p-8 text-center space-y-3">
+          <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+          <p className="text-xs text-slateWarm">Loading course details and syllabus topics...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="space-y-6">
+        <Link to="/app/courses" className="text-xs font-semibold text-wine hover:underline inline-block">
+          ← Back to Courses
+        </Link>
+        <div className="card-float p-8 sm:p-10 text-center space-y-3 max-w-xl mx-auto">
+          <h1 className="font-serif text-2xl font-semibold text-ink">Course not found</h1>
+          <p className="text-sm text-slateWarm">
+            We could not find a course matching &ldquo;{courseSlug}&rdquo; in your programme catalogue.
+          </p>
+          <div className="pt-2">
+            <Link
+              to="/app/courses"
+              className="inline-flex px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+            >
+              Return to My Courses
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !course) {
+    return (
+      <div className="space-y-6">
+        <Link to="/app/courses" className="text-xs font-semibold text-wine hover:underline inline-block">
+          ← Back to Courses
+        </Link>
+        <div role="alert" className="card-float p-8 text-center space-y-3 max-w-xl mx-auto">
+          <h1 className="font-serif text-2xl font-semibold text-ink">Unable to load course</h1>
+          <p className="text-xs text-slateWarm">{loadError ?? 'Please try again.'}</p>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link to="/app/courses" className="text-xs font-semibold text-wine hover:underline mb-2 inline-block">
             ← Back to Courses
           </Link>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk font-mono text-xs font-bold">
-              {course.code}
+              {course.courseCode}
             </span>
             <span className="px-3 py-1 rounded-full bg-oat text-slateWarm text-xs font-semibold">
-              {course.level} · {course.units} Units
+              {course.academicLevel} · {course.semester === 'second' ? 'Second' : 'First'} Semester · {course.units}{' '}
+              {course.units === 1 ? 'Unit' : 'Units'}
             </span>
+            {course.isEnrolled ? (
+              <span className="px-3 py-1 rounded-full bg-white border border-divider text-ink text-xs font-semibold">
+                Enrolled ✓
+              </span>
+            ) : null}
           </div>
           <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold text-ink">{course.title}</h1>
+          {course.description ? (
+            <p className="mt-1.5 text-sm text-slateWarm max-w-2xl">{course.description}</p>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              saveOfflineMaterial({
-                courseCode: course.code,
-                courseSlug: course.slug,
-                title: selectedPaper,
-                kind: 'papers',
-                sizeMb: 1.8,
-                bookmarked: false
-              })
-            }
-            className="px-5 py-2.5 rounded-full bg-white card-float text-xs font-semibold text-ink cursor-pointer"
+          {!course.isEnrolled ? (
+            <button
+              type="button"
+              disabled={enrolling}
+              onClick={() => void handleEnrollHere()}
+              className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {enrolling ? 'Enrolling...' : '+ Enrol in Course'}
+            </button>
+          ) : null}
+          <Link
+            to="/app/pods-partners"
+            className="px-5 py-2.5 rounded-full bg-white card-float text-xs font-semibold text-ink hover:bg-oatSoft"
           >
-            {isCurrentPaperSaved ? 'Saved offline ✓' : 'Save offline'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('quiz')}
-            className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
-          >
-            Start Practice Quiz
-          </button>
+            Course Pods
+          </Link>
         </div>
       </div>
 
+      {actionError ? (
+        <div role="alert" className="p-3.5 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+          {actionError}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2 border-b border-divider pb-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('topics')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${
+            subTab === 'topics' ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
+          }`}
+        >
+          Syllabus Topics &amp; Progress
+        </button>
         <button
           type="button"
           onClick={() => setSubTab('materials')}
@@ -82,148 +250,126 @@ export function CourseDetailPage() {
             subTab === 'materials' ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
           }`}
         >
-          Topic Checklist &amp; Past Papers
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('quiz')}
-          className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${
-            subTab === 'quiz' ? 'bg-wine text-white' : 'bg-oat text-slateWarm'
-          }`}
-        >
-          Practice Quiz &amp; Exam Mode
+          PDF Reader &amp; Upcoming Library
         </button>
       </div>
 
-      {subTab === 'materials' ? (
+      {subTab === 'topics' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-5 space-y-6">
-            <div className="card-float p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-bold text-ink">Topic Checklist</h2>
-                <span className="text-xs font-semibold text-wine">
-                  {coveredCount} of {DEFAULT_TOPICS.length} covered
+          <div className="lg:col-span-7 space-y-6">
+            <div className="card-float p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-ink">Syllabus Topic Checklist</h2>
+                  <p className="text-xs text-slateWarm mt-0.5">
+                    {course.isEnrolled
+                      ? 'Tick off topics as you cover them. Your progress is saved across devices.'
+                      : 'Enrol in this course above to track and save your topic completion.'}
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold font-mono">
+                  {course.progress.completedTopics}/{course.progress.totalTopics} · {course.progress.progressPercent}%
                 </span>
               </div>
-              <div className="space-y-2.5 text-xs">
-                {DEFAULT_TOPICS.map((topic) => {
-                  const done = Boolean(topicMap[topic]);
-                  return (
-                    <label
-                      key={topic}
-                      className={`flex items-center justify-between p-3 rounded-xl cursor-pointer ${
-                        done ? 'bg-wineSoft/50' : 'bg-body'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          checked={done}
-                          onChange={() => toggleTopicCovered(course.code, topic)}
-                          className="accent-wine"
-                        />
-                        {topic}
-                      </span>
-                      <span className="text-wine font-semibold">Notes · Quiz</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="card-float p-6">
-              <h2 className="text-sm font-bold text-ink mb-4">Verified Past Papers</h2>
-              <div className="space-y-2.5">
-                {['2023/2024 First Semester Exam', '2022/2023 First Semester Exam'].map((paper) => {
-                  const active = selectedPaper === paper;
-                  const saved = savedFiles.some((f) => f.courseCode === course.code && f.title === paper);
-                  return (
-                    <button
-                      key={paper}
-                      type="button"
-                      onClick={() => setSelectedPaper(paper)}
-                      className={`w-full text-left p-3.5 rounded-xl flex items-center justify-between cursor-pointer ${
-                        active ? 'bg-wineSoft/60' : 'bg-body hover:bg-oatSoft'
-                      }`}
-                    >
-                      <div>
-                        <p className="text-sm font-bold text-ink">{paper}</p>
-                        <p className="text-xs text-slateWarm">
-                          {saved ? 'Saved offline on device' : 'Watermarked in-app reader'}
-                        </p>
-                      </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          active ? 'bg-white text-wineSoftInk' : 'text-wine'
-                        }`}
-                      >
-                        {active ? 'Viewing' : 'Open'}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="h-2 rounded-full bg-oat overflow-hidden">
+                <div
+                  className="h-full bg-wine rounded-full transition-all"
+                  style={{ width: `${course.progress.progressPercent}%` }}
+                />
               </div>
+
+              {course.topics.length > 0 ? (
+                <div className="space-y-2.5 text-xs">
+                  {course.topics.map((topic) => {
+                    const isBusy = busyTopicId === topic.id;
+                    return (
+                      <label
+                        key={topic.id}
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-xl transition-colors ${
+                          course.isEnrolled ? 'cursor-pointer' : 'opacity-75 cursor-not-allowed'
+                        } ${topic.completed ? 'bg-wineSoft/50' : 'bg-body'}`}
+                      >
+                        <span className="flex items-center gap-3 font-medium text-ink">
+                          <input
+                            type="checkbox"
+                            checked={topic.completed}
+                            disabled={!course.isEnrolled || isBusy}
+                            onChange={() => void handleToggleTopic(topic)}
+                            className="accent-wine h-4 w-4"
+                          />
+                          <span>
+                            <span className="font-mono text-[11px] text-stoneWarm mr-2">
+                              {String(topic.sortOrder).padStart(2, '0')}
+                            </span>
+                            {topic.title}
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-wine shrink-0">
+                          {isBusy ? 'Saving...' : topic.completed ? 'Completed' : 'Remaining'}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-6 rounded-2xl bg-body text-center space-y-1.5">
+                  <p className="text-sm font-bold text-ink">No syllabus topics published yet</p>
+                  <p className="text-xs text-slateWarm">
+                    Topics for {course.courseCode} have not been published in the catalogue yet. Progress tracking will appear here once topics are added.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="lg:col-span-7">
-            <WatermarkedPdfReader
-              courseCode={course.code}
-              documentTitle={selectedPaper}
-              watermarkOwner={profile.fullName}
-              watermarkEmail={profile.email || 'student@acadhub.study'}
-              offlineDaysLeft={60}
-            />
+          <div className="lg:col-span-5 space-y-6">
+            <div className="card-float p-6 space-y-3">
+              <h2 className="text-sm font-bold text-ink">Course Summary</h2>
+              <dl className="space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <dt className="text-slateWarm">Course Code</dt>
+                  <dd className="font-mono font-bold text-ink">{course.courseCode}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slateWarm">Level &amp; Semester</dt>
+                  <dd className="font-semibold text-ink">
+                    {course.academicLevel} · {course.semester === 'second' ? 'Second' : 'First'} Semester
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slateWarm">Credit Units</dt>
+                  <dd className="font-semibold text-ink">{course.units}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slateWarm">Completed Topics</dt>
+                  <dd className="font-semibold text-wine">
+                    {course.progress.completedTopics} of {course.progress.totalTopics}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="card-float p-6 space-y-2.5">
+              <h2 className="text-sm font-bold text-ink">Shared Notes &amp; Practice Quizzes</h2>
+              <p className="text-xs text-slateWarm leading-relaxed">
+                Course-grounded past papers, shared topic notes, and practice quizzes are scheduled in upcoming library and course-bank modules.
+              </p>
+            </div>
           </div>
         </div>
       ) : (
-        <div className="max-w-3xl card-float p-7 sm:p-8 space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
-              Study Mode · Grounded in Course Material
-            </span>
-            <button
-              type="button"
-              onClick={() => showToast('Flag submitted for review (3 flags auto-hide)')}
-              className="text-xs font-semibold text-stoneWarm hover:text-wine cursor-pointer"
-            >
-              Report question
-            </button>
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-oat/60 text-xs text-slateWarm">
+            Published cloud past papers for {course.courseCode} will connect here in the Materials &amp; Protected Library module. You can still preview a local PDF safely with the watermarked reader below.
           </div>
-          <h3 className="font-serif text-xl sm:text-2xl font-semibold text-ink">
-            Why does an AVL tree guarantee O(log n) lookup time even when keys arrive in strictly ascending order?
-          </h3>
-          <div className="space-y-3">
-            {[
-              'A. It moves all keys into a flat hash table whenever height exceeds four.',
-              'B. It enforces a height balance factor of -1, 0, or +1 at every node via rotations.',
-              'C. It sorts leaf nodes alphabetically after every deletion.'
-            ].map((opt, idx) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setQuizAnswer(idx)}
-                className={`w-full text-left p-4 rounded-xl text-sm transition-colors cursor-pointer ${
-                  quizAnswer === idx ? 'bg-wineSoft text-wineSoftInk font-semibold' : 'bg-body hover:bg-oatSoft text-ink'
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-          {quizAnswer !== null ? (
-            <div className="p-4 rounded-xl bg-wineSoft text-sm text-wineSoftInk">
-              {quizAnswer === 1 ? (
-                <>
-                  <strong>Correct.</strong> Every AVL node enforces a balance factor of -1, 0, or +1 via single or double rotations, preserving logarithmic height.
-                </>
-              ) : (
-                <>
-                  <strong>Not quite.</strong> Choice B is correct: rotations preserve logarithmic height after insertions and deletions.
-                </>
-              )}
-            </div>
-          ) : null}
+          <WatermarkedPdfReader
+            courseCode={course.courseCode}
+            documentTitle={`${course.courseCode} Local PDF Reader`}
+            watermarkOwner={profile.fullName}
+            watermarkEmail={profile.email || 'student@acadhub.study'}
+            offlineDaysLeft={60}
+          />
         </div>
       )}
     </div>

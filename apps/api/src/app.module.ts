@@ -4,6 +4,8 @@ import type { ApiEnvConfig } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { AcademicModule } from './modules/academic/academic.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CoursesModule } from './modules/courses/courses.module';
+import { ExamsModule } from './modules/exams/exams.module';
 import { HealthModule } from './modules/health/health.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
@@ -19,6 +21,8 @@ export class AppModule {
         HealthModule,
         AuthModule,
         AcademicModule,
+        CoursesModule,
+        ExamsModule,
         ProfileModule,
         PodsModule
       ]

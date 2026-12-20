@@ -36,6 +36,8 @@ export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObjec
     .addTag('Academic', 'Public read-only academic catalog endpoints')
     .addTag('Auth', 'Authenticated session identity endpoints')
     .addTag('Profile', 'Authenticated student profile and onboarding endpoints')
+    .addTag('Courses', 'Authenticated student course enrollments, details, and syllabus topic progress')
+    .addTag('Exams', 'Authenticated student exam timetable management endpoints')
     .addTag('Pods', 'Authenticated Course Pods discovery, creation, and membership endpoints')
     .addBearerAuth(
       {
