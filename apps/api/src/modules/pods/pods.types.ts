@@ -76,7 +76,14 @@ export const createPodSchema = z
       .min(2, 'maxMembers must be between 2 and 5')
       .max(5, 'maxMembers must be between 2 and 5')
       .default(5),
-    joinPolicy: z.enum(POD_JOIN_POLICY_VALUES).default('open')
+    // Approval-based pods are temporarily disabled until join-request workflows exist.
+    joinPolicy: z
+      .literal('open', {
+        errorMap: () => ({
+          message: 'Approval-based Course Pods are not yet available. Use open join policy.'
+        })
+      })
+      .default('open')
   })
   .strict();
 
@@ -107,7 +114,15 @@ export const updatePodSchema = z
       .min(2, 'maxMembers must be between 2 and 5')
       .max(5, 'maxMembers must be between 2 and 5')
       .optional(),
-    joinPolicy: z.enum(POD_JOIN_POLICY_VALUES).optional(),
+    // Omitting joinPolicy preserves existing approval_required pods untouched without
+    // silently converting them; switching to approval_required is disabled for now.
+    joinPolicy: z
+      .literal('open', {
+        errorMap: () => ({
+          message: 'Approval-based Course Pods are not yet available.'
+        })
+      })
+      .optional(),
     status: z.enum(POD_STATUS_VALUES).optional()
   })
   .strict()

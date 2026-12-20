@@ -679,6 +679,20 @@ describe('Course Pods API (/api/v1/pods)', () => {
     });
     expect(forged.statusCode).toBe(400);
 
+    // Unsupported approval_required creation is rejected with 400
+    const approvalCreate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/pods',
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: {
+        courseOfferingId: COURSE_305_ID,
+        name: 'OS Approval Pod',
+        checkInSlot: 'Fri · 8:00 PM',
+        joinPolicy: 'approval_required'
+      }
+    });
+    expect(approvalCreate.statusCode).toBe(400);
+
     // Valid creation for enrolled CSC 305 succeeds with 201
     const created = await app.inject({
       method: 'POST',
@@ -837,7 +851,17 @@ describe('Course Pods API (/api/v1/pods)', () => {
     });
     expect(invalidShrink.statusCode).toBe(400);
 
-    // Creator updates pod details cleanly -> 200
+    // Switching a pod to unsupported approval_required is rejected with 400
+    const invalidPolicyEdit = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/pods/${POD_1_ID}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { joinPolicy: 'approval_required' }
+    });
+    expect(invalidPolicyEdit.statusCode).toBe(400);
+
+    // Editing an existing approval_required pod without joinPolicy preserves approval_required untouched
+    state.pods[0]!.joinPolicy = 'approval_required';
     const editRes = await app.inject({
       method: 'PATCH',
       url: `/api/v1/pods/${POD_1_ID}`,
@@ -845,8 +869,7 @@ describe('Course Pods API (/api/v1/pods)', () => {
       payload: {
         name: 'CSC 301 Exam Prep',
         description: 'Focus on graphs and dynamic programming.',
-        maxMembers: 4,
-        joinPolicy: 'approval_required'
+        maxMembers: 4
       }
     });
     expect(editRes.statusCode).toBe(200);

@@ -14,7 +14,6 @@ export interface CreatePodFormState {
   description: string;
   checkInSlot: string;
   maxMembers: number;
-  joinPolicy: PodJoinPolicy;
 }
 
 export interface EditPodFormState {
@@ -22,8 +21,13 @@ export interface EditPodFormState {
   description: string;
   checkInSlot: string;
   maxMembers: number;
-  joinPolicy: PodJoinPolicy;
   status: PodStatus;
+}
+
+export function getJoinPolicyLabel(joinPolicy: PodJoinPolicy): string {
+  return joinPolicy === 'approval_required'
+    ? 'Approval required · Direct join unavailable'
+    : 'Open to coursemates';
 }
 
 export function buildCreatePodPayload(
@@ -60,7 +64,7 @@ export function buildCreatePodPayload(
       description: description.length > 0 ? description : null,
       checkInSlot,
       maxMembers: form.maxMembers,
-      joinPolicy: form.joinPolicy
+      joinPolicy: 'open'
     }
   };
 }
@@ -95,6 +99,8 @@ export function buildUpdatePodPayload(
     };
   }
 
+  // Intentionally omit `joinPolicy` from edits so existing `approval_required` pods
+  // are never silently converted to `open` while approval workflows are unavailable.
   const patch: UpdateCoursePodPayload = {};
   if (name !== original.name) patch.name = name;
   if (normalizedDescription !== (original.description ?? null)) {
@@ -102,7 +108,6 @@ export function buildUpdatePodPayload(
   }
   if (checkInSlot !== original.checkInSlot) patch.checkInSlot = checkInSlot;
   if (form.maxMembers !== original.maxMembers) patch.maxMembers = form.maxMembers;
-  if (form.joinPolicy !== original.joinPolicy) patch.joinPolicy = form.joinPolicy;
   if (form.status !== original.status) patch.status = form.status;
 
   if (Object.keys(patch).length === 0) {
