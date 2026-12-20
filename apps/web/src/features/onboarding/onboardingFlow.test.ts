@@ -747,4 +747,38 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     ]);
   });
+
+  it('never fabricates a 300L Full-Time label for an un-onboarded backend profile with null academic fields', () => {
+    const base = makeBaseProfile();
+    const unOnboardedApiProfile: StudentProfileApiResponse = {
+      id: 'user-fresh-1',
+      role: 'student',
+      fullName: 'QA Fresh Student',
+      firstName: 'QA',
+      institution: null,
+      department: null,
+      programme: null,
+      academicLevel: null,
+      activeSemester: null,
+      studyStyle: null,
+      preferredSlot: null,
+      optInMatching: false,
+      contactHandle: null,
+      studyTier: 'New',
+      onboardingCompletedSteps: 0,
+      onboardingTotalSteps: 6,
+      ndpaAnalyticsConsent: true,
+      quietHoursStart: '22:00:00',
+      quietHoursEnd: '06:00:00',
+      enrolledCourses: [],
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T00:00:00.000Z'
+    };
+
+    const hydrated = mapApiProfileToStudentProfile(unOnboardedApiProfile, base);
+    expect(hydrated.backendHydrated).toBe(true);
+    expect(hydrated.programmeLabel).toBe('Setup incomplete');
+    expect(hydrated.programmeLabel).not.toContain('300L');
+    expect(hydrated.programmeLabel).not.toContain('Full-Time');
+  });
 });

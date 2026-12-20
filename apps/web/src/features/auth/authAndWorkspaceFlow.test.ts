@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { CoursePodSummary, EnrolledCourseWithProgress, ExamEntryApiResponse } from '../../lib/apiClient';
 import {
   isSafeInternalAppPath,
+  resolvePostAuthDestination,
   resolvePostLoginDestination,
   resolvePostOnboardingDestination,
   resolveSignupForwardNext,
@@ -490,5 +491,49 @@ describe('OTP automatic verification and Login password-manager autofill', () =>
     const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(appSource).toContain('path="auth"');
     expect(appSource).toContain('path="callback" element={<OAuthCallbackPage />}');
+  });
+
+  it('routes un-onboarded email/password logins to /onboarding and keeps global toast notifications accessible', () => {
+    expect(
+      resolvePostAuthDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: null
+      })
+    ).toBe('/onboarding');
+    expect(
+      resolvePostAuthDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: '/app/courses'
+      })
+    ).toBe('/onboarding?next=%2Fapp%2Fcourses');
+    expect(
+      resolvePostAuthDestination({
+        isFirstTimeOnboarding: true,
+        rawNext: '/app/settings'
+      })
+    ).toBe('/onboarding');
+    expect(
+      resolvePostAuthDestination({
+        isFirstTimeOnboarding: false,
+        rawNext: '/app/courses'
+      })
+    ).toBe('/app/courses');
+
+    const loginSource = readFileSync(
+      resolve(process.cwd(), 'src/features/auth/LoginPage.tsx'),
+      'utf8'
+    );
+    expect(loginSource).toContain('apiClient.fetchMyProfile()');
+    expect(loginSource).toContain('resolvePostAuthDestination');
+    expect(loginSource).toContain('isFirstTimeOnboardingProfile');
+
+    const sessionSource = readFileSync(
+      resolve(process.cwd(), 'src/context/SessionContext.tsx'),
+      'utf8'
+    );
+    expect(sessionSource).toContain('toastTimerRef');
+    expect(sessionSource).toContain('role="status"');
+    expect(sessionSource).toContain('aria-live="polite"');
+    expect(sessionSource).toContain('data-testid="acadhub-toast"');
   });
 });
