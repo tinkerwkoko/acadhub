@@ -147,9 +147,12 @@ export interface OnboardingSelectionState {
 export function buildOnboardingTrackKey(selection: {
   programmeId: string;
   academicLevel: AcademicLevel;
-  activeSemester: AcademicSemester;
+  activeSemester?: AcademicSemester;
 }): string {
-  return `${selection.programmeId}:${selection.academicLevel}:${selection.activeSemester}`;
+  // Keyed by programme + academic level so switching semesters within the same level
+  // preserves selected courses while switching levels (e.g. 300L -> 500L -> 300L)
+  // cleanly stashes and restores each level's draft.
+  return `${selection.programmeId}:${selection.academicLevel}`;
 }
 
 export interface OnboardingDirtySections {
@@ -292,8 +295,7 @@ export function applyBackendProfileToOnboardingSelection(params: {
   if (!dirty.courses) {
     const trackMatchesBackend =
       (!profile.programmeId || next.programmeId === profile.programmeId) &&
-      toAcademicLevel(profile.level) === next.academicLevel &&
-      profile.activeSemester === next.activeSemester;
+      toAcademicLevel(profile.level) === next.academicLevel;
 
     if (trackMatchesBackend) {
       const hydratedIds = profile.enrolledCourses.map((c) => c.courseOfferingId);
@@ -380,6 +382,20 @@ export function clearOnLevelOrSemesterChange(
   if (nextLevel === prev.academicLevel && nextSemester === prev.activeSemester) {
     return prev;
   }
+
+  // Switching semester within the same programme & level preserves selected courses.
+  if (nextLevel === prev.academicLevel) {
+    const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
+    if (prev.programmeId) {
+      nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
+    }
+    return {
+      ...prev,
+      activeSemester: nextSemester,
+      draftCoursesByTrack: nextDrafts
+    };
+  }
+
   const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
   if (prev.programmeId) {
     nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
@@ -387,8 +403,7 @@ export function clearOnLevelOrSemesterChange(
   const nextKey = prev.programmeId
     ? buildOnboardingTrackKey({
         programmeId: prev.programmeId,
-        academicLevel: nextLevel,
-        activeSemester: nextSemester
+        academicLevel: nextLevel
       })
     : '';
   return {

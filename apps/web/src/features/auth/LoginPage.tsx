@@ -4,6 +4,11 @@ import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import {
+  resolvePostLoginDestination,
+  resolvePostOnboardingDestination,
+  resolveSignupForwardNext
+} from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
 
 function describeRedirectTarget(nextParam: string | null): string {
@@ -22,11 +27,12 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next');
-  const nextUrl = rawNext || '/app';
+  const nextUrl = resolvePostLoginDestination(rawNext);
+  const signupNext = resolveSignupForwardNext(rawNext);
+  const onboardingNext = resolvePostOnboardingDestination(rawNext);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,8 +84,9 @@ export function LoginPage() {
         JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student' })
       );
       showToast(`Fresh verification code sent to ${cleanEmail}`);
+      const nextQuery = signupNext ? `&next=${encodeURIComponent(signupNext)}` : '';
       navigate(
-        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}${nextQuery}`
       );
     } finally {
       setSubmitting(false);
@@ -97,10 +104,11 @@ export function LoginPage() {
         mode="signin"
         onSuccess={({ isNewUser }) => {
           showToast('Signed in with Google');
-          navigate(
-            isNewUser ? `/onboarding?next=${encodeURIComponent(nextUrl)}` : nextUrl,
-            { replace: true }
-          );
+          const onboardingPath =
+            onboardingNext === '/app'
+              ? '/onboarding'
+              : `/onboarding?next=${encodeURIComponent(onboardingNext)}`;
+          navigate(isNewUser ? onboardingPath : nextUrl, { replace: true });
         }}
       />
 
@@ -110,19 +118,21 @@ export function LoginPage() {
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" className="space-y-4">
         <div>
           <label htmlFor="login-email" className="block text-xs font-semibold text-ink mb-1.5">
             Email Address
           </label>
           <input
             id="login-email"
+            name="username"
             type="email"
+            inputMode="email"
             required
-            readOnly={!emailUnlocked}
-            onFocus={() => setEmailUnlocked(true)}
-            onPointerDown={() => setEmailUnlocked(true)}
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
@@ -135,6 +145,7 @@ export function LoginPage() {
 
         <PasswordInput
           id="login-password"
+          name="password"
           label="Password"
           value={password}
           onChange={setPassword}
@@ -175,7 +186,7 @@ export function LoginPage() {
       <p className="text-center text-sm text-slateWarm pt-2">
         Don&apos;t have an account?{' '}
         <Link
-          to={rawNext ? `/auth/signup?next=${encodeURIComponent(nextUrl)}` : '/auth/signup'}
+          to={signupNext ? `/auth/signup?next=${encodeURIComponent(signupNext)}` : '/auth/signup'}
           className="font-bold text-wine hover:underline"
         >
           Create one

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useSession } from '../../context/SessionContext';
+import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
 import {
   apiClient,
   type AcademicCourseOffering,
@@ -12,6 +13,7 @@ import {
   type AcademicSemester,
   type StudyStyle
 } from '../../lib/apiClient';
+import { sortOnboardingOfferings } from '../courses/coursesController';
 import {
   applyBackendProfileToOnboardingSelection,
   buildOnboardingApiPayload,
@@ -37,9 +39,11 @@ export function OnboardingPage() {
   const { profile, saveOnboarding, showToast } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const nextUrl = searchParams.get('next') || '/app';
+  const postOnboardingDestination = resolvePostOnboardingDestination(searchParams.get('next'));
 
-  const [step, setStep] = useState<1 | 2 | 3 | 'saving'>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 'personalizing'>(1);
+  const [personalizePhase, setPersonalizePhase] = useState<1 | 2 | 3>(1);
+  const [courseSemesterFilter, setCourseSemesterFilter] = useState<'all' | AcademicSemester>('all');
 
   const [selection, setSelection] = useState<OnboardingSelectionState>(() => {
     const initialLevel = toAcademicLevel(profile.level);
@@ -240,7 +244,9 @@ export function OnboardingPage() {
     return () => controller.abort();
   }, [selection.departmentId, profile.programme, programmesReloadKey]);
 
-  // 4. Load course offerings when programmeId, academicLevel, or activeSemester changes
+  // 4. Load ALL eligible course offerings for the selected programme & academic level
+  // (using the same underlying catalogue API as CoursesPage so students see all eligible
+  // courses for their level, with active-semester courses prioritized first).
   useEffect(() => {
     if (!selection.programmeId) {
       setOfferings([]);
@@ -257,7 +263,6 @@ export function OnboardingPage() {
       .fetchCourseOfferings({
         programmeId: selection.programmeId,
         academicLevel: selection.academicLevel,
-        semester: selection.activeSemester,
         signal: controller.signal
       })
       .then((items) => {
@@ -280,12 +285,26 @@ export function OnboardingPage() {
       });
 
     return () => controller.abort();
-  }, [
-    selection.programmeId,
-    selection.academicLevel,
-    selection.activeSemester,
-    offeringsReloadKey
-  ]);
+  }, [selection.programmeId, selection.academicLevel, offeringsReloadKey]);
+
+  const orderedOfferings = useMemo(
+    () => sortOnboardingOfferings(offerings, selection.activeSemester),
+    [offerings, selection.activeSemester]
+  );
+
+  const visibleOfferings = useMemo(() => {
+    if (courseSemesterFilter === 'all') return orderedOfferings;
+    return orderedOfferings.filter((o) => o.semester === courseSemesterFilter);
+  }, [orderedOfferings, courseSemesterFilter]);
+
+  const firstSemCount = useMemo(
+    () => offerings.filter((o) => o.semester === 'first').length,
+    [offerings]
+  );
+  const secondSemCount = useMemo(
+    () => offerings.filter((o) => o.semester === 'second').length,
+    [offerings]
+  );
 
   const selectedProgramme = useMemo(
     () => programmes.find((p) => p.id === selection.programmeId) ?? null,
@@ -343,10 +362,13 @@ export function OnboardingPage() {
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitErrors([]);
-    setStep('saving');
+    setPersonalizePhase(1);
+    setStep('personalizing');
 
+    const phaseTimer = window.setTimeout(() => setPersonalizePhase(2), 350);
     try {
       const result = await saveOnboarding(built.payload);
+      window.clearTimeout(phaseTimer);
       if (!result.ok) {
         setStep(3);
         setSubmitErrors(
@@ -360,22 +382,25 @@ export function OnboardingPage() {
         return;
       }
 
+      setPersonalizePhase(3);
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
       showToast(`Your ${selection.academicLevel} ${programmeLabel} workspace is ready.`);
-      navigate(nextUrl, { replace: true });
+      navigate(postOnboardingDestination, { replace: true });
     } finally {
+      window.clearTimeout(phaseTimer);
       submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const progressPct = step === 'saving' ? 100 : Math.round((step / 3) * 100);
+  const progressPct = step === 'personalizing' ? 100 : Math.round((step / 3) * 100);
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-slateWarm">Quick Semester Setup</span>
         <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold">
-          {step === 'saving' ? 'Saving' : `Step ${step} of 3`}
+          {step === 'personalizing' ? 'Personalizing' : `Step ${step} of 3`}
         </span>
       </div>
 
@@ -620,10 +645,61 @@ export function OnboardingPage() {
                 Pick your {selection.academicLevel} courses
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Select the {selection.academicLevel} {programmeLabel} ({selection.activeSemester}{' '}
-                semester) courses you are taking. You can update them anytime.
+                Showing all eligible {selection.academicLevel} {programmeLabel} courses in the catalogue
+                ({selection.activeSemester === 'first' ? 'First Semester' : 'Second Semester'} listed first).
+                You can add or drop courses anytime.
               </p>
             </div>
+
+            {offerings.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className="inline-flex bg-oat p-0.5 rounded-full text-xs font-semibold"
+                  role="group"
+                  aria-label="Filter onboarding courses by semester"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={courseSemesterFilter === 'all'}
+                    onClick={() => setCourseSemesterFilter('all')}
+                    className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                      courseSemesterFilter === 'all'
+                        ? 'bg-wine text-white'
+                        : 'text-slateWarm hover:text-ink'
+                    }`}
+                  >
+                    All {selection.academicLevel} ({offerings.length})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={courseSemesterFilter === 'first'}
+                    onClick={() => setCourseSemesterFilter('first')}
+                    className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                      courseSemesterFilter === 'first'
+                        ? 'bg-wine text-white'
+                        : 'text-slateWarm hover:text-ink'
+                    }`}
+                  >
+                    1st Sem ({firstSemCount})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={courseSemesterFilter === 'second'}
+                    onClick={() => setCourseSemesterFilter('second')}
+                    className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                      courseSemesterFilter === 'second'
+                        ? 'bg-wine text-white'
+                        : 'text-slateWarm hover:text-ink'
+                    }`}
+                  >
+                    2nd Sem ({secondSemCount})
+                  </button>
+                </div>
+                <span className="text-xs font-semibold text-wine">
+                  {selection.selectedOfferingIds.length} selected
+                </span>
+              </div>
+            ) : null}
 
             {offeringsError ? (
               <div className="p-4 rounded-2xl bg-wineSoft/70 border border-wine/30 flex items-center justify-between gap-3">
@@ -641,11 +717,11 @@ export function OnboardingPage() {
                 <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
                 <p className="text-xs text-slateWarm">Loading courses for your track...</p>
               </div>
-            ) : offerings.length === 0 ? (
+            ) : visibleOfferings.length === 0 ? (
               <div className="p-6 rounded-2xl bg-body text-center space-y-2">
                 <p className="text-sm font-semibold text-ink">
-                  No courses published for {selection.academicLevel} ({selection.activeSemester}{' '}
-                  semester) yet
+                  No courses published for {selection.academicLevel}
+                  {courseSemesterFilter !== 'all' ? ` (${courseSemesterFilter} semester)` : ''} yet
                 </p>
                 <p className="text-xs text-slateWarm">
                   You can continue without picking courses now and enroll once offerings are added.
@@ -653,8 +729,9 @@ export function OnboardingPage() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {offerings.map((offering) => {
+                {visibleOfferings.map((offering) => {
                   const picked = selection.selectedOfferingIds.includes(offering.id);
+                  const isActiveSemester = offering.semester === selection.activeSemester;
                   return (
                     <button
                       key={offering.id}
@@ -665,10 +742,15 @@ export function OnboardingPage() {
                       }`}
                     >
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-bold text-wine">
                             {offering.courseCode}
                           </span>
+                          {isActiveSemester ? (
+                            <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                              Active Semester
+                            </span>
+                          ) : null}
                           {offering.isSuggestedWeekOne ? (
                             <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-slateWarm">
                               Suggested
@@ -814,25 +896,45 @@ export function OnboardingPage() {
           </div>
         ) : null}
 
-        {step === 'saving' ? (
-          <div className="py-10 text-center space-y-6">
+        {step === 'personalizing' ? (
+          <div className="py-8 text-center space-y-6">
             <div className="flex justify-center">
               <BrandLogo />
             </div>
-            <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
             <div>
               <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
-                Saving your workspace...
+                Personalizing your dashboard...
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Persisting your {selection.academicLevel} {programmeLabel} track
-                {selection.selectedOfferingIds.length > 0
-                  ? ` and ${selection.selectedOfferingIds.length} selected ${
-                      selection.selectedOfferingIds.length === 1 ? 'course' : 'courses'
-                    }`
-                  : ''}
-                .
+                Setting up your {selection.academicLevel} {programmeLabel} courses and study shelf.
               </p>
+            </div>
+            <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
+              <div className="p-3 rounded-xl bg-wineSoft text-wineSoftInk font-semibold">
+                ✓ Organizing your {selection.academicLevel} courses ({selection.selectedOfferingIds.length} added)
+              </div>
+              <div
+                className={`p-3 rounded-xl transition-colors ${
+                  personalizePhase >= 2
+                    ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                    : 'bg-body text-slateWarm'
+                }`}
+              >
+                {personalizePhase >= 2
+                  ? '✓ Study preferences & Course Pod access ready'
+                  : 'Configuring study preferences...'}
+              </div>
+              <div
+                className={`p-3 rounded-xl transition-colors ${
+                  personalizePhase >= 3
+                    ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                    : 'bg-body text-slateWarm'
+                }`}
+              >
+                {personalizePhase >= 3
+                  ? '✓ Dashboard & syllabus progress synced'
+                  : 'Syncing your dashboard workspace...'}
+              </div>
             </div>
           </div>
         ) : null}
