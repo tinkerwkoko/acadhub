@@ -33,6 +33,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 import { LibraryPage } from './features/library/LibraryPage';
 import { MessagesPage } from './features/messages/MessagesPage';
 import { PodsPartnersPage } from './features/pods/PodsPartnersPage';
+import { PodWorkspacePage } from './features/pods/PodWorkspacePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { StudyTimerPage } from './features/timer/StudyTimerPage';
 
@@ -151,6 +152,7 @@ export function App() {
           <Route path="courses/:courseSlug" element={<CourseDetailPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="pods-partners" element={<PodsPartnersPage />} />
+          <Route path="pods/:podId" element={<PodWorkspacePage />} />
           <Route path="messages" element={<MessagesPage />} />
           <Route path="timer" element={<StudyTimerPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
