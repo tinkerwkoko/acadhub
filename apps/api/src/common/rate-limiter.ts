@@ -1,9 +1,25 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { HttpStatus, Logger } from '@nestjs/common';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { API_ERROR_CODES, type StandardApiErrorResponse } from './api-errors';
 import { sanitizeRequestPath } from './global-exception.filter';
 import type { ApiEnvConfig } from '../config/env';
 import { API_DOCS_PATH, OPENAPI_JSON_PATH } from '../docs/openapi';
+
+export const CLOUDFLARE_PROXY_SECRET_HEADER = 'x-acadhub-proxy-secret';
+export const MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH = 32;
+
+export interface CloudflareProxyAuthConfig {
+  trustCloudflareClientIp: boolean;
+  originSecret?: string;
+  previousOriginSecret?: string;
+}
+
+export interface ClientIpResolution {
+  ip: string;
+  source: 'cloudflare' | 'proxy_hops' | 'socket';
+  bucketNamespace: 'cf' | 'direct';
+}
 
 export type RateLimitTier =
   | 'exempt'
@@ -237,6 +253,105 @@ export function extractClientIp(
   return normalizeClientIp(targetEntry) ?? directIp;
 }
 
+const MAX_PROXY_SECRET_HEADER_LENGTH = 512;
+
+function constantTimeSecretEquals(provided: string, expected: string): boolean {
+  const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
+}
+
+export function isTrustedCloudflareProxyRequest(
+  headers: Record<string, string | string[] | undefined>,
+  cloudflare?: CloudflareProxyAuthConfig
+): boolean {
+  if (!cloudflare?.trustCloudflareClientIp || !cloudflare.originSecret) {
+    return false;
+  }
+
+  const rawSecret = headers[CLOUDFLARE_PROXY_SECRET_HEADER];
+  // Reject missing, empty, oversized, or duplicate header arrays.
+  if (
+    typeof rawSecret !== 'string' ||
+    rawSecret.length < MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH ||
+    rawSecret.length > MAX_PROXY_SECRET_HEADER_LENGTH
+  ) {
+    return false;
+  }
+
+  if (constantTimeSecretEquals(rawSecret, cloudflare.originSecret)) {
+    return true;
+  }
+
+  if (
+    cloudflare.previousOriginSecret &&
+    constantTimeSecretEquals(rawSecret, cloudflare.previousOriginSecret)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Resolves the client IP and rate-limit bucket namespace with explicit trust boundaries:
+ *
+ * 1. Authenticated Cloudflare edge (`TRUST_CLOUDFLARE_CLIENT_IP=true` AND valid
+ *    constant-time `X-AcadHub-Proxy-Secret` injected by Cloudflare Transform Rules):
+ *    trusts a single normalized `CF-Connecting-IP` header and assigns the `cf`
+ *    bucket namespace so distinct clients behind Cloudflare are isolated even
+ *    when Render's internal `X-Forwarded-For` hop depth varies.
+ * 2. Fallback / direct-origin / unauthenticated proxy path (including direct
+ *    requests to `*.onrender.com`, local development, missing/wrong secret, or
+ *    missing/malformed `CF-Connecting-IP`): fails closed, never trusts
+ *    `CF-Connecting-IP`, applies `TRUST_PROXY_HOPS` (`0` = socket peer address),
+ *    and uses the separate `direct` bucket namespace so direct-origin traffic
+ *    cannot collide with or exhaust authenticated Cloudflare client buckets.
+ */
+export function resolveClientIp(
+  request: {
+    headers: Record<string, string | string[] | undefined>;
+    ip?: string;
+    socket?: { remoteAddress?: string };
+  },
+  options: {
+    trustProxyHops: number;
+    cloudflare?: CloudflareProxyAuthConfig;
+  }
+): ClientIpResolution {
+  if (isTrustedCloudflareProxyRequest(request.headers, options.cloudflare)) {
+    const rawCfIp = request.headers['cf-connecting-ip'];
+    // Reject duplicate CF-Connecting-IP header arrays or malformed IP values.
+    if (typeof rawCfIp === 'string') {
+      const normalizedCfIp = normalizeClientIp(rawCfIp);
+      if (normalizedCfIp) {
+        return {
+          ip: normalizedCfIp,
+          source: 'cloudflare',
+          bucketNamespace: 'cf'
+        };
+      }
+    }
+  }
+
+  const directIp =
+    normalizeClientIp(request.socket?.remoteAddress) ??
+    normalizeClientIp(request.ip) ??
+    'unknown';
+  const fallbackIp = extractClientIp(request, options.trustProxyHops);
+
+  return {
+    ip: fallbackIp,
+    source:
+      Number.isInteger(options.trustProxyHops) &&
+      options.trustProxyHops > 0 &&
+      fallbackIp !== directIp
+        ? 'proxy_hops'
+        : 'socket',
+    bucketNamespace: 'direct'
+  };
+}
+
 function normalizePath(rawUrl: string | undefined): string {
   const pathOnly = sanitizeRequestPath(rawUrl);
   if (pathOnly.length > 1 && pathOnly.endsWith('/')) {
@@ -359,9 +474,12 @@ export function registerRateLimitHook(
       return;
     }
 
-    const clientIp = extractClientIp(request, trustProxyHops);
+    const resolvedClient = resolveClientIp(request, {
+      trustProxyHops,
+      cloudflare: config.cloudflareProxy
+    });
     const limit = getTierLimit(tier, rateLimitConfig);
-    const bucketKey = `${tier}:${clientIp}`;
+    const bucketKey = `${tier}:${resolvedClient.bucketNamespace}:${resolvedClient.ip}`;
     const decision = await store.consume(bucketKey, limit, rateLimitConfig.windowMs);
 
     const currentMs = now();
