@@ -7,7 +7,6 @@ import {
   isApiConfigured,
   type CoursePodDetail,
   type CoursePodSummary,
-  type PodJoinPolicy,
   type PodStatus
 } from '../../lib/apiClient';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
@@ -19,6 +18,7 @@ import {
   canRemoveMember,
   filterPodsForUi,
   getDisplayInitials,
+  getJoinPolicyLabel,
   type EditPodFormState
 } from './podsController';
 
@@ -53,7 +53,6 @@ export function PodsPartnersPage() {
   const [createDescription, setCreateDescription] = useState('');
   const [createSlot, setCreateSlot] = useState('');
   const [createMaxMembers, setCreateMaxMembers] = useState<number>(5);
-  const [createJoinPolicy, setCreateJoinPolicy] = useState<PodJoinPolicy>('open');
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -71,7 +70,6 @@ export function PodsPartnersPage() {
     description: '',
     checkInSlot: '',
     maxMembers: 5,
-    joinPolicy: 'open',
     status: 'active'
   });
   const [editError, setEditError] = useState<string | null>(null);
@@ -191,8 +189,7 @@ export function PodsPartnersPage() {
       name: createName,
       description: createDescription,
       checkInSlot: createSlot,
-      maxMembers: createMaxMembers,
-      joinPolicy: createJoinPolicy
+      maxMembers: createMaxMembers
     });
 
     if (!built.ok) {
@@ -208,7 +205,6 @@ export function PodsPartnersPage() {
       setCreateDescription('');
       setCreateSlot('');
       setCreateMaxMembers(5);
-      setCreateJoinPolicy('open');
       setCreateOpen(false);
       setTab('mine');
       setPodDetail(created);
@@ -282,7 +278,6 @@ export function PodsPartnersPage() {
       description: detail.description ?? '',
       checkInSlot: detail.checkInSlot,
       maxMembers: detail.maxMembers,
-      joinPolicy: detail.joinPolicy,
       status: detail.status
     });
     setEditError(null);
@@ -479,9 +474,7 @@ export function PodsPartnersPage() {
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-divider/60">
                       <span className="text-[11px] text-stoneWarm">
-                        {pod.joinPolicy === 'approval_required'
-                          ? 'Approval required'
-                          : 'Open to coursemates'}
+                        {getJoinPolicyLabel(pod.joinPolicy)}
                       </span>
                       <div className="flex items-center gap-2">
                         {canLeavePod(pod) ? (
@@ -591,9 +584,7 @@ export function PodsPartnersPage() {
                       </p>
                       <p className="text-xs text-stoneWarm mt-2">
                         Check-in: {pod.checkInSlot} · Created by {pod.creator.fullName} ·{' '}
-                        {pod.joinPolicy === 'approval_required'
-                          ? 'Approval required'
-                          : 'Open to coursemates'}
+                        {getJoinPolicyLabel(pod.joinPolicy)}
                       </p>
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-divider/60">
@@ -623,7 +614,7 @@ export function PodsPartnersPage() {
                         </button>
                       ) : (
                         <span className="px-3 py-1.5 rounded-full bg-oat text-stoneWarm text-xs font-semibold">
-                          Approval Required
+                          Direct Join Unavailable
                         </span>
                       )}
                     </div>
@@ -828,39 +819,25 @@ export function PodsPartnersPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="pod-create-cap" className="block text-xs font-semibold text-ink mb-1.5">
-                    Max Members
-                  </label>
-                  <select
-                    id="pod-create-cap"
-                    value={createMaxMembers}
-                    onChange={(e) => setCreateMaxMembers(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
-                  >
-                    {MAX_MEMBER_OPTIONS.map((cap) => (
-                      <option key={cap} value={cap}>
-                        {cap} members
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="pod-create-policy" className="block text-xs font-semibold text-ink mb-1.5">
-                    Join Policy
-                  </label>
-                  <select
-                    id="pod-create-policy"
-                    value={createJoinPolicy}
-                    onChange={(e) => setCreateJoinPolicy(e.target.value as PodJoinPolicy)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
-                  >
-                    <option value="open">Open to coursemates</option>
-                    <option value="approval_required">Approval required</option>
-                  </select>
-                </div>
+              <div>
+                <label htmlFor="pod-create-cap" className="block text-xs font-semibold text-ink mb-1.5">
+                  Max Members
+                </label>
+                <select
+                  id="pod-create-cap"
+                  value={createMaxMembers}
+                  onChange={(e) => setCreateMaxMembers(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                >
+                  {MAX_MEMBER_OPTIONS.map((cap) => (
+                    <option key={cap} value={cap}>
+                      {cap} members
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] text-slateWarm">
+                  New Course Pods are open to enrolled coursemates until capacity is reached.
+                </p>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -943,11 +920,15 @@ export function PodsPartnersPage() {
                         {podDetail.status === 'active' ? 'Active' : 'Archived'}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-body text-slateWarm font-medium">
-                        {podDetail.joinPolicy === 'approval_required'
-                          ? 'Approval required'
-                          : 'Open to coursemates'}
+                        {getJoinPolicyLabel(podDetail.joinPolicy)}
                       </span>
                     </div>
+
+                    {podDetail.joinPolicy === 'approval_required' && !podDetail.isMember ? (
+                      <div className="p-3 rounded-xl bg-oat/70 text-xs text-slateWarm">
+                        This pod requires approval to join. Direct joining is currently unavailable.
+                      </div>
+                    ) : null}
 
                     <div className="p-4 rounded-2xl bg-body space-y-2 text-xs">
                       <div>
@@ -1109,7 +1090,13 @@ export function PodsPartnersPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {podDetail.joinPolicy === 'approval_required' ? (
+                      <div className="p-3 rounded-xl bg-oat/70 text-xs text-slateWarm">
+                        This pod uses approval-based joining (direct join unavailable). Saving details preserves its current join policy.
+                      </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label htmlFor="pod-edit-cap" className="block text-xs font-semibold text-ink mb-1.5">
                           Max Members
@@ -1134,26 +1121,6 @@ export function PodsPartnersPage() {
                               {cap} members
                             </option>
                           ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="pod-edit-policy" className="block text-xs font-semibold text-ink mb-1.5">
-                          Join Policy
-                        </label>
-                        <select
-                          id="pod-edit-policy"
-                          value={editForm.joinPolicy}
-                          onChange={(e) =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              joinPolicy: e.target.value as PodJoinPolicy
-                            }))
-                          }
-                          className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-sm"
-                        >
-                          <option value="open">Open</option>
-                          <option value="approval_required">Approval</option>
                         </select>
                       </div>
 

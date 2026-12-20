@@ -91,6 +91,8 @@ interface MockState {
     }
   >;
   simulateCapTriggerErrorOnJoin: boolean;
+  simulateActivePodConflictOnJoin: boolean;
+  simulateActivePodConflictOnReactivate: boolean;
 }
 
 function makeDefaultState(): MockState {
@@ -148,7 +150,9 @@ function makeDefaultState(): MockState {
         studyTier: 'New'
       }
     },
-    simulateCapTriggerErrorOnJoin: false
+    simulateCapTriggerErrorOnJoin: false,
+    simulateActivePodConflictOnJoin: false,
+    simulateActivePodConflictOnReactivate: false
   };
 }
 
@@ -311,6 +315,14 @@ describe('Course Pods API (/api/v1/pods)', () => {
                 if (state.simulateCapTriggerErrorOnJoin) {
                   throw new Error('Course Pod has reached its maximum capacity of 5 members');
                 }
+                if (state.simulateActivePodConflictOnJoin) {
+                  throw Object.assign(
+                    new Error(
+                      'Student is already a member of an active Course Pod for this course'
+                    ),
+                    { code: 'P0001', hint: 'ACADHUB_ACTIVE_POD_PER_COURSE_CONFLICT' }
+                  );
+                }
                 const [podId, userId, role] = params ?? [];
                 state.members.push({
                   podId: String(podId),
@@ -323,6 +335,14 @@ describe('Course Pods API (/api/v1/pods)', () => {
 
               // 6. UPDATE course_pods
               if (lower.startsWith('update "course_pods"')) {
+                if (state.simulateActivePodConflictOnReactivate) {
+                  throw Object.assign(
+                    new Error(
+                      'A member of this Course Pod is already in another active Course Pod for this course'
+                    ),
+                    { code: 'P0001', hint: 'ACADHUB_ACTIVE_POD_PER_COURSE_CONFLICT' }
+                  );
+                }
                 const podId = String(params?.[params.length - 2] ?? '');
                 const createdBy = String(params?.[params.length - 1] ?? '');
                 const pod = state.pods.find((p) => p.id === podId && p.createdBy === createdBy);
@@ -679,6 +699,20 @@ describe('Course Pods API (/api/v1/pods)', () => {
     });
     expect(forged.statusCode).toBe(400);
 
+    // Unsupported approval_required creation is rejected with 400
+    const approvalCreate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/pods',
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: {
+        courseOfferingId: COURSE_305_ID,
+        name: 'OS Approval Pod',
+        checkInSlot: 'Fri · 8:00 PM',
+        joinPolicy: 'approval_required'
+      }
+    });
+    expect(approvalCreate.statusCode).toBe(400);
+
     // Valid creation for enrolled CSC 305 succeeds with 201
     const created = await app.inject({
       method: 'POST',
@@ -837,7 +871,17 @@ describe('Course Pods API (/api/v1/pods)', () => {
     });
     expect(invalidShrink.statusCode).toBe(400);
 
-    // Creator updates pod details cleanly -> 200
+    // Switching a pod to unsupported approval_required is rejected with 400
+    const invalidPolicyEdit = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/pods/${POD_1_ID}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { joinPolicy: 'approval_required' }
+    });
+    expect(invalidPolicyEdit.statusCode).toBe(400);
+
+    // Editing an existing approval_required pod without joinPolicy preserves approval_required untouched
+    state.pods[0]!.joinPolicy = 'approval_required';
     const editRes = await app.inject({
       method: 'PATCH',
       url: `/api/v1/pods/${POD_1_ID}`,
@@ -845,8 +889,7 @@ describe('Course Pods API (/api/v1/pods)', () => {
       payload: {
         name: 'CSC 301 Exam Prep',
         description: 'Focus on graphs and dynamic programming.',
-        maxMembers: 4,
-        joinPolicy: 'approval_required'
+        maxMembers: 4
       }
     });
     expect(editRes.statusCode).toBe(200);
@@ -901,5 +944,102 @@ describe('Course Pods API (/api/v1/pods)', () => {
       payload: {}
     });
     expect(emptyPatch.statusCode).toBe(400);
+  });
+
+  it('enforces single-active-pod-per-course transitions (multi-course, leave+rejoin, archive+recreate, and DB trigger 409 translation)', async () => {
+    const creatorToken = await signToken(CREATOR_ID);
+    const classmateToken = await signToken(CLASSMATE_ID);
+
+    // 1. Add a second open CSC 301 pod created by another user
+    state.pods.push({
+      id: POD_2_ID,
+      courseOfferingId: COURSE_301_ID,
+      name: 'CSC 301 Evening Study',
+      agenda: 'Evening past paper review',
+      checkInSlot: 'Fri · 7:00 PM',
+      joinPolicy: 'open',
+      maxMembers: 5,
+      createdBy: OUTSIDER_ID,
+      status: 'active',
+      lastActivityAt: new Date(),
+      createdAt: new Date(),
+      courseCode: 'CSC 301',
+      courseTitle: 'Data Structures & Algorithms',
+      academicLevel: '300L',
+      semester: 'first'
+    });
+
+    // Classmate joins POD_1 (CSC 301) -> 200
+    const joinFirst = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_1_ID}/join`,
+      headers: { authorization: `Bearer ${classmateToken}` }
+    });
+    expect(joinFirst.statusCode).toBe(200);
+
+    // Classmate tries to join POD_2 (same CSC 301) -> 409 Conflict
+    const joinSecondSameCourse = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_2_ID}/join`,
+      headers: { authorization: `Bearer ${classmateToken}` }
+    });
+    expect(joinSecondSameCourse.statusCode).toBe(409);
+    expect(joinSecondSameCourse.json()).toMatchObject({ code: 'RESOURCE_CONFLICT' });
+
+    // Classmate leaves POD_1 -> can now join POD_2 for the same course -> 200
+    const leaveFirst = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/pods/${POD_1_ID}/members/me`,
+      headers: { authorization: `Bearer ${classmateToken}` }
+    });
+    expect(leaveFirst.statusCode).toBe(200);
+
+    const joinAfterLeave = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_2_ID}/join`,
+      headers: { authorization: `Bearer ${classmateToken}` }
+    });
+    expect(joinAfterLeave.statusCode).toBe(200);
+
+    // Creator archives POD_1 (inactive) -> can now create/join another active pod for CSC 301
+    const archiveRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/pods/${POD_1_ID}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { status: 'inactive' }
+    });
+    expect(archiveRes.statusCode).toBe(200);
+    expect(archiveRes.json()).toMatchObject({ status: 'inactive' });
+
+    // DB trigger conflict error (simulating concurrent race on join) maps cleanly to HTTP 409
+    state.members = state.members.filter((m) => m.userId !== CLASSMATE_ID);
+    state.pods[0]!.status = 'active';
+    state.simulateActivePodConflictOnJoin = true;
+    const dbRaceJoin = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_1_ID}/join`,
+      headers: { authorization: `Bearer ${classmateToken}` }
+    });
+    expect(dbRaceJoin.statusCode).toBe(409);
+    expect(dbRaceJoin.json()).toMatchObject({
+      statusCode: 409,
+      code: 'RESOURCE_CONFLICT'
+    });
+
+    // DB trigger conflict on pod reactivation maps cleanly to HTTP 409
+    state.simulateActivePodConflictOnJoin = false;
+    state.pods[0]!.status = 'inactive';
+    state.simulateActivePodConflictOnReactivate = true;
+    const dbReactivateConflict = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/pods/${POD_1_ID}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { status: 'active' }
+    });
+    expect(dbReactivateConflict.statusCode).toBe(409);
+    expect(dbReactivateConflict.json()).toMatchObject({
+      statusCode: 409,
+      code: 'RESOURCE_CONFLICT'
+    });
   });
 });

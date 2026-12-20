@@ -9,7 +9,8 @@ import {
   canLeavePod,
   canRemoveMember,
   filterPodsForUi,
-  getDisplayInitials
+  getDisplayInitials,
+  getJoinPolicyLabel
 } from './podsController';
 
 const COURSE_301_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -89,8 +90,7 @@ describe('Course Pods frontend controller and page hygiene', () => {
         name: 'Valid Pod',
         description: '',
         checkInSlot: 'Mon 7pm',
-        maxMembers: 5,
-        joinPolicy: 'open'
+        maxMembers: 5
       }).ok
     ).toBe(false);
 
@@ -100,8 +100,7 @@ describe('Course Pods frontend controller and page hygiene', () => {
         name: 'AB',
         description: '',
         checkInSlot: 'Mon 7pm',
-        maxMembers: 5,
-        joinPolicy: 'open'
+        maxMembers: 5
       }).ok
     ).toBe(false);
 
@@ -111,8 +110,7 @@ describe('Course Pods frontend controller and page hygiene', () => {
         name: 'Valid Pod',
         description: '',
         checkInSlot: 'Mon 7pm',
-        maxMembers: 6,
-        joinPolicy: 'open'
+        maxMembers: 6
       }).ok
     ).toBe(false);
 
@@ -121,8 +119,7 @@ describe('Course Pods frontend controller and page hygiene', () => {
       name: '  CSC 301 Recursion Pod  ',
       description: '   ',
       checkInSlot: ' Tue & Thu · 7:00 PM ',
-      maxMembers: 4,
-      joinPolicy: 'open'
+      maxMembers: 4
     });
     expect(built).toEqual({
       ok: true,
@@ -137,8 +134,8 @@ describe('Course Pods frontend controller and page hygiene', () => {
     });
   });
 
-  it('builds minimal update diffs, blocks shrinking maxMembers below memberCount, and rejects unchanged forms', () => {
-    const detail = makePodDetail({ memberCount: 3, maxMembers: 5 });
+  it('builds minimal update diffs, blocks shrinking maxMembers below memberCount, and never silently converts approval_required pods to open', () => {
+    const detail = makePodDetail({ memberCount: 3, maxMembers: 5, joinPolicy: 'approval_required' });
 
     // Unchanged form rejected
     expect(
@@ -147,7 +144,6 @@ describe('Course Pods frontend controller and page hygiene', () => {
         description: detail.description ?? '',
         checkInSlot: detail.checkInSlot,
         maxMembers: detail.maxMembers,
-        joinPolicy: detail.joinPolicy,
         status: detail.status
       }).ok
     ).toBe(false);
@@ -158,18 +154,16 @@ describe('Course Pods frontend controller and page hygiene', () => {
       description: detail.description ?? '',
       checkInSlot: detail.checkInSlot,
       maxMembers: 2,
-      joinPolicy: detail.joinPolicy,
       status: detail.status
     });
     expect(shrinkRes.ok).toBe(false);
 
-    // Partial change produces minimal patch
+    // Partial change produces minimal patch WITHOUT touching joinPolicy
     const validRes = buildUpdatePodPayload(detail, {
       name: 'CSC 301 Exam Sprint',
       description: detail.description ?? '',
       checkInSlot: detail.checkInSlot,
       maxMembers: 4,
-      joinPolicy: detail.joinPolicy,
       status: 'inactive'
     });
     expect(validRes).toEqual({
@@ -180,6 +174,9 @@ describe('Course Pods frontend controller and page hygiene', () => {
         status: 'inactive'
       }
     });
+    if (validRes.ok) {
+      expect('joinPolicy' in validRes.payload).toBe(false);
+    }
   });
 
   it('filters pods by enrolled courseOfferingId and search terms and enforces membership action guards', () => {
@@ -222,15 +219,23 @@ describe('Course Pods frontend controller and page hygiene', () => {
     expect(canRemoveMember(memberDetail, memberDetail.members[1]!)).toBe(false);
 
     expect(getDisplayInitials('Adaeze Okafor')).toBe('AO');
+    expect(getJoinPolicyLabel('open')).toBe('Open to coursemates');
+    expect(getJoinPolicyLabel('approval_required')).toBe(
+      'Approval required · Direct join unavailable'
+    );
   });
 
-  it('removes hardcoded COURSE_CATALOG from PodsPartnersPage and keeps all form labels associated', () => {
+  it('removes hardcoded COURSE_CATALOG and unsupported approval-based form controls while keeping all form labels associated', () => {
     const pageSource = readFileSync(
       resolve(process.cwd(), 'src/features/pods/PodsPartnersPage.tsx'),
       'utf8'
     );
 
     expect(pageSource).not.toContain('COURSE_CATALOG');
+    expect(pageSource).not.toContain('pod-create-policy');
+    expect(pageSource).not.toContain('pod-edit-policy');
+    expect(pageSource).not.toContain('<option value="approval_required">');
+    expect(pageSource).toContain('Direct Join Unavailable');
     expect(pageSource).toContain('apiClient.fetchPods');
     expect(pageSource).toContain('apiClient.createPod');
     expect(pageSource).toContain('apiClient.joinPod');

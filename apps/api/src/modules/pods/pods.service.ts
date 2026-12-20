@@ -85,9 +85,23 @@ function extractRows<T>(result: unknown): T[] {
 function mapPgPodError(err: unknown): never {
   if (err && typeof err === 'object') {
     const code = 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+    const hint = 'hint' in err ? String((err as { hint?: unknown }).hint ?? '') : '';
     const message =
       'message' in err ? String((err as { message?: unknown }).message ?? '') : '';
 
+    if (/already in another active course pod/i.test(message)) {
+      throw new ConflictException(
+        'Cannot reactivate this Course Pod because a member is already in another active pod for this course.'
+      );
+    }
+    if (
+      hint === 'ACADHUB_ACTIVE_POD_PER_COURSE_CONFLICT' ||
+      /already a member of an active course pod/i.test(message)
+    ) {
+      throw new ConflictException(
+        'You are already a member of an active Course Pod for this course.'
+      );
+    }
     if (code === '23505') {
       throw new ConflictException('You are already a member of this pod.');
     }

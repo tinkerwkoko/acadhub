@@ -8,6 +8,10 @@ const MIGRATION_PATH = path.join(
   REPO_ROOT,
   'supabase/migrations/0008_course_pods_rls_and_helpers.sql'
 );
+const MIGRATION_0009_PATH = path.join(
+  REPO_ROOT,
+  'supabase/migrations/0009_enforce_single_active_pod_per_course.sql'
+);
 
 describe('Migration 0008 and Drizzle Course Pods schema', () => {
   it('aligns Drizzle coursePods and coursePodMembers columns with SQL migrations', () => {
@@ -65,5 +69,34 @@ describe('Migration 0008 and Drizzle Course Pods schema', () => {
     expect(sql).toContain('idx_course_pods_offering_status');
     expect(sql).toContain('idx_course_pods_created_by');
     expect(sql).toContain('idx_course_pod_members_user_id');
+  });
+
+  it('enforces concurrent single-active-pod-per-course invariants in migration 0009 without weakening RLS', () => {
+    const sql = fs.readFileSync(MIGRATION_0009_PATH, 'utf8');
+    const sqlWithoutComments = sql.replace(/--.*$/gm, '');
+
+    // Trigger functions exist, use SECURITY DEFINER, empty search_path, postgres owner, and least-privilege grants
+    for (const fnName of [
+      'private.enforce_single_active_pod_per_course_on_member_insert()',
+      'private.enforce_single_active_pod_per_course_on_pod_reactivate()'
+    ]) {
+      expect(sql).toContain(`create or replace function ${fnName}`);
+      expect(sql).toContain(`alter function ${fnName} owner to postgres;`);
+      expect(sql).toContain(`revoke all on function ${fnName} from public, anon, authenticated;`);
+      expect(sql).toContain(`grant execute on function ${fnName} to service_role;`);
+    }
+
+    // Advisory lock serialization for concurrent inserts and deterministic lock ordering on reactivate
+    expect(sqlWithoutComments).toContain('pg_catalog.pg_advisory_xact_lock');
+    expect(sqlWithoutComments).toContain('pg_catalog.hashtextextended');
+    expect(sqlWithoutComments).toContain('order by cpm.user_id asc');
+    expect(sqlWithoutComments).toContain("hint = 'ACADHUB_ACTIVE_POD_PER_COURSE_CONFLICT'");
+    expect(sqlWithoutComments).toContain('trg_enforce_single_active_pod_per_course_insert');
+    expect(sqlWithoutComments).toContain('trg_enforce_single_active_pod_per_course_reactivate');
+
+    // Never weakens RLS or drops existing capacity/enrollment protections
+    expect(sqlWithoutComments).not.toMatch(/disable row level security/i);
+    expect(sqlWithoutComments).not.toMatch(/drop policy/i);
+    expect(sqlWithoutComments).not.toMatch(/trg_enforce_pod_member_cap/i);
   });
 });
