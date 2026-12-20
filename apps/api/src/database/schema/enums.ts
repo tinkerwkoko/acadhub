@@ -6,3 +6,9 @@ export const academicSemesterEnum = pgEnum('academic_semester', ['first', 'secon
 export const studyStyleEnum = pgEnum('study_style', ['quiet', 'discussion', 'mixed']);
 export const studyTierEnum = pgEnum('study_tier', ['New', 'Bronze', 'Silver', 'Gold']);
 export const userRoleEnum = pgEnum('user_role', ['student', 'course_rep', 'owner']);
+export const materialKindEnum = pgEnum('material_kind', [
+  'past_question',
+  'lecture_note',
+  'handout',
+  'media'
+]);
