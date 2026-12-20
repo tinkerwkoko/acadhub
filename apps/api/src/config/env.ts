@@ -2,6 +2,20 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { PoolConfig } from 'pg';
 import { config as loadDotenv } from 'dotenv';
+import {
+  DEFAULT_RATE_LIMIT_AUTH_MAX,
+  DEFAULT_RATE_LIMIT_MAX_KEYS,
+  DEFAULT_RATE_LIMIT_READ_MAX,
+  DEFAULT_RATE_LIMIT_READINESS_MAX,
+  DEFAULT_RATE_LIMIT_UNAUTHENTICATED_MAX,
+  DEFAULT_RATE_LIMIT_WINDOW_MS,
+  DEFAULT_RATE_LIMIT_WRITE_MAX,
+  DEFAULT_TRUST_PROXY_HOPS,
+  MAX_TRUST_PROXY_HOPS,
+  MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH,
+  type CloudflareProxyAuthConfig,
+  type RateLimitEnvConfig
+} from '../common/rate-limiter';
 
 export type DatabaseSslMode = 'verify-full' | 'require' | 'disable';
 
@@ -22,6 +36,9 @@ export interface ApiEnvConfig {
   port: number;
   corsOrigins: string[];
   enableApiDocs: boolean;
+  trustProxyHops?: number;
+  cloudflareProxy?: CloudflareProxyAuthConfig;
+  rateLimit?: RateLimitEnvConfig;
   supabaseUrl: string;
   supabaseIssuer: string;
   supabaseJwksUrl: string;
@@ -283,6 +300,143 @@ function parseEnableApiDocs(rawValue: string | undefined, nodeEnv: string): bool
   );
 }
 
+function parseBooleanEnv(
+  rawValue: string | undefined,
+  envName: string,
+  defaultValue: boolean
+): boolean {
+  const normalized = (rawValue ?? '').trim().toLowerCase();
+  if (!normalized) {
+    return defaultValue;
+  }
+  if (normalized === 'true') {
+    return true;
+  }
+  if (normalized === 'false') {
+    return false;
+  }
+  throw new Error(`Invalid ${envName} "${rawValue}". Expected "true" or "false".`);
+}
+
+function parseIntegerEnv(
+  rawValue: string | undefined,
+  envName: string,
+  defaultValue: number,
+  min: number,
+  max: number
+): number {
+  const trimmed = (rawValue ?? '').trim();
+  if (!trimmed) {
+    return defaultValue;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(
+      `Invalid ${envName} "${rawValue}". Expected an integer between ${min} and ${max}.`
+    );
+  }
+  return parsed;
+}
+
+function parseOptionalProxySecret(
+  rawValue: string | undefined,
+  envName: string
+): string | undefined {
+  const trimmed = (rawValue ?? '').trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed.length < MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH || /\s/.test(trimmed)) {
+    throw new Error(
+      `Invalid ${envName}. Must be at least ${MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH} non-whitespace characters.`
+    );
+  }
+  return trimmed;
+}
+
+function parseCloudflareProxyEnv(env: NodeJS.ProcessEnv): CloudflareProxyAuthConfig {
+  const trustCloudflareClientIp = parseBooleanEnv(
+    env.TRUST_CLOUDFLARE_CLIENT_IP,
+    'TRUST_CLOUDFLARE_CLIENT_IP',
+    false
+  );
+  const originSecret = parseOptionalProxySecret(
+    env.CLOUDFLARE_ORIGIN_SECRET,
+    'CLOUDFLARE_ORIGIN_SECRET'
+  );
+  const previousOriginSecret = parseOptionalProxySecret(
+    env.CLOUDFLARE_ORIGIN_SECRET_PREVIOUS,
+    'CLOUDFLARE_ORIGIN_SECRET_PREVIOUS'
+  );
+
+  if (trustCloudflareClientIp && !originSecret) {
+    throw new Error(
+      `Missing CLOUDFLARE_ORIGIN_SECRET. TRUST_CLOUDFLARE_CLIENT_IP=true requires a shared origin secret (>= ${MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH} characters) injected by Cloudflare Transform Rules.`
+    );
+  }
+
+  return {
+    trustCloudflareClientIp,
+    ...(originSecret ? { originSecret } : {}),
+    ...(previousOriginSecret ? { previousOriginSecret } : {})
+  };
+}
+
+function parseRateLimitEnv(env: NodeJS.ProcessEnv): RateLimitEnvConfig {
+  return {
+    enabled: parseBooleanEnv(env.RATE_LIMIT_ENABLED, 'RATE_LIMIT_ENABLED', true),
+    windowMs: parseIntegerEnv(
+      env.RATE_LIMIT_WINDOW_MS,
+      'RATE_LIMIT_WINDOW_MS',
+      DEFAULT_RATE_LIMIT_WINDOW_MS,
+      1_000,
+      3_600_000
+    ),
+    readMax: parseIntegerEnv(
+      env.RATE_LIMIT_READ_MAX,
+      'RATE_LIMIT_READ_MAX',
+      DEFAULT_RATE_LIMIT_READ_MAX,
+      1,
+      10_000
+    ),
+    writeMax: parseIntegerEnv(
+      env.RATE_LIMIT_WRITE_MAX,
+      'RATE_LIMIT_WRITE_MAX',
+      DEFAULT_RATE_LIMIT_WRITE_MAX,
+      1,
+      10_000
+    ),
+    authMax: parseIntegerEnv(
+      env.RATE_LIMIT_AUTH_MAX,
+      'RATE_LIMIT_AUTH_MAX',
+      DEFAULT_RATE_LIMIT_AUTH_MAX,
+      1,
+      10_000
+    ),
+    unauthenticatedMax: parseIntegerEnv(
+      env.RATE_LIMIT_UNAUTHENTICATED_MAX,
+      'RATE_LIMIT_UNAUTHENTICATED_MAX',
+      DEFAULT_RATE_LIMIT_UNAUTHENTICATED_MAX,
+      1,
+      10_000
+    ),
+    readinessMax: parseIntegerEnv(
+      env.RATE_LIMIT_READINESS_MAX,
+      'RATE_LIMIT_READINESS_MAX',
+      DEFAULT_RATE_LIMIT_READINESS_MAX,
+      1,
+      10_000
+    ),
+    maxKeys: parseIntegerEnv(
+      env.RATE_LIMIT_MAX_KEYS,
+      'RATE_LIMIT_MAX_KEYS',
+      DEFAULT_RATE_LIMIT_MAX_KEYS,
+      100,
+      100_000
+    )
+  };
+}
+
 export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig {
   const nodeEnv = (env.NODE_ENV ?? 'development').trim() || 'development';
   const host = (env.HOST ?? DEFAULT_API_HOST).trim() || DEFAULT_API_HOST;
@@ -304,6 +458,15 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
   }
 
   const enableApiDocs = parseEnableApiDocs(env.ENABLE_API_DOCS, nodeEnv);
+  const trustProxyHops = parseIntegerEnv(
+    env.TRUST_PROXY_HOPS,
+    'TRUST_PROXY_HOPS',
+    DEFAULT_TRUST_PROXY_HOPS,
+    0,
+    MAX_TRUST_PROXY_HOPS
+  );
+  const cloudflareProxy = parseCloudflareProxyEnv(env);
+  const rateLimit = parseRateLimitEnv(env);
 
   const supabaseUrl = parseSupabaseUrl(env.SUPABASE_URL);
   const supabaseIssuer = `${supabaseUrl}/auth/v1`;
@@ -327,6 +490,9 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
     port: parsedPort,
     corsOrigins,
     enableApiDocs,
+    trustProxyHops,
+    cloudflareProxy,
+    rateLimit,
     supabaseUrl,
     supabaseIssuer,
     supabaseJwksUrl,

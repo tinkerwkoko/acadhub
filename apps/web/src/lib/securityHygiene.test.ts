@@ -42,4 +42,11 @@ describe('auth security hygiene', () => {
     expect(appLayout).toContain('describeSignOutOutcome');
     expect(settingsPage).toContain('describeSignOutOutcome');
   });
+
+  it('does not auto-invoke the retired legacy match-partners Edge Function while preserving opt-in preferences', () => {
+    const sessionCtx = readFileSync(resolve(process.cwd(), 'src/context/SessionContext.tsx'), 'utf8');
+    expect(sessionCtx).not.toContain('invokeMatchPartners');
+    expect(sessionCtx).toContain('completeMatchingOnboarding');
+    expect(sessionCtx).toContain('updateProfilePreferences({ optInMatching: true })');
+  });
 });

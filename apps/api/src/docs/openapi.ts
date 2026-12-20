@@ -9,11 +9,20 @@ export class ApiErrorResponseDto {
   @ApiProperty({ example: 401 })
   statusCode!: number;
 
+  @ApiProperty({ example: 'Unauthorized', required: false })
+  error?: string;
+
+  @ApiProperty({ example: 'AUTH_INVALID_TOKEN' })
+  code!: string;
+
   @ApiProperty({ example: 'Invalid or missing authentication token.' })
   message!: string;
 
-  @ApiProperty({ example: 'Unauthorized', required: false })
-  error?: string;
+  @ApiProperty({ example: '7b7e5f26-3f1d-4e92-835f-5c6876d50a11' })
+  requestId!: string;
+
+  @ApiProperty({ example: 60, required: false })
+  retryAfterSeconds?: number;
 }
 
 export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObject {
@@ -23,10 +32,11 @@ export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObjec
       'Versioned REST API for AcadHub. Protected endpoints require a valid Supabase Auth Bearer JWT (password-recovery session tokens are rejected).'
     )
     .setVersion('1.0.0')
-    .addTag('Health', 'Service availability endpoints')
+    .addTag('Health', 'Service liveness and readiness endpoints')
     .addTag('Academic', 'Public read-only academic catalog endpoints')
     .addTag('Auth', 'Authenticated session identity endpoints')
     .addTag('Profile', 'Authenticated student profile and onboarding endpoints')
+    .addTag('Pods', 'Authenticated Course Pods discovery, creation, and membership endpoints')
     .addBearerAuth(
       {
         type: 'http',

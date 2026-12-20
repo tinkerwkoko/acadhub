@@ -1,25 +1,73 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
-import { GlobalExceptionFilter } from './common/global-exception.filter';
+import { GlobalExceptionFilter, sanitizeRequestPath } from './common/global-exception.filter';
+import {
+  registerRateLimitHook,
+  type RateLimitHookOptions
+} from './common/rate-limiter';
 import type { ApiEnvConfig } from './config/env';
 import { API_DOCS_PATH, setupApiDocs } from './docs/openapi';
 
 export const API_GLOBAL_PREFIX = 'api/v1';
 
 export const ALLOWED_CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
-export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept'];
+export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept', 'X-Request-Id'];
+export const EXPOSED_CORS_HEADERS = [
+  'X-Request-Id',
+  'Retry-After',
+  'RateLimit-Limit',
+  'RateLimit-Remaining',
+  'RateLimit-Reset'
+];
+
+export interface ConfigureApiAppOptions {
+  rateLimit?: RateLimitHookOptions;
+}
 
 export const LOG_REDACT_PATHS = [
+  'headers.authorization',
+  'headers["proxy-authorization"]',
+  'headers.cookie',
+  'headers["set-cookie"]',
+  'headers["x-api-key"]',
+  'headers["x-acadhub-proxy-secret"]',
+  'headers.apikey',
   'req.headers.authorization',
   'req.headers["proxy-authorization"]',
   'req.headers.cookie',
   'req.headers["set-cookie"]',
+  'req.headers["x-api-key"]',
+  'req.headers["x-acadhub-proxy-secret"]',
+  'req.headers.apikey',
   'res.headers["set-cookie"]',
   '*.headers.authorization',
   '*.headers["proxy-authorization"]',
-  '*.headers.cookie'
+  '*.headers.cookie',
+  '*.headers["x-api-key"]',
+  '*.headers["x-acadhub-proxy-secret"]',
+  '*.headers.apikey',
+  '*.password',
+  '*.token',
+  '*.access_token',
+  '*.refresh_token',
+  '*.secret'
 ];
+
+const SAFE_REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+export function resolveRequestId(rawHeader: string | string[] | undefined): string {
+  const candidate = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim();
+    if (SAFE_REQUEST_ID_PATTERN.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return randomUUID();
+}
 
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
 const SWAGGER_CSP =
@@ -34,6 +82,26 @@ export function createFastifyLoggerOptions(nodeEnv: string) {
     redact: {
       paths: LOG_REDACT_PATHS,
       censor: '[REDACTED]'
+    },
+    serializers: {
+      req(request: {
+        id?: string;
+        method?: string;
+        url?: string;
+        headers?: Record<string, unknown>;
+      }) {
+        return {
+          id: request.id,
+          method: request.method,
+          // Strip query strings so tokens, emails, or filter inputs never leak into logs.
+          url: sanitizeRequestPath(request.url)
+        };
+      },
+      res(reply: { statusCode?: number }) {
+        return {
+          statusCode: reply.statusCode
+        };
+      }
     }
   };
 }
@@ -53,6 +121,9 @@ function registerSecurityHeadersHook(
   // HSTS is intentionally NOT emitted here; TLS/HSTS policy is managed centrally
   // at Cloudflare's edge to avoid conflicting headers and keep local HTTP dev clean.
   fastify.addHook('onSend', async (request, reply, payload) => {
+    if (typeof request.id === 'string' && request.id.trim()) {
+      reply.header('X-Request-Id', request.id);
+    }
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -70,15 +141,21 @@ function registerSecurityHeadersHook(
   });
 }
 
-export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfig): void {
+export function configureApiApp(
+  app: NestFastifyApplication,
+  config: ApiEnvConfig,
+  options?: ConfigureApiAppOptions
+): void {
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.enableCors({
     origin: config.corsOrigins,
     credentials: true,
     methods: ALLOWED_CORS_METHODS,
-    allowedHeaders: ALLOWED_CORS_HEADERS
+    allowedHeaders: ALLOWED_CORS_HEADERS,
+    exposedHeaders: EXPOSED_CORS_HEADERS
   });
+  registerRateLimitHook(app, config, options?.rateLimit);
   registerSecurityHeadersHook(app, config);
   if (config.enableApiDocs) {
     setupApiDocs(app);
@@ -86,16 +163,21 @@ export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfi
   app.enableShutdownHooks();
 }
 
-export async function createApiApp(config: ApiEnvConfig): Promise<NestFastifyApplication> {
-  // Do not blindly enable `trustProxy: true` (which trusts arbitrary client-spoofed
-  // X-Forwarded-* headers). Configure an explicit proxy hop count if IP-based
-  // controls are introduced later behind Cloudflare + Render.
+export async function createApiApp(
+  config: ApiEnvConfig,
+  options?: ConfigureApiAppOptions
+): Promise<NestFastifyApplication> {
+  // Never enable `trustProxy: true` (which blindly trusts client-spoofed
+  // X-Forwarded-* headers). Client IP resolution for rate limiting uses an
+  // explicit `TRUST_PROXY_HOPS` right-most-minus-N policy instead.
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(config),
     new FastifyAdapter({
-      logger: createFastifyLoggerOptions(config.nodeEnv)
+      logger: createFastifyLoggerOptions(config.nodeEnv),
+      genReqId: (req: { headers: IncomingHttpHeaders }) =>
+        resolveRequestId(req.headers['x-request-id'])
     })
   );
-  configureApiApp(app, config);
+  configureApiApp(app, config, options);
   return app;
 }

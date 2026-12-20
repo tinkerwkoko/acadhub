@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Calendar, CreditCard, HardDrive, LogOut, ShieldAlert, Trash2 } from 'lucide-react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
@@ -9,11 +9,25 @@ import { offlineDb } from '../../lib/offlineDb';
 
 export function SettingsPage() {
   const navigate = useNavigate();
-  const { profile, exams, signOut, deleteAccount, clearSavedFiles, showToast } = useSession();
+  const {
+    profile,
+    exams,
+    signOut,
+    deleteAccount,
+    clearSavedFiles,
+    updateProfilePreferences,
+    showToast
+  } = useSession();
   const [autoRenew, setAutoRenew] = useState(true);
-  const [quietStart, setQuietStart] = useState('22:00');
-  const [quietEnd, setQuietEnd] = useState('06:00');
-  const [analyticsConsent, setAnalyticsConsent] = useState(true);
+  const [quietStart, setQuietStart] = useState(profile.quietHoursStart || '22:00');
+  const [quietEnd, setQuietEnd] = useState(profile.quietHoursEnd || '06:00');
+  const [analyticsConsent, setAnalyticsConsent] = useState(profile.ndpaAnalyticsConsent);
+
+  useEffect(() => {
+    setQuietStart(profile.quietHoursStart || '22:00');
+    setQuietEnd(profile.quietHoursEnd || '06:00');
+    setAnalyticsConsent(profile.ndpaAnalyticsConsent);
+  }, [profile.quietHoursStart, profile.quietHoursEnd, profile.ndpaAnalyticsConsent]);
   const [timetableOpen, setTimetableOpen] = useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -164,7 +178,13 @@ export function SettingsPage() {
               <input
                 type="time"
                 value={quietStart}
-                onChange={(e) => setQuietStart(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuietStart(next);
+                  void updateProfilePreferences({ quietHoursStart: next }).then((res) => {
+                    if (!res.ok) showToast(res.error ?? 'Unable to update quiet hours');
+                  });
+                }}
                 className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs"
               />
             </div>
@@ -173,7 +193,13 @@ export function SettingsPage() {
               <input
                 type="time"
                 value={quietEnd}
-                onChange={(e) => setQuietEnd(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuietEnd(next);
+                  void updateProfilePreferences({ quietHoursEnd: next }).then((res) => {
+                    if (!res.ok) showToast(res.error ?? 'Unable to update quiet hours');
+                  });
+                }}
                 className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs"
               />
             </div>
@@ -215,8 +241,16 @@ export function SettingsPage() {
             type="checkbox"
             checked={analyticsConsent}
             onChange={(e) => {
-              setAnalyticsConsent(e.target.checked);
-              showToast('Privacy preference updated');
+              const next = e.target.checked;
+              setAnalyticsConsent(next);
+              void updateProfilePreferences({ ndpaAnalyticsConsent: next }).then((res) => {
+                if (res.ok) {
+                  showToast('Privacy preference updated');
+                } else {
+                  setAnalyticsConsent(!next);
+                  showToast(res.error ?? 'Unable to update privacy preference');
+                }
+              });
             }}
             className="mt-1 h-4 w-4 accent-wine"
           />

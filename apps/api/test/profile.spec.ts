@@ -54,6 +54,7 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
   let es256PrivateKey: KeyLike;
 
   let nextSelectRows: unknown[][] = [];
+  let nextEnrolledCourseRows: unknown[][] = [];
   let nextUpdateReturningRows: unknown[][] = [[TEST_USER_ID]];
   let nextHierarchyRows: unknown[][] = [];
   let nextOfferingValidationRows: unknown[][] = [];
@@ -109,6 +110,9 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
               if (lower.includes('from "programmes"') && lower.includes('inner join "departments"')) {
                 return { rows: nextHierarchyRows };
               }
+              if (lower.includes('from "student_courses"') && lower.includes('inner join "course_offerings"')) {
+                return { rows: nextEnrolledCourseRows };
+              }
               if (lower.includes('from "course_offerings"')) {
                 return { rows: nextOfferingValidationRows };
               }
@@ -144,6 +148,7 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
   beforeEach(() => {
     recordedQueries = [];
     nextSelectRows = [];
+    nextEnrolledCourseRows = [];
     nextUpdateReturningRows = [[TEST_USER_ID]];
     nextHierarchyRows = [];
     nextOfferingValidationRows = [];
@@ -258,6 +263,7 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
         name: 'B.Sc. Computer Science',
         programmeType: 'full_time'
       },
+      enrolledCourses: [],
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString()
     });
@@ -277,8 +283,116 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
     expect(selectQuery?.values).toContain(TEST_USER_ID);
     expect(selectQuery?.values).not.toContain(OTHER_USER_ID);
 
-    expect(recordedQueries[4]?.text).toBe('COMMIT');
+    const enrolledQuery = recordedQueries[4];
+    expect(enrolledQuery?.text).toContain('from "student_courses"');
+    expect(enrolledQuery?.text).toContain('inner join "course_offerings"');
+    expect(enrolledQuery?.text).toContain('where "student_courses"."user_id" = $1');
+    expect(enrolledQuery?.values).toEqual([TEST_USER_ID]);
+    expect(enrolledQuery?.values).not.toContain(OTHER_USER_ID);
+
+    expect(recordedQueries[5]?.text).toBe('COMMIT');
     expect(releaseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns RLS-scoped enrolledCourses in GET /api/v1/profile/me strictly for the authenticated user', async () => {
+    const now = new Date('2026-12-14T08:00:00.000Z');
+    const offering1 = '55555555-5555-4555-8555-555555555555';
+    const canonical1 = '66666666-6666-4666-8666-666666666666';
+    const offering2 = '77777777-7777-4777-8777-777777777777';
+    const canonical2 = '88888888-8888-4888-8888-888888888888';
+
+    nextSelectRows = [
+      [
+        TEST_USER_ID,
+        'Ada Lovelace',
+        'Ada',
+        'student',
+        '300L',
+        'first',
+        'mixed',
+        'Weekday Evenings',
+        true,
+        '@ada_csc',
+        'Silver',
+        6,
+        6,
+        true,
+        '22:00:00',
+        '06:00:00',
+        now,
+        now,
+        'inst-1',
+        'lasu',
+        'Lagos State University',
+        'LASU',
+        'dept-1',
+        'computer-science',
+        'Computer Science',
+        'prog-1',
+        'lasu-cs-full-time',
+        'B.Sc. Computer Science (Full-Time)',
+        'full_time'
+      ]
+    ];
+    nextEnrolledCourseRows = [
+      [offering1, canonical1, 'csc-301', 'CSC 301', 'Data Structures & Algorithms', '300L', 'first', 3],
+      [offering2, canonical2, 'csc-305', 'CSC 305', 'Operating Systems', '300L', 'first', 3]
+    ];
+
+    const token = await signToken({ sub: TEST_USER_ID });
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/profile/me?userId=${OTHER_USER_ID}`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      id: string;
+      enrolledCourses: Array<{
+        courseOfferingId: string;
+        canonicalCourseId: string;
+        slug: string;
+        courseCode: string;
+        title: string;
+        academicLevel: string;
+        semester: string;
+        units: number;
+      }>;
+    };
+    expect(body.id).toBe(TEST_USER_ID);
+    expect(body.enrolledCourses).toEqual([
+      {
+        courseOfferingId: offering1,
+        canonicalCourseId: canonical1,
+        slug: 'csc-301',
+        courseCode: 'CSC 301',
+        title: 'Data Structures & Algorithms',
+        academicLevel: '300L',
+        semester: 'first',
+        units: 3
+      },
+      {
+        courseOfferingId: offering2,
+        canonicalCourseId: canonical2,
+        slug: 'csc-305',
+        courseCode: 'CSC 305',
+        title: 'Operating Systems',
+        academicLevel: '300L',
+        semester: 'first',
+        units: 3
+      }
+    ]);
+
+    const enrolledQuery = recordedQueries.find(
+      (q) =>
+        q.text.toLowerCase().includes('from "student_courses"') &&
+        q.text.toLowerCase().includes('inner join "course_offerings"')
+    );
+    expect(enrolledQuery).toBeDefined();
+    expect(enrolledQuery?.values).toEqual([TEST_USER_ID]);
+    expect(enrolledQuery?.values).not.toContain(OTHER_USER_ID);
+    expect(recordedQueries[recordedQueries.length - 1]?.text).toBe('COMMIT');
   });
 
   it('returns null institution, department, and programme when optional profile FKs are unset', async () => {
