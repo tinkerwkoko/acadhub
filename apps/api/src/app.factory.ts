@@ -4,6 +4,10 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter, sanitizeRequestPath } from './common/global-exception.filter';
+import {
+  registerRateLimitHook,
+  type RateLimitHookOptions
+} from './common/rate-limiter';
 import type { ApiEnvConfig } from './config/env';
 import { API_DOCS_PATH, setupApiDocs } from './docs/openapi';
 
@@ -11,7 +15,17 @@ export const API_GLOBAL_PREFIX = 'api/v1';
 
 export const ALLOWED_CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept', 'X-Request-Id'];
-export const EXPOSED_CORS_HEADERS = ['X-Request-Id'];
+export const EXPOSED_CORS_HEADERS = [
+  'X-Request-Id',
+  'Retry-After',
+  'RateLimit-Limit',
+  'RateLimit-Remaining',
+  'RateLimit-Reset'
+];
+
+export interface ConfigureApiAppOptions {
+  rateLimit?: RateLimitHookOptions;
+}
 
 export const LOG_REDACT_PATHS = [
   'headers.authorization',
@@ -124,7 +138,11 @@ function registerSecurityHeadersHook(
   });
 }
 
-export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfig): void {
+export function configureApiApp(
+  app: NestFastifyApplication,
+  config: ApiEnvConfig,
+  options?: ConfigureApiAppOptions
+): void {
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.enableCors({
@@ -134,6 +152,7 @@ export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfi
     allowedHeaders: ALLOWED_CORS_HEADERS,
     exposedHeaders: EXPOSED_CORS_HEADERS
   });
+  registerRateLimitHook(app, config, options?.rateLimit);
   registerSecurityHeadersHook(app, config);
   if (config.enableApiDocs) {
     setupApiDocs(app);
@@ -141,10 +160,13 @@ export function configureApiApp(app: NestFastifyApplication, config: ApiEnvConfi
   app.enableShutdownHooks();
 }
 
-export async function createApiApp(config: ApiEnvConfig): Promise<NestFastifyApplication> {
-  // Do not blindly enable `trustProxy: true` (which trusts arbitrary client-spoofed
-  // X-Forwarded-* headers). Configure an explicit proxy hop count if IP-based
-  // controls are introduced later behind Cloudflare + Render.
+export async function createApiApp(
+  config: ApiEnvConfig,
+  options?: ConfigureApiAppOptions
+): Promise<NestFastifyApplication> {
+  // Never enable `trustProxy: true` (which blindly trusts client-spoofed
+  // X-Forwarded-* headers). Client IP resolution for rate limiting uses an
+  // explicit `TRUST_PROXY_HOPS` right-most-minus-N policy instead.
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(config),
     new FastifyAdapter({
@@ -153,6 +175,6 @@ export async function createApiApp(config: ApiEnvConfig): Promise<NestFastifyApp
         resolveRequestId(req.headers['x-request-id'])
     })
   );
-  configureApiApp(app, config);
+  configureApiApp(app, config, options);
   return app;
 }

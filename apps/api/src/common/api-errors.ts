@@ -33,6 +33,7 @@ export interface StandardApiErrorResponse {
   code: ApiErrorCode;
   message: string | string[];
   requestId: string;
+  retryAfterSeconds?: number;
 }
 
 const PG_TIMEOUT_CODES = new Set(['57014']);
