@@ -13,6 +13,14 @@ import { API_DOCS_PATH, setupApiDocs } from './docs/openapi';
 
 export const API_GLOBAL_PREFIX = 'api/v1';
 
+/**
+ * Maximum JSON request body size (128 KiB), scoped specifically to the
+ * `application/json` content-type parser so oversized JSON payloads (including
+ * oversized Zod arrays) fail fast with HTTP 413 before JSON parsing or Zod
+ * validation, without restricting future multipart or binary upload routes.
+ */
+export const JSON_BODY_LIMIT_BYTES = 128 * 1024;
+
 export const ALLOWED_CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept', 'X-Request-Id'];
 export const EXPOSED_CORS_HEADERS = [
@@ -141,6 +149,29 @@ function registerSecurityHeadersHook(
   });
 }
 
+function configureJsonBodyLimit(app: NestFastifyApplication): void {
+  const fastify = app.getHttpAdapter().getInstance();
+  const { onProtoPoisoning, onConstructorPoisoning } = fastify.initialConfig;
+  const defaultJsonParser = fastify.getDefaultJsonParser(
+    onProtoPoisoning || 'error',
+    onConstructorPoisoning || 'error'
+  );
+  // Register via Nest's FastifyAdapter.useBodyParser so the 128 KiB limit applies
+  // specifically to `application/json` (without colliding with `app.init()` or
+  // shrinking the global non-JSON body limit for future multipart/file parsers).
+  app.useBodyParser(
+    'application/json',
+    { bodyLimit: JSON_BODY_LIMIT_BYTES },
+    (req, body, done) => {
+      defaultJsonParser(
+        req as Parameters<typeof defaultJsonParser>[0],
+        body.toString('utf8'),
+        done
+      );
+    }
+  );
+}
+
 export function configureApiApp(
   app: NestFastifyApplication,
   config: ApiEnvConfig,
@@ -148,6 +179,7 @@ export function configureApiApp(
 ): void {
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
   app.useGlobalFilters(new GlobalExceptionFilter());
+  configureJsonBodyLimit(app);
   app.enableCors({
     origin: config.corsOrigins,
     credentials: true,
