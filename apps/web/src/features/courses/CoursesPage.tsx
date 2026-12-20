@@ -16,6 +16,11 @@ import {
   type DropCourseTarget
 } from '../../components/DropCourseConfirmDialog';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import {
+  CatalogOfferingsSkeleton,
+  CoursesGridSkeleton,
+  ExamTimetableSkeleton
+} from '../../components/Skeletons';
 import { formatApiErrorForUi, toAcademicLevel } from '../onboarding/onboardingController';
 import {
   formatExamCountdownBadge,
@@ -251,9 +256,11 @@ export function CoursesPage() {
           <div>
             <h1 className="font-serif text-3xl font-semibold text-ink">My Courses</h1>
             <p className="text-sm text-slateWarm mt-1">
-              {enrolledCoursesWithProgress.length} registered{' '}
-              {enrolledCoursesWithProgress.length === 1 ? 'course' : 'courses'} ·{' '}
-              {profile.programmeLabel}. Start studying from week one at your own pace.
+              {coursesLoading && !coursesLoaded
+                ? `Loading your registered courses · ${profile.programmeLabel}`
+                : `${enrolledCoursesWithProgress.length} registered ${
+                    enrolledCoursesWithProgress.length === 1 ? 'course' : 'courses'
+                  } · ${profile.programmeLabel}. Start studying from week one at your own pace.`}
             </p>
           </div>
           {!profile.programmeId ? (
@@ -284,11 +291,7 @@ export function CoursesPage() {
             </button>
           </div>
         ) : coursesLoading && !coursesLoaded ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((idx) => (
-              <div key={idx} className="card-float p-6 h-48 animate-pulse bg-white/70" />
-            ))}
-          </div>
+          <CoursesGridSkeleton count={3} />
         ) : enrolledCoursesWithProgress.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {enrolledCoursesWithProgress.map((c) => {
@@ -432,10 +435,7 @@ export function CoursesPage() {
               </button>
             </div>
           ) : catalogLoading ? (
-            <div className="p-6 rounded-2xl bg-white border border-divider/60 text-center text-xs text-slateWarm">
-              Loading {browseLevel}
-              {browseSemester !== 'all' ? ` (${browseSemester} semester)` : ''} courses...
-            </div>
+            <CatalogOfferingsSkeleton count={3} />
           ) : availableToAdd.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {availableToAdd.map((c) => {
@@ -512,9 +512,7 @@ export function CoursesPage() {
             </button>
           </div>
         ) : examsLoading && !examsLoaded ? (
-          <div className="p-5 rounded-2xl bg-body text-center text-xs text-slateWarm">
-            Loading exam timetable...
-          </div>
+          <ExamTimetableSkeleton variant="cards" />
         ) : liveExams.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {liveExams.map((ex, i) => {

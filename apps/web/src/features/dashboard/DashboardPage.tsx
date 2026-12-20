@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Calendar, ArrowRight } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import { DashboardWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import { isApiConfigured } from '../../lib/apiClient';
 import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
@@ -210,39 +211,7 @@ export function DashboardPage() {
   }
 
   if (loadingMode === 'workspace') {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        data-testid="dashboard-workspace-loading"
-        className="space-y-8"
-      >
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-2">
-            <div className="h-9 w-64 rounded-xl bg-oat/80 animate-pulse" />
-            <div className="h-4 w-80 max-w-full rounded-lg bg-oat/60 animate-pulse" />
-          </div>
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-slateWarm">
-            <span className="w-4 h-4 rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-            Loading your dashboard...
-          </span>
-        </div>
-
-        <div className="card-float p-6 h-28 animate-pulse bg-white/75" />
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[1, 2, 3].map((idx) => (
-            <div key={idx} className="card-float p-6 h-32 animate-pulse bg-white/75" />
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {[1, 2, 3, 4].map((idx) => (
-            <div key={idx} className="card-float p-5 h-44 animate-pulse bg-white/75" />
-          ))}
-        </div>
-      </div>
-    );
+    return <DashboardWorkspaceSkeleton />;
   }
 
   const nextTimer = timers[0] ?? null;
@@ -420,7 +389,7 @@ export function DashboardPage() {
           ) : examsLoading && !examsLoaded ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {[1, 2, 3].map((idx) => (
-                <div key={idx} className="h-16 rounded-2xl bg-body animate-pulse" />
+                <div key={idx} className="h-16 rounded-2xl bg-body animate-pulse motion-reduce:animate-none" />
               ))}
             </div>
           ) : upcomingExams.length > 0 ? (

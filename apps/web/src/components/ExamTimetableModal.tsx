@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import { ExamTimetableSkeleton } from './Skeletons';
 import {
   apiClient,
   isApiConfigured,
@@ -333,8 +334,8 @@ export function ExamTimetableModal({
           </div>
         ) : null}
 
-        {loading ? (
-          <div className="py-6 text-center text-xs text-slateWarm">Loading your exam timetable...</div>
+        {loading && items.length === 0 ? (
+          <ExamTimetableSkeleton variant="rows" />
         ) : items.length > 0 ? (
           <div className="space-y-2.5 max-h-64 overflow-y-auto">
             {items.map((ex, idx) => {
