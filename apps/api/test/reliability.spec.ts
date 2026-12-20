@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { IncomingHttpHeaders } from 'node:http';
 import { Writable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException, HttpStatus, Logger, type ArgumentsHost } from '@nestjs/common';
@@ -243,7 +244,8 @@ describe('AcadHub API Reliability, Dependency Resilience, and Health Probes', ()
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter({
-        genReqId: (req) => resolveRequestId(req.headers['x-request-id'])
+        genReqId: (req: { headers: IncomingHttpHeaders }) =>
+          resolveRequestId(req.headers['x-request-id'])
       })
     );
     configureApiApp(app, TEST_CONFIG);

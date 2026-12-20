@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingHttpHeaders } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
@@ -149,7 +149,8 @@ export async function createApiApp(config: ApiEnvConfig): Promise<NestFastifyApp
     AppModule.forRoot(config),
     new FastifyAdapter({
       logger: createFastifyLoggerOptions(config.nodeEnv),
-      genReqId: (req: IncomingMessage) => resolveRequestId(req.headers['x-request-id'])
+      genReqId: (req: { headers: IncomingHttpHeaders }) =>
+        resolveRequestId(req.headers['x-request-id'])
     })
   );
   configureApiApp(app, config);
