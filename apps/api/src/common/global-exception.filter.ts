@@ -7,6 +7,14 @@ import {
   type ExceptionFilter
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import {
+  API_ERROR_CODES,
+  classifyDatabaseFailure,
+  defaultCodeForHttpStatus,
+  isValidApiErrorCode,
+  type ApiErrorCode,
+  type StandardApiErrorResponse
+} from './api-errors';
 
 interface FastifyLikeError {
   statusCode?: unknown;
@@ -26,18 +34,44 @@ const HTTP_ERROR_LABELS: Record<number, string> = {
   415: 'Unsupported Media Type',
   422: 'Unprocessable Entity',
   429: 'Too Many Requests',
-  500: 'Internal Server Error'
+  500: 'Internal Server Error',
+  502: 'Bad Gateway',
+  503: 'Service Unavailable',
+  504: 'Gateway Timeout'
 };
 
-const SAFE_FASTIFY_CLIENT_MESSAGES: Record<string, string> = {
-  FST_ERR_CTP_INVALID_JSON_BODY: 'Invalid JSON request body.',
-  FST_ERR_CTP_EMPTY_JSON_BODY: 'Request body cannot be empty for application/json.',
-  FST_ERR_CTP_INVALID_MEDIA_TYPE: 'Unsupported Content-Type header.',
-  FST_ERR_CTP_BODY_TOO_LARGE: 'Request body is too large.',
-  FST_ERR_CTP_INVALID_CONTENT_LENGTH: 'Invalid Content-Length header.'
+const SAFE_FASTIFY_CLIENT_ERRORS: Record<string, { message: string; code: ApiErrorCode }> = {
+  FST_ERR_CTP_INVALID_JSON_BODY: {
+    message: 'Invalid JSON request body.',
+    code: API_ERROR_CODES.INVALID_JSON_BODY
+  },
+  FST_ERR_CTP_EMPTY_JSON_BODY: {
+    message: 'Request body cannot be empty for application/json.',
+    code: API_ERROR_CODES.INVALID_JSON_BODY
+  },
+  FST_ERR_CTP_INVALID_MEDIA_TYPE: {
+    message: 'Unsupported Content-Type header.',
+    code: API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE
+  },
+  FST_ERR_CTP_BODY_TOO_LARGE: {
+    message: 'Request body is too large.',
+    code: API_ERROR_CODES.PAYLOAD_TOO_LARGE
+  },
+  FST_ERR_CTP_INVALID_CONTENT_LENGTH: {
+    message: 'Invalid Content-Length header.',
+    code: API_ERROR_CODES.BAD_REQUEST
+  }
 };
 
-function sanitizePath(rawUrl: string | undefined): string {
+const SAFE_CONTROLLED_5XX_CODES = new Set<ApiErrorCode>([
+  API_ERROR_CODES.AUTH_PROVIDER_UNAVAILABLE,
+  API_ERROR_CODES.DATABASE_UNAVAILABLE,
+  API_ERROR_CODES.DATABASE_TIMEOUT,
+  API_ERROR_CODES.SERVICE_UNAVAILABLE,
+  API_ERROR_CODES.GATEWAY_TIMEOUT
+]);
+
+export function sanitizeRequestPath(rawUrl: string | undefined): string {
   if (!rawUrl) return '/';
   const queryIndex = rawUrl.indexOf('?');
   return queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
@@ -64,18 +98,25 @@ function extractErrorName(exception: unknown): string {
   return 'UnknownError';
 }
 
-function sendIfUnsent(reply: FastifyReply | undefined, statusCode: number, body: unknown): void {
+function sendIfUnsent(
+  reply: FastifyReply | undefined,
+  statusCode: number,
+  body: StandardApiErrorResponse
+): void {
   if (!reply || reply.sent) {
     return;
+  }
+  if (typeof reply.header === 'function') {
+    reply.header('X-Request-Id', body.requestId);
   }
   void reply.status(statusCode).send(body);
 }
 
 /**
- * Global NestJS/Fastify exception filter that preserves structured 4xx/HttpException
- * responses (including validation errors) while guaranteeing that unexpected
- * 5xx/database/driver exceptions never expose SQL text, stack traces, internal file
- * paths, or credentials to HTTP clients or application logs.
+ * Global NestJS/Fastify exception filter that standardizes error payloads with
+ * stable machine-readable `code` and correlation `requestId` fields while
+ * guaranteeing that unexpected 5xx/database/driver exceptions never expose SQL
+ * text, stack traces, internal file paths, query parameters, or credentials.
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -87,21 +128,48 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const reply = http.getResponse<FastifyReply>();
 
     const method = request?.method ?? 'UNKNOWN';
-    const path = sanitizePath(request?.url);
-    const requestId = typeof request?.id === 'string' ? request.id : 'unknown';
+    const path = sanitizeRequestPath(request?.url);
+    const requestId = typeof request?.id === 'string' && request.id.trim() ? request.id : 'unknown';
 
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const response = exception.getResponse();
 
       if (statusCode >= 500) {
+        const bodyObj =
+          response && typeof response === 'object'
+            ? (response as Record<string, unknown>)
+            : undefined;
+        const explicitCode = isValidApiErrorCode(bodyObj?.code) ? bodyObj.code : undefined;
+
+        // Preserve deliberate, safe 503/504 dependency-unavailability messages while
+        // scrubbing all generic 500 InternalServerError exceptions.
+        const isSafeDependency5xx =
+          (statusCode === HttpStatus.SERVICE_UNAVAILABLE ||
+            statusCode === HttpStatus.GATEWAY_TIMEOUT) &&
+          explicitCode !== undefined &&
+          SAFE_CONTROLLED_5XX_CODES.has(explicitCode);
+
+        const resolvedCode = explicitCode ?? defaultCodeForHttpStatus(statusCode);
+        const safeMessage =
+          isSafeDependency5xx && typeof bodyObj?.message === 'string'
+            ? bodyObj.message
+            : statusCode === HttpStatus.SERVICE_UNAVAILABLE
+              ? 'Service is temporarily unavailable. Please try again shortly.'
+              : statusCode === HttpStatus.GATEWAY_TIMEOUT
+                ? 'The request timed out. Please try again.'
+                : 'Internal server error.';
+
         this.logger.error(
-          `HTTP ${statusCode} on ${method} ${path} (reqId=${requestId}, error=${extractErrorName(exception)})`
+          `HTTP ${statusCode} on ${method} ${path} (reqId=${requestId}, errorCode=${resolvedCode}, error=${extractErrorName(exception)})`
         );
+
         sendIfUnsent(reply, statusCode, {
           statusCode,
           error: getErrorLabel(statusCode),
-          message: 'Internal server error.'
+          code: resolvedCode,
+          message: safeMessage,
+          requestId
         });
         return;
       }
@@ -110,7 +178,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         sendIfUnsent(reply, statusCode, {
           statusCode,
           error: getErrorLabel(statusCode),
-          message: response
+          code: defaultCodeForHttpStatus(statusCode),
+          message: response,
+          requestId
         });
         return;
       }
@@ -119,15 +189,20 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         const body = response as Record<string, unknown>;
         const message =
           typeof body.message === 'string' || Array.isArray(body.message)
-            ? body.message
+            ? (body.message as string | string[])
             : getErrorLabel(statusCode);
         const error =
           typeof body.error === 'string' ? body.error : getErrorLabel(statusCode);
+        const code = isValidApiErrorCode(body.code)
+          ? body.code
+          : defaultCodeForHttpStatus(statusCode, Array.isArray(body.message));
 
         sendIfUnsent(reply, statusCode, {
           statusCode,
           error,
-          message
+          code,
+          message,
+          requestId
         });
         return;
       }
@@ -135,7 +210,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       sendIfUnsent(reply, statusCode, {
         statusCode,
         error: getErrorLabel(statusCode),
-        message: getErrorLabel(statusCode)
+        code: defaultCodeForHttpStatus(statusCode),
+        message: getErrorLabel(statusCode),
+        requestId
       });
       return;
     }
@@ -150,29 +227,48 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       fastifyErr.statusCode < 500
     ) {
       const statusCode = fastifyErr.statusCode;
-      const code = typeof fastifyErr.code === 'string' ? fastifyErr.code : '';
-      const message = SAFE_FASTIFY_CLIENT_MESSAGES[code] ?? getErrorLabel(statusCode);
+      const rawCode = typeof fastifyErr.code === 'string' ? fastifyErr.code : '';
+      const mapped = SAFE_FASTIFY_CLIENT_ERRORS[rawCode];
 
       sendIfUnsent(reply, statusCode, {
         statusCode,
         error: getErrorLabel(statusCode),
-        message
+        code: mapped?.code ?? defaultCodeForHttpStatus(statusCode),
+        message: mapped?.message ?? getErrorLabel(statusCode),
+        requestId
       });
       return;
     }
 
-    // All unexpected errors (PostgreSQL/Drizzle failures, network errors, runtime bugs):
-    // Log minimal safe diagnostics (never SQL, parameters, stack traces, or secrets).
+    // Classify transient PostgreSQL / pool / network failures into safe 503 or 504
     const safeCode = extractSafeCode(exception);
     const errorName = extractErrorName(exception);
+    const dbFailure = classifyDatabaseFailure(exception);
+    if (dbFailure) {
+      this.logger.error(
+        `Database failure on ${method} ${path} (reqId=${requestId}, status=${dbFailure.statusCode}, errorCode=${dbFailure.code}, name=${errorName}, code=${safeCode})`
+      );
+      sendIfUnsent(reply, dbFailure.statusCode, {
+        statusCode: dbFailure.statusCode,
+        error: dbFailure.error,
+        code: dbFailure.code,
+        message: dbFailure.message,
+        requestId
+      });
+      return;
+    }
+
+    // All other unexpected errors: log minimal safe diagnostics (never SQL, parameters, stack traces, or secrets).
     this.logger.error(
-      `Unhandled exception on ${method} ${path} (reqId=${requestId}, name=${errorName}, code=${safeCode})`
+      `Unhandled exception on ${method} ${path} (reqId=${requestId}, errorCode=${API_ERROR_CODES.INTERNAL_ERROR}, name=${errorName}, code=${safeCode})`
     );
 
     sendIfUnsent(reply, HttpStatus.INTERNAL_SERVER_ERROR, {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       error: 'Internal Server Error',
-      message: 'Internal server error.'
+      code: API_ERROR_CODES.INTERNAL_ERROR,
+      message: 'Internal server error.',
+      requestId
     });
   }
 }

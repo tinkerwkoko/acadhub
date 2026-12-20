@@ -306,12 +306,13 @@ describe('AcadHub API Security & Reliability Hardening', () => {
     expect(createFastifyLoggerOptions('test')).toBe(false);
 
     const prodLogger = createFastifyLoggerOptions('production');
-    expect(prodLogger).toEqual({
+    expect(prodLogger).toMatchObject({
       redact: {
         paths: LOG_REDACT_PATHS,
         censor: '[REDACTED]'
       }
     });
+    expect(prodLogger && typeof prodLogger === 'object' ? prodLogger.serializers?.req : undefined).toBeTypeOf('function');
     expect(LOG_REDACT_PATHS).toContain('req.headers.authorization');
     expect(LOG_REDACT_PATHS).toContain('req.headers.cookie');
   });
@@ -365,12 +366,17 @@ describe('AcadHub API Security & Reliability Hardening', () => {
         headers: { authorization: `Bearer ${token}` }
       });
 
-      expect(response.statusCode).toBe(500);
-      expect(response.json()).toEqual({
-        statusCode: 500,
-        error: 'Internal Server Error',
-        message: 'Internal server error.'
+      // PostgreSQL 57014 (statement timeout) is classified as safe 504 DATABASE_TIMEOUT
+      expect(response.statusCode).toBe(504);
+      const timeoutBody = response.json() as Record<string, unknown>;
+      expect(timeoutBody).toMatchObject({
+        statusCode: 504,
+        error: 'Gateway Timeout',
+        code: 'DATABASE_TIMEOUT',
+        message: 'The request timed out while waiting for the database. Please try again.'
       });
+      expect(typeof timeoutBody.requestId).toBe('string');
+      expect(response.headers['x-request-id']).toBe(timeoutBody.requestId);
 
       const responseRaw = response.body;
       expect(responseRaw).not.toContain(sentinelSql);
@@ -578,23 +584,43 @@ describe('AcadHub API Security & Reliability Hardening', () => {
     const cases = [
       {
         err: { statusCode: 400, code: 'FST_ERR_CTP_INVALID_JSON_BODY', message: 'raw parser msg' },
-        expected: { statusCode: 400, error: 'Bad Request', message: 'Invalid JSON request body.' }
+        expected: {
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'INVALID_JSON_BODY',
+          message: 'Invalid JSON request body.',
+          requestId: 'req-42'
+        }
       },
       {
         err: { statusCode: 415, code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', message: 'raw xml msg' },
         expected: {
           statusCode: 415,
           error: 'Unsupported Media Type',
-          message: 'Unsupported Content-Type header.'
+          code: 'UNSUPPORTED_MEDIA_TYPE',
+          message: 'Unsupported Content-Type header.',
+          requestId: 'req-42'
         }
       },
       {
         err: { statusCode: 413, code: 'FST_ERR_CTP_BODY_TOO_LARGE', message: 'raw size msg' },
-        expected: { statusCode: 413, error: 'Payload Too Large', message: 'Request body is too large.' }
+        expected: {
+          statusCode: 413,
+          error: 'Payload Too Large',
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Request body is too large.',
+          requestId: 'req-42'
+        }
       },
       {
         err: { statusCode: 400, code: 'UNKNOWN_FASTIFY_CODE', message: 'internal detail' },
-        expected: { statusCode: 400, error: 'Bad Request', message: 'Bad Request' }
+        expected: {
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'BAD_REQUEST',
+          message: 'Bad Request',
+          requestId: 'req-42'
+        }
       }
     ];
 
@@ -620,7 +646,9 @@ describe('AcadHub API Security & Reliability Hardening', () => {
       expect(sendSpy).toHaveBeenCalledWith({
         statusCode: 400,
         error: 'Bad Request',
-        message: ['email must be valid', 'fullName is required']
+        code: 'VALIDATION_ERROR',
+        message: ['email must be valid', 'fullName is required'],
+        requestId: 'req-42'
       });
     }
 
