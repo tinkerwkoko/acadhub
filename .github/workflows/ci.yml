@@ -6,26 +6,35 @@ on:
   pull_request:
     branches: [main, staging]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
     name: Typecheck, Test & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # actions/setup-node v4.4.0
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Typecheck shared package
         run: npm --workspace @acadhub/shared run typecheck
@@ -42,9 +51,28 @@ jobs:
       - name: Build shared package, web PWA, and API
         run: npm run build
 
-      - name: Security hygiene check (no plaintext local password storage)
+      - name: Security and workflow hygiene checks
+        shell: bash
         run: |
+          set -euo pipefail
+
+          # 1. No plaintext local password storage in web source
           if grep -rn --exclude='*.test.ts' --exclude='*.test.tsx' --exclude='*.spec.ts' "acadhub_local_accounts_v1" apps/web/src; then
-            echo "Insecure local password storage detected"
+            echo "ERROR: Insecure local password storage detected."
+            exit 1
+          fi
+
+          # 2. Ensure no tracked .env secret files exist (only .env.example is allowed)
+          tracked_env=$(git ls-files '*.env' '*.env.*' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$tracked_env" ]; then
+            echo "ERROR: Tracked environment file detected: $tracked_env"
+            exit 1
+          fi
+
+          # 3. Ensure all third-party GitHub Actions in .github/workflows are pinned to full 40-char commit SHAs
+          unpinned=$(grep -rnE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*[^./]' .github/workflows | grep -vE '@[0-9a-f]{40}([[:space:]]|$|#)' || true)
+          if [ -n "$unpinned" ]; then
+            echo "ERROR: Unpinned third-party GitHub Action detected:"
+            echo "$unpinned"
             exit 1
           fi
