@@ -11,7 +11,8 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const {
     profile,
-    exams,
+    liveExams,
+    syncLiveExams,
     signOut,
     deleteAccount,
     clearSavedFiles,
@@ -156,7 +157,7 @@ export function SettingsPage() {
             <h2 className="font-serif text-xl font-semibold text-ink">Exam Timetable</h2>
           </div>
           <p className="text-xs text-slateWarm leading-relaxed">
-            {exams.length} exam dates saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.
+            {liveExams.length} exam {liveExams.length === 1 ? 'date' : 'dates'} saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.
           </p>
           <button
             type="button"
@@ -278,7 +279,11 @@ export function SettingsPage() {
         </button>
       </section>
 
-      <ExamTimetableModal open={timetableOpen} onClose={() => setTimetableOpen(false)} />
+      <ExamTimetableModal
+        open={timetableOpen}
+        onClose={() => setTimetableOpen(false)}
+        onChanged={syncLiveExams}
+      />
 
       {signOutModalOpen ? (
         <div className="fixed inset-0 z-50 bg-ink/45 flex items-center justify-center p-4">

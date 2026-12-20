@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useSession } from './context/SessionContext';
+import { shouldPreserveNextOnUnauthenticated } from './lib/navigationGuards';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -65,7 +66,7 @@ function RecoveryRouteGuard() {
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, authLoading } = useSession();
+  const { isAuthenticated, authLoading, suppressNextRedirect } = useSession();
   const location = useLocation();
 
   if (authLoading) {
@@ -80,6 +81,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) {
+    if (
+      !shouldPreserveNextOnUnauthenticated({
+        pathname: location.pathname,
+        intentionalSignOut: suppressNextRedirect
+      })
+    ) {
+      return <Navigate to="/" replace />;
+    }
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/auth/login?next=${next}`} replace />;
   }
