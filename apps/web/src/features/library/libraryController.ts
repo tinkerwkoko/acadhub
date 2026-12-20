@@ -1,0 +1,107 @@
+import type {
+  LibraryBookmarkItem,
+  LibraryMaterialItem,
+  LibraryNoteItem
+} from '../../lib/apiClient';
+import type { OfflineMaterialRecord } from '../../lib/offlineDb';
+
+export type LibraryFilterKey =
+  | 'all'
+  | 'past_question'
+  | 'topic_note'
+  | 'bookmarked'
+  | 'saved_offline';
+
+export interface LibraryShelfView {
+  offlineItems: OfflineMaterialRecord[];
+  pastPapers: LibraryMaterialItem[];
+  otherMaterials: LibraryMaterialItem[];
+  notes: LibraryNoteItem[];
+  bookmarks: LibraryBookmarkItem[];
+  totalVisibleCount: number;
+}
+
+export function buildLibraryShelfView(params: {
+  filter: LibraryFilterKey;
+  offlineRecords: OfflineMaterialRecord[];
+  materials: LibraryMaterialItem[];
+  notes: LibraryNoteItem[];
+  bookmarks: LibraryBookmarkItem[];
+}): LibraryShelfView {
+  const { filter, offlineRecords, materials, notes, bookmarks } = params;
+
+  const visibleOffline =
+    filter === 'all' || filter === 'saved_offline'
+      ? offlineRecords
+      : filter === 'past_question'
+        ? offlineRecords.filter((item) => item.kind === 'past_question')
+        : [];
+
+  const offlineMaterialIds = new Set(offlineRecords.map((item) => item.materialId));
+  const publishedPastPapers = materials.filter(
+    (item) => item.kind === 'past_question' && !offlineMaterialIds.has(item.id)
+  );
+  const publishedOtherMaterials = materials.filter(
+    (item) => item.kind !== 'past_question' && !offlineMaterialIds.has(item.id)
+  );
+
+  const visiblePastPapers =
+    filter === 'all' || filter === 'past_question' ? publishedPastPapers : [];
+  const visibleOtherMaterials = filter === 'all' ? publishedOtherMaterials : [];
+  const visibleNotes = filter === 'all' || filter === 'topic_note' ? notes : [];
+  const visibleBookmarks = filter === 'all' || filter === 'bookmarked' ? bookmarks : [];
+
+  return {
+    offlineItems: visibleOffline,
+    pastPapers: visiblePastPapers,
+    otherMaterials: visibleOtherMaterials,
+    notes: visibleNotes,
+    bookmarks: visibleBookmarks,
+    totalVisibleCount:
+      visibleOffline.length +
+      visiblePastPapers.length +
+      visibleOtherMaterials.length +
+      visibleNotes.length +
+      visibleBookmarks.length
+  };
+}
+
+export function formatBytesReadable(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+export function validateTopicNoteForm(input: {
+  title: string;
+  content: string;
+}): { ok: true; title: string; content: string } | { ok: false; error: string } {
+  const title = input.title.trim();
+  const content = input.content.trim();
+  if (!title) {
+    return { ok: false, error: 'Enter a short title for your note.' };
+  }
+  if (title.length > 140) {
+    return { ok: false, error: 'Note title must be 140 characters or fewer.' };
+  }
+  if (!content) {
+    return { ok: false, error: 'Write your note before saving.' };
+  }
+  if (content.length > 8000) {
+    return { ok: false, error: 'Note content must be 8,000 characters or fewer.' };
+  }
+  return { ok: true, title, content };
+}
+
