@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ExamsModule } from './modules/exams/exams.module';
 import { HealthModule } from './modules/health/health.module';
+import { LibraryModule } from './modules/library/library.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
 
@@ -23,6 +24,7 @@ export class AppModule {
         AcademicModule,
         CoursesModule,
         ExamsModule,
+        LibraryModule,
         ProfileModule,
         PodsModule
       ]
