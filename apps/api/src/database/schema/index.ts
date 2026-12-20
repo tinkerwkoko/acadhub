@@ -3,9 +3,11 @@ import {
   courseOfferings,
   courseTopics,
   departments,
+  examTimetableEntries,
   institutions,
   programmes,
-  studentCourses
+  studentCourses,
+  studentTopicProgress
 } from './academic';
 import {
   academicSemesterEnum,
@@ -25,11 +27,13 @@ export {
   coursePods,
   courseTopics,
   departments,
+  examTimetableEntries,
   institutions,
   profiles,
   programmes,
   programmeTypeEnum,
   studentCourses,
+  studentTopicProgress,
   studyStyleEnum,
   studyTierEnum,
   userRoleEnum
@@ -44,6 +48,8 @@ export const databaseSchema = {
   courseTopics,
   profiles,
   studentCourses,
+  studentTopicProgress,
+  examTimetableEntries,
   coursePods,
   coursePodMembers
 };
