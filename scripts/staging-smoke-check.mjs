@@ -26,7 +26,7 @@ async function fetchWithTimeout(url, init = {}) {
       ...init,
       signal: controller.signal,
       headers: {
-        Accept: 'application/json, text/html',
+        Accept: 'application/json',
         ...(init.headers || {})
       }
     });
@@ -39,7 +39,9 @@ const checks = [
   {
     name: 'Staging frontend shell (GET /)',
     run: async () => {
-      const res = await fetchWithTimeout(`${webUrl}/`);
+      const res = await fetchWithTimeout(`${webUrl}/`, {
+        headers: { Accept: 'text/html' }
+      });
       const text = await res.text();
       if (res.status !== 200 || !text.includes('<div id="root">')) {
         throw new Error(`Expected HTTP 200 HTML shell, got HTTP ${res.status}`);

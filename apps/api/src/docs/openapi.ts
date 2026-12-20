@@ -20,6 +20,9 @@ export class ApiErrorResponseDto {
 
   @ApiProperty({ example: '7b7e5f26-3f1d-4e92-835f-5c6876d50a11' })
   requestId!: string;
+
+  @ApiProperty({ example: 60, required: false })
+  retryAfterSeconds?: number;
 }
 
 export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObject {

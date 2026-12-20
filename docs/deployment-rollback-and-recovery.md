@@ -27,7 +27,7 @@ This runbook documents how AcadHub staging and future production deployments are
    - Note: Render deploy status does not always emit a blocking GitHub PR check. **Never assume a green PR check means Render deployed successfully.**
    - Verification:
      - Inspect the **Deploys** tab in the Render dashboard for `acadhub-api-staging` and confirm the latest commit SHA shows **Live**.
-     - Run the read-only staging smoke check (`node scripts/staging-smoke-check.mjs` locally or via GitHub Actions -> **Staging Smoke Check** -> **Run workflow**).
+     - Run the read-only staging smoke check locally (`node scripts/staging-smoke-check.mjs`) or via GitHub Actions -> **Staging Smoke Check** -> **Run workflow** (note: GitHub only enables `workflow_dispatch` once `.github/workflows/staging-smoke.yml` exists on the default branch `main`; until then, run `node scripts/staging-smoke-check.mjs` directly from `staging`).
 3. **Database Migrations (`supabase/migrations/`):**
    - Migrations are **never** run automatically during CI or app deployment.
    - Apply migrations manually to `acadhub-dev` first, verify `supabase_migrations.schema_migrations` and database objects, and only promote to production with explicit human approval.
@@ -126,7 +126,51 @@ Because Cloudflare Workers (`apps/web`) and Render (`apps/api`) deploy independe
 
 ---
 
-## 6. Verifying Service Restoration After Rollback
+## 6. API Rate Limiting, Health Probes, and Readiness Escalation
+
+### Runtime Rate Limiting (`apps/api/src/common/rate-limiter.ts`)
+
+The NestJS/Fastify API enforces tiered fixed-window rate limiting before request body parsing and route execution:
+
+| Tier | Matched Routes | Default Limit (60s window) | Environment Variable |
+|---|---|---|---|
+| **Exempt** | `OPTIONS`, `GET /api/v1/health`, `GET /api/v1/health/live`, `/docs`, `/openapi.json` | Unlimited | None |
+| **Readiness** | `GET /api/v1/health/ready` | `300` | `RATE_LIMIT_READINESS_MAX` |
+| **Auth** | `/api/v1/auth/*` | `30` | `RATE_LIMIT_AUTH_MAX` |
+| **Write** | `POST`, `PUT`, `PATCH`, `DELETE` | `30` | `RATE_LIMIT_WRITE_MAX` |
+| **Read** | `GET /api/v1/academic/*` and authenticated `GET`/`HEAD` routes | `120` | `RATE_LIMIT_READ_MAX` |
+| **Unauthenticated** | Other non-catalog `GET`/`HEAD` routes without a Bearer token | `60` | `RATE_LIMIT_UNAUTHENTICATED_MAX` |
+
+Additional controls: `RATE_LIMIT_ENABLED` (default `true`), `RATE_LIMIT_WINDOW_MS` (default `60000`), and `RATE_LIMIT_MAX_KEYS` (default `10000`).
+
+- **HTTP `429` contract:** Rate-limited requests return the standardized JSON error payload with `code: "RATE_LIMITED"`, `requestId`, `retryAfterSeconds`, `Retry-After`, `X-Request-Id`, `RateLimit-*`, and `X-RateLimit-*` headers (never exposing SQL, stack traces, or credentials).
+- **Proxy-safe client IP extraction (`TRUST_PROXY_HOPS`):**
+  - Default `0` (local dev): ignores `X-Forwarded-For`, `CF-Connecting-IP`, and `X-Real-IP` completely and uses the socket peer address.
+  - `1` (direct Render ingress) or `2` (Cloudflare proxying to Render): reads `entries[entries.length - TRUST_PROXY_HOPS]` from `X-Forwarded-For` so client-spoofed left-side IPs cannot bypass limits. If fewer than `TRUST_PROXY_HOPS` entries exist, extraction falls back safely to the socket peer address.
+  - `CF-Connecting-IP` is intentionally not trusted by default because Render's `.onrender.com` origin can be reached directly outside Cloudflare.
+- **Single-instance limitation & scaling path:** The default `InMemoryRateLimitStore` is memory-bounded (`RATE_LIMIT_MAX_KEYS`, pruning expired entries and evicting oldest keys when full) and fits a single Render web service instance. Counters reset on process restart and are not shared across multiple replicas. Before scaling horizontally, swap the `RateLimitStore` implementation to a shared Redis backend and pair it with Cloudflare edge rate-limiting rules.
+- **How to verify safely:**
+  - Automated full suite (limits, window reset, client isolation, spoofed headers, exemptions, eviction): `npm run test -w apps/api -- test/rate-limit.spec.ts`.
+  - Live staging check (non-disruptive): send a single `GET https://api-staging.acadhub.study/api/v1/academic/institutions?pilotOnly=true` and confirm `RateLimit-Limit` and `RateLimit-Remaining` headers are returned. Do not run sustained flood tests against shared staging.
+
+### Liveness vs. Readiness Behavior & Verification Boundaries
+
+- **Liveness (`GET /api/v1/health`, `GET /api/v1/health/live`):** Process-only check (no database query). Returns `HTTP 200` with `status: "ok"` and `X-Request-Id` as long as the API process can serve HTTP traffic.
+- **Readiness (`GET /api/v1/health/ready`):** Executes a bounded `SELECT 1` database check (`DatabaseService.checkReadiness()`). Returns `HTTP 200` (`checks.database: "ok"`) when PostgreSQL is reachable, or `HTTP 503` (`code: "DATABASE_UNAVAILABLE"`) when the database is unreachable or times out, without exposing hosts, URLs, or credentials.
+- **Live staging vs. isolated failure testing:**
+  - **Verify live on staging:** normal `200` liveness/readiness responses, `X-Request-Id` generation/echo/malformed-header sanitization, `401` auth enforcement, public catalog reads, and rate-limit headers via `scripts/staging-smoke-check.mjs`.
+  - **Verify in isolated automated tests (never by disrupting shared staging):** database outage (`503 DATABASE_UNAVAILABLE`), query timeout (`504 DATABASE_TIMEOUT`), JWKS outage (`503 AUTH_PROVIDER_UNAVAILABLE`), broken pooled-connection disposal, and automatic readiness recovery are verified in `apps/api/test/reliability.spec.ts` and `apps/api/test/security.spec.ts`.
+
+### Escalation Steps When Readiness Fails (`HTTP 503`)
+
+1. **Isolate process vs. dependency:** Call `GET /api/v1/health/live`. If liveness is `200` while `/api/v1/health/ready` is `503`, the API process is up and the failure is downstream (Supabase PostgreSQL / Supavisor / TLS / network). If liveness also fails, inspect Render service crashes or deploy status first.
+2. **Correlate in Render logs:** Capture `X-Request-Id` from the failing readiness response and search `acadhub-api-staging` Render logs for `DATABASE_UNAVAILABLE`, `DATABASE_TIMEOUT`, or TLS/certificate errors.
+3. **Check Supabase & recent changes:** Inspect Supabase project health (`acadhub-dev` `lqxesyrmsezglgfmjjoi` on staging; `ishahurxmwjfekoayhxe` on production), active Supavisor connections, and whether a recent Render deploy or environment variable change altered `DATABASE_URL`, `DATABASE_SSL_MODE`, or `DATABASE_SSL_CA`.
+4. **Mitigate & recover:** If a recent API deploy or config change triggered the failure, roll back on Render immediately (Section 3). If Supabase experienced a transient outage, monitor `GET /api/v1/health/ready` until it returns `HTTP 200` automatically (pooled broken connections are discarded on fatal errors). If the outage persists beyond transient recovery, escalate to Supabase support and hold any production releases.
+
+---
+
+## 7. Verifying Service Restoration After Rollback
 
 A rollback is **not complete** until all of the following pass:
 
@@ -140,7 +184,7 @@ A rollback is **not complete** until all of the following pass:
 
 ---
 
-## 7. Pre-Deployment Checklist (Staging & Future Production Releases)
+## 8. Pre-Deployment Checklist (Staging & Future Production Releases)
 
 - [ ] Feature branch was created from latest `staging` (or release PR is `staging` -> `main` with explicit human approval).
 - [ ] `CI / Typecheck, Test & Build` is green on the PR head commit.
@@ -150,7 +194,7 @@ A rollback is **not complete** until all of the following pass:
 - [ ] Required environment variables and secrets exist in Cloudflare Workers and Render for the target environment (never mixing staging and production credentials).
 - [ ] Last known-good Cloudflare deployment version and Render deploy ID are noted for rapid rollback.
 
-## 8. Post-Deployment Checklist
+## 9. Post-Deployment Checklist
 
 - [ ] Cloudflare Workers deployment (`acadhub-staging` / `acadhub`) completed with `success` on the expected commit SHA.
 - [ ] Render API deployment (`acadhub-api-staging`) is marked **Live** on the expected commit SHA.

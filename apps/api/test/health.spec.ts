@@ -135,6 +135,17 @@ describe('AcadHub API bootstrap and health endpoint', () => {
       port: 4000,
       corsOrigins: ['http://localhost:5173'],
       enableApiDocs: true,
+      trustProxyHops: 0,
+      rateLimit: {
+        enabled: true,
+        windowMs: 60_000,
+        readMax: 120,
+        writeMax: 30,
+        authMax: 30,
+        unauthenticatedMax: 60,
+        readinessMax: 300,
+        maxKeys: 10_000
+      },
       supabaseUrl: 'https://dev-example.supabase.co',
       supabaseIssuer: 'https://dev-example.supabase.co/auth/v1',
       supabaseJwksUrl: 'https://dev-example.supabase.co/auth/v1/.well-known/jwks.json',
@@ -170,6 +181,17 @@ describe('AcadHub API bootstrap and health endpoint', () => {
       port: 8080,
       corsOrigins: ['https://acadhub.study', 'https://admin.acadhub.study'],
       enableApiDocs: false,
+      trustProxyHops: 0,
+      rateLimit: {
+        enabled: true,
+        windowMs: 60_000,
+        readMax: 120,
+        writeMax: 30,
+        authMax: 30,
+        unauthenticatedMax: 60,
+        readinessMax: 300,
+        maxKeys: 10_000
+      },
       supabaseUrl: 'https://dev-example.supabase.co',
       supabaseIssuer: 'https://dev-example.supabase.co/auth/v1',
       supabaseJwksUrl: 'https://dev-example.supabase.co/auth/v1/.well-known/jwks.json',
@@ -209,6 +231,27 @@ describe('AcadHub API bootstrap and health endpoint', () => {
         PORT: 'not-a-port'
       })
     ).toThrow(/Invalid API PORT/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_PROXY_HOPS: '5'
+      })
+    ).toThrow(/Invalid TRUST_PROXY_HOPS/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        RATE_LIMIT_ENABLED: 'maybe'
+      })
+    ).toThrow(/Invalid RATE_LIMIT_ENABLED/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        RATE_LIMIT_WINDOW_MS: '100'
+      })
+    ).toThrow(/Invalid RATE_LIMIT_WINDOW_MS/i);
     expect(() =>
       parseApiEnv({
         SUPABASE_URL: 'https://dev-example.supabase.co',
