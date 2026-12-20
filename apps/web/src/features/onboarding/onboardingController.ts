@@ -138,9 +138,18 @@ export interface OnboardingSelectionState {
   academicLevel: AcademicLevel;
   activeSemester: AcademicSemester;
   selectedOfferingIds: string[];
+  draftCoursesByTrack?: Record<string, string[]>;
   studyStyle?: StudyStyle;
   preferredSlot?: string;
   optInMatching?: boolean;
+}
+
+export function buildOnboardingTrackKey(selection: {
+  programmeId: string;
+  academicLevel: AcademicLevel;
+  activeSemester: AcademicSemester;
+}): string {
+  return `${selection.programmeId}:${selection.academicLevel}:${selection.activeSemester}`;
 }
 
 export interface OnboardingDirtySections {
@@ -287,9 +296,14 @@ export function applyBackendProfileToOnboardingSelection(params: {
       profile.activeSemester === next.activeSemester;
 
     if (trackMatchesBackend) {
+      const hydratedIds = profile.enrolledCourses.map((c) => c.courseOfferingId);
+      const trackKey = next.programmeId ? buildOnboardingTrackKey(next) : '';
       next = {
         ...next,
-        selectedOfferingIds: profile.enrolledCourses.map((c) => c.courseOfferingId)
+        selectedOfferingIds: hydratedIds,
+        draftCoursesByTrack: trackKey
+          ? { ...(next.draftCoursesByTrack ?? {}), [trackKey]: hydratedIds }
+          : next.draftCoursesByTrack
       };
     }
   }
@@ -338,10 +352,22 @@ export function clearOnProgrammeChange(
   nextProgrammeId: string
 ): OnboardingSelectionState {
   if (prev.programmeId === nextProgrammeId) return prev;
+  const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
+  if (prev.programmeId) {
+    nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
+  }
+  const nextKey = nextProgrammeId
+    ? buildOnboardingTrackKey({
+        programmeId: nextProgrammeId,
+        academicLevel: prev.academicLevel,
+        activeSemester: prev.activeSemester
+      })
+    : '';
   return {
     ...prev,
     programmeId: nextProgrammeId,
-    selectedOfferingIds: []
+    selectedOfferingIds: nextKey && nextDrafts[nextKey] ? [...nextDrafts[nextKey]!] : [],
+    draftCoursesByTrack: nextDrafts
   };
 }
 
@@ -354,11 +380,23 @@ export function clearOnLevelOrSemesterChange(
   if (nextLevel === prev.academicLevel && nextSemester === prev.activeSemester) {
     return prev;
   }
+  const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
+  if (prev.programmeId) {
+    nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
+  }
+  const nextKey = prev.programmeId
+    ? buildOnboardingTrackKey({
+        programmeId: prev.programmeId,
+        academicLevel: nextLevel,
+        activeSemester: nextSemester
+      })
+    : '';
   return {
     ...prev,
     academicLevel: nextLevel,
     activeSemester: nextSemester,
-    selectedOfferingIds: []
+    selectedOfferingIds: nextKey && nextDrafts[nextKey] ? [...nextDrafts[nextKey]!] : [],
+    draftCoursesByTrack: nextDrafts
   };
 }
 

@@ -82,11 +82,21 @@ function getErrorLabel(statusCode: number): string {
 }
 
 function extractSafeCode(exception: unknown): string {
-  if (exception && typeof exception === 'object' && 'code' in exception) {
-    const code = (exception as FastifyLikeError).code;
-    if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/i.test(code)) {
-      return code;
+  let current: unknown = exception;
+  let depth = 0;
+  while (current && depth < 3) {
+    if (typeof current === 'object' && 'code' in current) {
+      const code = (current as FastifyLikeError).code;
+      if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/i.test(code)) {
+        return code;
+      }
     }
+    if (typeof current === 'object' && 'cause' in current) {
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+    depth += 1;
   }
   return 'UNKNOWN';
 }

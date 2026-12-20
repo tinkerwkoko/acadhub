@@ -1,4 +1,14 @@
-import { boolean, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  date,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid
+} from 'drizzle-orm/pg-core';
 import { academicSemesterEnum, programmeTypeEnum } from './enums';
 
 // Mirrors public.institutions in supabase/migrations/0001_core_academic_schema.sql
@@ -99,5 +109,36 @@ export const studentCourses = pgTable(
       table.userId,
       table.courseOfferingId
     )
+  ]
+);
+
+// Mirrors public.student_topic_progress in supabase/migrations/0001_core_academic_schema.sql
+export const studentTopicProgress = pgTable(
+  'student_topic_progress',
+  {
+    userId: uuid('user_id').notNull(),
+    topicId: uuid('topic_id')
+      .notNull()
+      .references(() => courseTopics.id, { onDelete: 'cascade' }),
+    completed: boolean('completed').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => [primaryKey({ name: 'student_topic_progress_pkey', columns: [table.userId, table.topicId] })]
+);
+
+// Mirrors public.exam_timetable_entries in supabase/migrations/0002_library_quizzes_timers.sql
+export const examTimetableEntries = pgTable(
+  'exam_timetable_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+    courseCode: text('course_code').notNull(),
+    courseTitle: text('course_title').notNull(),
+    examDate: date('exam_date', { mode: 'string' }).notNull(),
+    examTime: text('exam_time').notNull().default('09:00 AM'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => [
+    unique('exam_timetable_entries_user_id_course_code_key').on(table.userId, table.courseCode)
   ]
 );

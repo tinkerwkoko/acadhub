@@ -82,12 +82,32 @@ function extractRows<T>(result: unknown): T[] {
   return Array.isArray(result) ? (result as T[]) : [];
 }
 
+function getErrorCauseChain(err: unknown, maxDepth = 3): unknown[] {
+  const chain: unknown[] = [];
+  let current: unknown = err;
+  let depth = 0;
+  while (current && depth < maxDepth) {
+    chain.push(current);
+    if (typeof current === 'object' && 'cause' in current) {
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+    depth += 1;
+  }
+  return chain;
+}
+
 function mapPgPodError(err: unknown): never {
-  if (err && typeof err === 'object') {
-    const code = 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
-    const hint = 'hint' in err ? String((err as { hint?: unknown }).hint ?? '') : '';
+  for (const item of getErrorCauseChain(err)) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+
+    const code = 'code' in item ? String((item as { code?: unknown }).code ?? '') : '';
+    const hint = 'hint' in item ? String((item as { hint?: unknown }).hint ?? '') : '';
     const message =
-      'message' in err ? String((err as { message?: unknown }).message ?? '') : '';
+      'message' in item ? String((item as { message?: unknown }).message ?? '') : '';
 
     if (/already in another active course pod/i.test(message)) {
       throw new ConflictException(

@@ -311,4 +311,108 @@ describe('frontend apiClient', () => {
       }
     ]);
   });
+
+  it('calls Courses, Topics, and Exam Timetable REST endpoints with Bearer authorization and parses responses', async () => {
+    const topicId = '99999999-9999-4999-8999-999999999991';
+    const examId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ items: [] }))
+      .mockResolvedValueOnce(jsonResponse({ enrolled: true, course: { courseOfferingId: OFF_1 } }, 201))
+      .mockResolvedValueOnce(jsonResponse({ dropped: true, courseOfferingId: OFF_1 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          courseOfferingId: OFF_1,
+          slug: 'csc-301',
+          isEnrolled: true,
+          progress: { totalTopics: 1, completedTopics: 0, progressPercent: 0 },
+          topics: []
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          topic: { id: topicId, title: 'Trees', sortOrder: 1, youtubeUrl: null, completed: true, updatedAt: '2026-12-20T00:00:00Z' },
+          progress: { totalTopics: 1, completedTopics: 1, progressPercent: 100 }
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ referenceDateWat: '2026-12-20', items: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: examId, courseCode: 'CSC 301' }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: examId, courseCode: 'CSC 301', examTime: '02:00 PM' }))
+      .mockResolvedValueOnce(jsonResponse({ deleted: true, id: examId }));
+
+    const client = createApiClient({
+      baseUrl: 'https://api-staging.acadhub.study',
+      getAccessToken: async () => 'synthetic-jwt-token',
+      fetchImpl: fetchMock
+    });
+
+    await client.fetchEnrolledCourses();
+    await client.enrollInCourse(OFF_1);
+    await client.dropCourse(OFF_1);
+    await client.fetchCourseDetail('csc-301');
+    await client.updateTopicProgress('csc-301', topicId, true);
+    await client.fetchExams();
+    await client.createExam({
+      courseCode: 'CSC 301',
+      courseTitle: 'Data Structures & Algorithms',
+      examDate: '2027-01-18',
+      examTime: '09:00 AM'
+    });
+    await client.updateExam(examId, { examTime: '02:00 PM' });
+    await client.deleteExam(examId);
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => ({
+      url: String(url),
+      method: init?.method,
+      auth: (init?.headers as Record<string, string>)?.Authorization
+    }));
+
+    expect(calls).toEqual([
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/courses/enrollments',
+        method: 'GET',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/courses/enrollments',
+        method: 'POST',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/courses/enrollments/${OFF_1}`,
+        method: 'DELETE',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/courses/csc-301',
+        method: 'GET',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/courses/csc-301/topics/${topicId}/progress`,
+        method: 'PUT',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/exams',
+        method: 'GET',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: 'https://api-staging.acadhub.study/api/v1/exams',
+        method: 'POST',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/exams/${examId}`,
+        method: 'PATCH',
+        auth: 'Bearer synthetic-jwt-token'
+      },
+      {
+        url: `https://api-staging.acadhub.study/api/v1/exams/${examId}`,
+        method: 'DELETE',
+        auth: 'Bearer synthetic-jwt-token'
+      }
+    ]);
+  });
 });
