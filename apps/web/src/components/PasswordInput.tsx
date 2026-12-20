@@ -4,6 +4,7 @@ import { evaluatePasswordStrength } from '@acadhub/shared';
 
 interface PasswordInputProps {
   id: string;
+  name?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -15,6 +16,7 @@ interface PasswordInputProps {
 
 export function PasswordInput({
   id,
+  name = 'password',
   label,
   value,
   onChange,
@@ -24,7 +26,6 @@ export function PasswordInput({
   autoComplete = 'new-password'
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
   const strength = evaluatePasswordStrength(value);
 
   return (
@@ -38,11 +39,9 @@ export function PasswordInput({
       <div className="relative">
         <input
           id={id}
+          name={name}
           type={visible ? 'text' : 'password'}
           required
-          readOnly={!unlocked}
-          onFocus={() => setUnlocked(true)}
-          onPointerDown={() => setUnlocked(true)}
           autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
