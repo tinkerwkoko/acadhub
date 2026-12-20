@@ -149,17 +149,7 @@ export function SignupPage() {
         </p>
       </div>
 
-      <GoogleSignInButton
-        mode="signup"
-        onSuccess={({ isNewUser }) => {
-          showToast('Signed in with Google');
-          const onboardingPath =
-            nextUrl === '/app'
-              ? '/onboarding'
-              : `/onboarding?next=${encodeURIComponent(nextUrl)}`;
-          navigate(isNewUser ? onboardingPath : nextUrl, { replace: true });
-        }}
-      />
+      <GoogleSignInButton mode="signup" nextPath={nextUrl} />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
         <div className="h-px bg-divider flex-1" />

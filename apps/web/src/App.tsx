@@ -19,6 +19,7 @@ import { TermsPage } from './features/landing/TermsPage';
 
 // Auth & Onboarding pages
 import { LoginPage } from './features/auth/LoginPage';
+import { OAuthCallbackPage } from './features/auth/OAuthCallbackPage';
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
 import { SignupPage } from './features/auth/SignupPage';
 import { VerifyOtpPage } from './features/auth/VerifyOtpPage';
@@ -120,6 +121,7 @@ export function App() {
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
           <Route path="verify" element={<VerifyOtpPage />} />
+          <Route path="callback" element={<OAuthCallbackPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
         </Route>
 

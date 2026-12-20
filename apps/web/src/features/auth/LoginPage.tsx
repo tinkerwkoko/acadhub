@@ -6,7 +6,6 @@ import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
 import {
   resolvePostLoginDestination,
-  resolvePostOnboardingDestination,
   resolveSignupForwardNext
 } from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
@@ -30,7 +29,6 @@ export function LoginPage() {
   const rawNext = searchParams.get('next');
   const nextUrl = resolvePostLoginDestination(rawNext);
   const signupNext = resolveSignupForwardNext(rawNext);
-  const onboardingNext = resolvePostOnboardingDestination(rawNext);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -112,17 +110,7 @@ export function LoginPage() {
         <p className="mt-1.5 text-sm text-slateWarm">{describeRedirectTarget(rawNext)}</p>
       </div>
 
-      <GoogleSignInButton
-        mode="signin"
-        onSuccess={({ isNewUser }) => {
-          showToast('Signed in with Google');
-          const onboardingPath =
-            onboardingNext === '/app'
-              ? '/onboarding'
-              : `/onboarding?next=${encodeURIComponent(onboardingNext)}`;
-          navigate(isNewUser ? onboardingPath : nextUrl, { replace: true });
-        }}
-      />
+      <GoogleSignInButton mode="signin" nextPath={nextUrl} />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
         <div className="h-px bg-divider flex-1" />
@@ -130,7 +118,7 @@ export function LoginPage() {
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} method="post" autoComplete="on" className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-4">
         <div>
           <label htmlFor="login-email" className="block text-xs font-semibold text-ink mb-1.5">
             Email Address
