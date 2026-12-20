@@ -258,25 +258,29 @@ export function SettingsPage() {
         </label>
       </section>
 
-      {/* Danger Zone */}
-      <section className="rounded-2xl border border-wine/30 bg-white p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <ShieldAlert size={18} className="text-wine mt-0.5 shrink-0" />
+      {/* Account Deletion */}
+      <section className="card-float p-6 sm:p-7 space-y-5">
+        <div className="flex items-center gap-2 text-wine">
+          <ShieldAlert size={18} />
+          <h2 className="font-serif text-xl font-semibold text-ink">Delete Account</h2>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-ink">Delete Account</h2>
+            <p className="text-sm font-semibold text-ink">Permanently delete your account</p>
             <p className="text-xs text-slateWarm mt-0.5">
               Permanently remove your profile, study logs, and private messages under NDPA self-serve rights.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setDeleteModalOpen(true)}
+            className="px-4 py-2 rounded-full bg-oxblood hover:bg-wine text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Trash2 size={14} />
+            Delete Account
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setDeleteModalOpen(true)}
-          className="px-4 py-2 rounded-full bg-oxblood text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Trash2 size={14} />
-          Delete Account
-        </button>
       </section>
 
       <ExamTimetableModal
