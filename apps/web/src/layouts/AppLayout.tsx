@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { ChevronDown, LogOut, Settings } from 'lucide-react';
-import { BrandLogo } from '../components/BrandLogo';
+import { BrandLink } from '../components/BrandLogo';
 import { useSession } from '../context/SessionContext';
 import { describeSignOutOutcome } from '../lib/authLifecycle';
 
@@ -71,9 +71,7 @@ export function AppLayout() {
       <header className="sticky top-0 z-40 w-full bg-body/95 border-b border-divider/60 shadow-[0_2px_14px_-4px_rgba(29,25,23,0.06)]">
         <div className="w-full max-w-[1260px] mx-auto px-5 sm:px-8 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-7">
-            <Link to="/app" aria-label="acadhub dashboard">
-              <BrandLogo size="sm" />
-            </Link>
+            <BrandLink size="sm" />
 
             <nav className="hidden lg:flex items-center gap-1 text-sm" aria-label="Student App Navigation">
               {APP_NAV.map((item) => (

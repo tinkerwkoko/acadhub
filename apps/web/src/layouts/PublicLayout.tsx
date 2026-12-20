@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router';
-import { BrandLogo } from '../components/BrandLogo';
+import { BrandLink } from '../components/BrandLogo';
 import { useSession } from '../context/SessionContext';
 
 const PUBLIC_NAV = [
@@ -18,9 +18,7 @@ export function PublicLayout() {
     <div className="min-h-screen flex flex-col bg-body text-ink">
       <header className="sticky top-0 z-40 w-full bg-body/95 border-b border-divider/60 shadow-[0_2px_14px_-4px_rgba(29,25,23,0.06)]">
         <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-5 flex items-center justify-between gap-6">
-          <Link to="/" aria-label="acadhub home">
-            <BrandLogo />
-          </Link>
+          <BrandLink />
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium" aria-label="Public site pages">
             {PUBLIC_NAV.map((item) => (
@@ -89,10 +87,10 @@ export function PublicLayout() {
 
       <footer className="w-full bg-oat py-12 mt-auto">
         <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 text-xs text-slateWarm">
-          <div className="flex items-center gap-3">
-            <span className="font-bold text-base tracking-[-0.03em] text-ink">acadhub</span>
-            <span>A calm study platform built for university students.</span>
-          </div>
+          <BrandLink
+            size="sm"
+            tagline="A calm study platform built for university students."
+          />
           <div className="flex flex-wrap items-center gap-6">
             <Link to="/about" className="hover:text-ink">About</Link>
             <Link to="/courses" className="hover:text-ink">Courses</Link>
