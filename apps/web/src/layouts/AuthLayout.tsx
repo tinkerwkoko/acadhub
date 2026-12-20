@@ -1,5 +1,5 @@
 import { Link, Outlet } from 'react-router';
-import { BrandLogo } from '../components/BrandLogo';
+import { BrandLink } from '../components/BrandLogo';
 import { FloatingInkField } from '../components/FloatingInkField';
 
 interface AuthLayoutProps {
@@ -11,9 +11,7 @@ export function AuthLayout({ variant = 'auth', maxWidthClass = 'max-w-[560px]' }
   return (
     <div className="min-h-screen bg-body flex flex-col justify-between relative overflow-hidden">
       <div className="w-full max-w-[1360px] mx-auto px-6 py-6 flex items-center justify-between relative z-20">
-        <Link to="/" aria-label="acadhub home">
-          <BrandLogo />
-        </Link>
+        <BrandLink />
         <Link to="/faq" className="text-xs font-semibold text-slateWarm hover:text-ink">
           Need help?
         </Link>

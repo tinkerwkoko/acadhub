@@ -434,4 +434,66 @@ describe('Courses, Topics & Exam Timetable frontend helpers', () => {
     expect(modalSource).toContain('Other Programme Courses');
     expect(modalSource).toContain('Course not in list? Enter manually');
   });
+
+  it('requires explicit confirmation before dropping a course and preserves state on cancel or failure', () => {
+    const coursesPageSource = readFileSync(
+      resolve(process.cwd(), 'src/features/courses/CoursesPage.tsx'),
+      'utf8'
+    );
+    const dropDialogSource = readFileSync(
+      resolve(process.cwd(), 'src/components/DropCourseConfirmDialog.tsx'),
+      'utf8'
+    );
+
+    // CoursesPage opens confirmation dialog instead of calling apiClient.dropCourse directly on card click
+    expect(coursesPageSource).toContain('DropCourseConfirmDialog');
+    expect(coursesPageSource).toContain('handleRequestDrop(c)');
+    expect(coursesPageSource).toContain('handleConfirmDrop');
+    expect(coursesPageSource).not.toContain('onClick={() => void handleDrop(c)}');
+
+    // Dialog displays explicit title, course code/title, retention copy, Cancel, Drop Course, and error alert
+    expect(dropDialogSource).toContain('Drop this course?');
+    expect(dropDialogSource).toContain('Are you sure you want to drop');
+    expect(dropDialogSource).toContain('Cancel');
+    expect(dropDialogSource).toContain('Drop Course');
+    expect(dropDialogSource).toContain('role="dialog"');
+    expect(dropDialogSource).toContain('role="alert"');
+    expect(dropDialogSource).toContain('disabled={submitting}');
+  });
+
+  it('navigates to the public landing page (/) from the shared AcadHub brand link across authenticated, onboarding, and public layouts', () => {
+    const brandLogoSource = readFileSync(
+      resolve(process.cwd(), 'src/components/BrandLogo.tsx'),
+      'utf8'
+    );
+    const appLayoutSource = readFileSync(
+      resolve(process.cwd(), 'src/layouts/AppLayout.tsx'),
+      'utf8'
+    );
+    const authLayoutSource = readFileSync(
+      resolve(process.cwd(), 'src/layouts/AuthLayout.tsx'),
+      'utf8'
+    );
+    const publicLayoutSource = readFileSync(
+      resolve(process.cwd(), 'src/layouts/PublicLayout.tsx'),
+      'utf8'
+    );
+
+    // Canonical brand link always targets '/' without invoking signOut or clearing session
+    expect(brandLogoSource).toContain("export const BRAND_HOME_PATH = '/'");
+    expect(brandLogoSource).toContain('to={BRAND_HOME_PATH}');
+    expect(brandLogoSource).not.toContain('signOut');
+    expect(brandLogoSource).not.toContain('localStorage');
+
+    // Authenticated AppLayout (Dashboard, Courses, Course Detail, Settings, etc.) uses BrandLink -> '/'
+    expect(appLayoutSource).toContain('<BrandLink size="sm" />');
+    expect(appLayoutSource).not.toContain('to="/app" aria-label="acadhub dashboard"');
+
+    // Auth & Onboarding layout uses BrandLink -> '/'
+    expect(authLayoutSource).toContain('<BrandLink />');
+
+    // Public layout header and footer brand write-up both use BrandLink -> '/'
+    expect(publicLayoutSource).toContain('<BrandLink />');
+    expect(publicLayoutSource).toContain('tagline="A calm study platform built for university students."');
+  });
 });

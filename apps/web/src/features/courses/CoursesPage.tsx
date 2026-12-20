@@ -11,6 +11,10 @@ import {
   type EnrolledCourseWithProgress,
   type ExamEntryApiResponse
 } from '../../lib/apiClient';
+import {
+  DropCourseConfirmDialog,
+  type DropCourseTarget
+} from '../../components/DropCourseConfirmDialog';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { formatApiErrorForUi, toAcademicLevel } from '../onboarding/onboardingController';
 import {
@@ -61,6 +65,8 @@ export function CoursesPage() {
   const [busyExamId, setBusyExamId] = useState<string | null>(null);
 
   const [busyOfferingId, setBusyOfferingId] = useState<string | null>(null);
+  const [dropCandidate, setDropCandidate] = useState<DropCourseTarget | null>(null);
+  const [dropError, setDropError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [catalogReloadTick, setCatalogReloadTick] = useState(0);
 
@@ -165,10 +171,30 @@ export function CoursesPage() {
     [busyOfferingId, syncEnrolledCourses, refreshProfile, showToast]
   );
 
-  const handleDrop = useCallback(
-    async (course: EnrolledCourseWithProgress) => {
+  const handleRequestDrop = useCallback(
+    (course: EnrolledCourseWithProgress) => {
+      if (busyOfferingId) return;
+      setDropError(null);
+      setDropCandidate({
+        courseOfferingId: course.courseOfferingId,
+        courseCode: course.courseCode,
+        title: course.title
+      });
+    },
+    [busyOfferingId]
+  );
+
+  const handleCancelDrop = useCallback(() => {
+    if (busyOfferingId) return;
+    setDropCandidate(null);
+    setDropError(null);
+  }, [busyOfferingId]);
+
+  const handleConfirmDrop = useCallback(
+    async (course: DropCourseTarget) => {
       if (busyOfferingId) return;
       setBusyOfferingId(course.courseOfferingId);
+      setDropError(null);
       setActionError(null);
       try {
         await apiClient.dropCourse(course.courseOfferingId);
@@ -176,11 +202,11 @@ export function CoursesPage() {
           prev.filter((item) => item.courseOfferingId !== course.courseOfferingId)
         );
         void refreshProfile();
+        setDropCandidate(null);
         showToast(`Removed ${course.courseCode} from your courses`);
       } catch (err) {
         const msg = formatApiErrorForUi(err).error;
-        setActionError(msg);
-        showToast(msg);
+        setDropError(msg);
       } finally {
         setBusyOfferingId(null);
       }
@@ -313,10 +339,11 @@ export function CoursesPage() {
                     <button
                       type="button"
                       disabled={isDropping}
-                      onClick={() => void handleDrop(c)}
+                      aria-label={`Drop ${c.courseCode}`}
+                      onClick={() => handleRequestDrop(c)}
                       className="px-3.5 py-2.5 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                     >
-                      {isDropping ? 'Dropping...' : 'Drop'}
+                      Drop Course
                     </button>
                   </div>
                 </div>
@@ -578,6 +605,14 @@ export function CoursesPage() {
           </div>
         )}
       </section>
+
+      <DropCourseConfirmDialog
+        course={dropCandidate}
+        submitting={Boolean(dropCandidate && busyOfferingId === dropCandidate.courseOfferingId)}
+        error={dropError}
+        onCancel={handleCancelDrop}
+        onConfirm={(course) => void handleConfirmDrop(course)}
+      />
 
       <ExamTimetableModal
         open={modalOpen}
