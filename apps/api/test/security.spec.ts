@@ -12,8 +12,10 @@ import {
   ALLOWED_CORS_HEADERS,
   configureApiApp,
   createFastifyLoggerOptions,
+  JSON_BODY_LIMIT_BYTES,
   LOG_REDACT_PATHS
 } from '../src/app.factory';
+import { API_ERROR_CODES } from '../src/common/api-errors';
 import { formatSafeBootstrapError } from '../src/common/bootstrap-error';
 import { GlobalExceptionFilter } from '../src/common/global-exception.filter';
 import {
@@ -760,5 +762,117 @@ describe('AcadHub API Security & Reliability Hardening', () => {
     expect(formatSafeBootstrapError('raw-secret-rejection')).toBe('Unknown startup error');
     expect(formatSafeBootstrapError({ password: 'secret' })).toBe('Unknown startup error');
     expect(formatSafeBootstrapError(new Error('   '))).toBe('Unknown startup error');
+  });
+
+  it('enforces a scoped 128 KiB JSON body limit before Zod validation without shrinking the global non-JSON limit', async () => {
+    expect(JSON_BODY_LIMIT_BYTES).toBe(128 * 1024);
+
+    // Fastify global bodyLimit remains default (1 MiB) so future multipart/file parsers are unaffected.
+    const fastifyInstance = app.getHttpAdapter().getInstance();
+    expect(fastifyInstance.initialConfig.bodyLimit).toBe(1024 * 1024);
+
+    const token = await signToken(USER_A_ID, 'ada@acadhub.study');
+
+    // 1. Oversized onboarding JSON payload (> 128 KiB, e.g. thousands of invalid array elements)
+    //    is rejected with standardized 413 PAYLOAD_TOO_LARGE before Zod runs.
+    const oversizedArrayPayload = JSON.stringify({
+      institutionId: '22222222-2222-4222-8222-222222222222',
+      departmentId: '33333333-3333-4333-8333-333333333333',
+      programmeId: '44444444-4444-4444-8444-444444444444',
+      academicLevel: '300L',
+      activeSemester: 'first',
+      courseOfferingIds: Array.from({ length: 20_000 }, () => 'not-a-uuid')
+    });
+    expect(Buffer.byteLength(oversizedArrayPayload, 'utf8')).toBeGreaterThan(
+      JSON_BODY_LIMIT_BYTES
+    );
+
+    const oversizedOnboardingRes = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json'
+      },
+      payload: oversizedArrayPayload
+    });
+    expect(oversizedOnboardingRes.statusCode).toBe(413);
+    const onboardingReqId = oversizedOnboardingRes.headers['x-request-id'];
+    expect(typeof onboardingReqId).toBe('string');
+    expect(String(onboardingReqId).length).toBeGreaterThan(0);
+    expect(oversizedOnboardingRes.json()).toEqual({
+      statusCode: 413,
+      error: 'Payload Too Large',
+      code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+      message: 'Request body is too large',
+      requestId: onboardingReqId
+    });
+
+    // 2. Oversized JSON on PATCH /api/v1/profile/me (with charset parameter on Content-Type)
+    //    is also rejected with 413 PAYLOAD_TOO_LARGE.
+    const oversizedProfilePayload = JSON.stringify({
+      fullName: 'A'.repeat(JSON_BODY_LIMIT_BYTES + 1024)
+    });
+    const oversizedProfileRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/profile/me',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json; charset=utf-8'
+      },
+      payload: oversizedProfilePayload
+    });
+    expect(oversizedProfileRes.statusCode).toBe(413);
+    expect(oversizedProfileRes.json()).toMatchObject({
+      statusCode: 413,
+      code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+      requestId: oversizedProfileRes.headers['x-request-id']
+    });
+
+    // 3. Smaller invalid onboarding array (21 UUIDs, well under 128 KiB) still reaches Zod
+    //    and returns standardized 400 VALIDATION_ERROR.
+    const twentyOneUuids = Array.from(
+      { length: 21 },
+      (_, idx) => `55555555-5555-4555-8555-${String(idx + 1).padStart(12, '0')}`
+    );
+    const overMaxZodRes = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profile/onboarding',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json'
+      },
+      payload: {
+        institutionId: '22222222-2222-4222-8222-222222222222',
+        departmentId: '33333333-3333-4333-8333-333333333333',
+        programmeId: '44444444-4444-4444-8444-444444444444',
+        academicLevel: '300L',
+        activeSemester: 'first',
+        courseOfferingIds: twentyOneUuids
+      }
+    });
+    expect(overMaxZodRes.statusCode).toBe(400);
+    expect(overMaxZodRes.json()).toMatchObject({
+      statusCode: 400,
+      code: API_ERROR_CODES.VALIDATION_ERROR
+    });
+
+    // 4. Legitimate JSON payload within 128 KiB (e.g. valid PATCH /api/v1/profile/me with
+    //    normal fields) is NOT blocked by the 128 KiB parser limit.
+    const validSmallPayload = JSON.stringify({
+      fullName: 'Adaeze Okafor',
+      preferredSlot: 'Weekday Evenings'
+    });
+    expect(Buffer.byteLength(validSmallPayload, 'utf8')).toBeLessThan(JSON_BODY_LIMIT_BYTES);
+    const validRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/profile/me',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json'
+      },
+      payload: validSmallPayload
+    });
+    expect(validRes.statusCode).not.toBe(413);
   });
 });
