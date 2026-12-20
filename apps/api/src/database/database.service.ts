@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool, PoolClient } from 'pg';
+import { isFatalConnectionError } from '../common/api-errors';
 import {
   API_ENV_CONFIG,
   DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS,
@@ -10,6 +11,12 @@ import type { AuthenticatedUser } from '../modules/auth/auth.types';
 import { databaseSchema, type DatabaseSchema } from './schema';
 
 export const DATABASE_POOL = Symbol('DATABASE_POOL');
+export const DEFAULT_READINESS_TIMEOUT_MS = 3_000;
+
+export interface DatabaseReadinessResult {
+  status: 'ok' | 'unavailable';
+  latencyMs: number;
+}
 
 export type UserScopedDatabase = NodePgDatabase<DatabaseSchema>;
 
@@ -98,6 +105,12 @@ export class DatabaseService implements OnApplicationShutdown {
             'Failed to roll back user-scoped database transaction; destroying pooled connection.'
           );
         }
+        if (!releaseError && isFatalConnectionError(err)) {
+          releaseError =
+            err instanceof Error
+              ? err
+              : new Error('User-scoped transaction failed with a connection or timeout error.');
+        }
       } else {
         // BEGIN itself failed (e.g. broken socket or timeout); discard the pooled client
         // rather than returning a potentially unhealthy connection to the pool.
@@ -162,6 +175,12 @@ export class DatabaseService implements OnApplicationShutdown {
             'Failed to roll back anonymous read-only transaction; destroying pooled connection.'
           );
         }
+        if (!releaseError && isFatalConnectionError(err)) {
+          releaseError =
+            err instanceof Error
+              ? err
+              : new Error('Anonymous transaction failed with a connection or timeout error.');
+        }
       } else {
         // BEGIN READ ONLY itself failed before the transaction started; destroy the pooled client.
         releaseError =
@@ -178,6 +197,98 @@ export class DatabaseService implements OnApplicationShutdown {
         client.release(releaseError);
       } else {
         client.release();
+      }
+    }
+  }
+
+  /**
+   * Bounded, least-privilege readiness probe (`BEGIN READ ONLY` + `SET LOCAL ROLE anon`
+   * + `SELECT 1`) used by `GET /api/v1/health/ready`. Never hangs past `timeoutMs` and
+   * never exposes raw PostgreSQL errors, hostnames, or credentials.
+   */
+  async checkReadiness(
+    timeoutMs: number = DEFAULT_READINESS_TIMEOUT_MS
+  ): Promise<DatabaseReadinessResult> {
+    const startedAt = Date.now();
+    if (this.closed) {
+      return { status: 'unavailable', latencyMs: 0 };
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+
+    const probePromise = (async (): Promise<DatabaseReadinessResult> => {
+      let client: PoolClient | undefined;
+      let inTransaction = false;
+      let releaseError: Error | undefined;
+
+      try {
+        client = await this.pool.connect();
+        if (timedOut) {
+          releaseError = new Error('Database readiness probe timed out before query execution.');
+          return { status: 'unavailable', latencyMs: Date.now() - startedAt };
+        }
+
+        await client.query('BEGIN READ ONLY');
+        inTransaction = true;
+        await client.query('SET LOCAL ROLE anon');
+        await client.query("SELECT set_config('statement_timeout', $1, true)", [
+          String(timeoutMs)
+        ]);
+        await client.query('SELECT 1');
+        await client.query('COMMIT');
+        inTransaction = false;
+
+        return { status: 'ok', latencyMs: Date.now() - startedAt };
+      } catch (err) {
+        if (client && inTransaction) {
+          try {
+            await client.query('ROLLBACK');
+          } catch (rollbackErr) {
+            releaseError =
+              rollbackErr instanceof Error
+                ? rollbackErr
+                : new Error('Readiness probe rollback failed.');
+          }
+        }
+        if (client && (!inTransaction || isFatalConnectionError(err))) {
+          releaseError =
+            releaseError ??
+            (err instanceof Error ? err : new Error('Database readiness probe failed.'));
+        }
+        const safeCode =
+          err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : 'UNKNOWN';
+        this.logger.error(`Database readiness check failed (code=${safeCode}).`);
+        return { status: 'unavailable', latencyMs: Date.now() - startedAt };
+      } finally {
+        if (client) {
+          if (releaseError) {
+            client.release(releaseError);
+          } else {
+            client.release();
+          }
+        }
+      }
+    })();
+
+    const timeoutPromise = new Promise<DatabaseReadinessResult>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        this.logger.error(`Database readiness check timed out after ${timeoutMs}ms.`);
+        resolve({ status: 'unavailable', latencyMs: Date.now() - startedAt });
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') {
+        timer.unref();
+      }
+    });
+
+    try {
+      return await Promise.race([probePromise, timeoutPromise]);
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
       }
     }
   }

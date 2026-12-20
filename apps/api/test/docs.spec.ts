@@ -140,6 +140,8 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/academic/programmes',
       '/api/v1/auth/me',
       '/api/v1/health',
+      '/api/v1/health/live',
+      '/api/v1/health/ready',
       '/api/v1/pods',
       '/api/v1/pods/{podId}',
       '/api/v1/pods/{podId}/join',
@@ -159,6 +161,8 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
 
     // Public endpoints require no auth; protected endpoints require supabase-jwt
     expect(spec.paths['/api/v1/health']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/health/live']?.get?.security).toBeUndefined();
+    expect(spec.paths['/api/v1/health/ready']?.get?.security).toBeUndefined();
     expect(spec.paths['/api/v1/academic/institutions']?.get?.security).toBeUndefined();
     expect(spec.paths['/api/v1/academic/departments']?.get?.security).toBeUndefined();
     expect(spec.paths['/api/v1/academic/programmes']?.get?.security).toBeUndefined();
