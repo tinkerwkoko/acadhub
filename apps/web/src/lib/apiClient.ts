@@ -296,6 +296,162 @@ export interface DeleteExamApiResponse {
   id: string;
 }
 
+export interface LibraryBookmarkItem {
+  topicId: string;
+  topicTitle: string;
+  topicSortOrder: number;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  createdAt: string;
+}
+
+export interface LibraryNoteItem {
+  id: string;
+  topicId: string;
+  topicTitle: string;
+  topicSortOrder: number;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryMaterialItem {
+  id: string;
+  canonicalCourseId: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  mimeType: string;
+  fileSizeBytes: number;
+  offlineTtlDays: number;
+  downloadAvailable: boolean;
+  createdAt: string;
+}
+
+export interface LibraryOverviewSummary {
+  bookmarkedTopicCount: number;
+  personalNoteCount: number;
+  availableMaterialCount: number;
+  enrolledCourseCount: number;
+}
+
+export interface LibraryOverviewResponse {
+  summary: LibraryOverviewSummary;
+  bookmarks: LibraryBookmarkItem[];
+  notes: LibraryNoteItem[];
+  materials: LibraryMaterialItem[];
+}
+
+export interface DeleteLibraryItemResponse {
+  id: string;
+  removed: boolean;
+}
+
+export interface PodAuthorSummary {
+  id: string;
+  fullName: string;
+  firstName: string;
+  studyTier: StudyTierApi;
+}
+
+export interface PodSharedLinkItem {
+  id: string;
+  podId: string;
+  title: string;
+  url: string;
+  description: string | null;
+  sharedBy: PodAuthorSummary;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PodSharedNoteItem {
+  id: string;
+  podId: string;
+  title: string;
+  content: string;
+  author: PodAuthorSummary;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PodSharedMaterialItem {
+  id: string;
+  podId: string;
+  materialId: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  mimeType: string;
+  fileSizeBytes: number;
+  offlineTtlDays: number;
+  downloadAvailable: boolean;
+  topicId: string | null;
+  topicTitle: string | null;
+  note: string | null;
+  sharedBy: PodAuthorSummary;
+  canRemove: boolean;
+  createdAt: string;
+}
+
+export interface PodAvailableCourseMaterial {
+  id: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  fileSizeBytes: number;
+  downloadAvailable: boolean;
+  alreadyShared: boolean;
+}
+
+export interface ListPodMaterialsResponse {
+  items: PodSharedMaterialItem[];
+  availableCourseMaterials: PodAvailableCourseMaterial[];
+}
+
+export interface PodMessageReplySummary {
+  id: string;
+  senderName: string;
+  bodyPreview: string;
+}
+
+export interface PodMessageItem {
+  id: string;
+  podId: string;
+  threadId: string;
+  kind: 'text' | 'voice_note';
+  body: string;
+  sender: PodAuthorSummary;
+  isMine: boolean;
+  replyTo: PodMessageReplySummary | null;
+  createdAt: string;
+}
+
+export interface ListPodMessagesResponse {
+  threadId: string;
+  items: PodMessageItem[];
+  hasMoreOlder: boolean;
+  nextBeforeCursor: {
+    createdAt: string;
+    id: string;
+  } | null;
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -829,6 +985,257 @@ export function createApiClient(deps: ApiClientDeps) {
       return request<DeleteExamApiResponse>(`/api/v1/exams/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         auth: true
+      });
+    },
+
+    // --- Library: Bookmarks, Personal Topic Notes & Published Materials ---
+
+    fetchLibraryOverview(signal?: AbortSignal): Promise<LibraryOverviewResponse> {
+      return request<LibraryOverviewResponse>('/api/v1/library/overview', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    addTopicBookmark(topicId: string): Promise<LibraryBookmarkItem> {
+      return request<LibraryBookmarkItem>('/api/v1/library/bookmarks', {
+        method: 'POST',
+        auth: true,
+        body: { topicId }
+      });
+    },
+
+    removeTopicBookmark(topicId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/library/bookmarks/${encodeURIComponent(topicId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async listTopicNotes(params?: {
+      topicId?: string;
+      courseSlug?: string;
+      signal?: AbortSignal;
+    }): Promise<LibraryNoteItem[]> {
+      const res = await request<{ items: LibraryNoteItem[] }>('/api/v1/library/notes', {
+        method: 'GET',
+        auth: true,
+        query: {
+          topicId: params?.topicId,
+          courseSlug: params?.courseSlug
+        },
+        signal: params?.signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createTopicNote(payload: {
+      topicId: string;
+      title: string;
+      content: string;
+    }): Promise<LibraryNoteItem> {
+      return request<LibraryNoteItem>('/api/v1/library/notes', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updateTopicNote(
+      noteId: string,
+      payload: { title?: string; content?: string }
+    ): Promise<LibraryNoteItem> {
+      return request<LibraryNoteItem>(`/api/v1/library/notes/${encodeURIComponent(noteId)}`, {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    deleteTopicNote(noteId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/library/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    // --- Course Pod Workspace: Materials, Links, Notes & Paginated Messaging ---
+
+    fetchPodMaterials(podId: string, signal?: AbortSignal): Promise<ListPodMaterialsResponse> {
+      return request<ListPodMaterialsResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    sharePodMaterial(
+      podId: string,
+      payload: { materialId: string; topicId?: string | null; note?: string | null }
+    ): Promise<PodSharedMaterialItem> {
+      return request<PodSharedMaterialItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    removePodSharedMaterial(
+      podId: string,
+      sharedMaterialId: string
+    ): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials/${encodeURIComponent(sharedMaterialId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPodLinks(podId: string, signal?: AbortSignal): Promise<PodSharedLinkItem[]> {
+      const res = await request<{ items: PodSharedLinkItem[] }>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createPodLink(
+      podId: string,
+      payload: { title: string; url: string; description?: string | null }
+    ): Promise<PodSharedLinkItem> {
+      return request<PodSharedLinkItem>(`/api/v1/pods/${encodeURIComponent(podId)}/links`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updatePodLink(
+      podId: string,
+      linkId: string,
+      payload: { title?: string; url?: string; description?: string | null }
+    ): Promise<PodSharedLinkItem> {
+      return request<PodSharedLinkItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links/${encodeURIComponent(linkId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodLink(podId: string, linkId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links/${encodeURIComponent(linkId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPodNotes(podId: string, signal?: AbortSignal): Promise<PodSharedNoteItem[]> {
+      const res = await request<{ items: PodSharedNoteItem[] }>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createPodNote(
+      podId: string,
+      payload: { title: string; content: string }
+    ): Promise<PodSharedNoteItem> {
+      return request<PodSharedNoteItem>(`/api/v1/pods/${encodeURIComponent(podId)}/notes`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updatePodNote(
+      podId: string,
+      noteId: string,
+      payload: { title?: string; content?: string }
+    ): Promise<PodSharedNoteItem> {
+      return request<PodSharedNoteItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodNote(podId: string, noteId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchPodMessages(
+      podId: string,
+      params?: {
+        limit?: number;
+        beforeCreatedAt?: string;
+        beforeId?: string;
+        afterCreatedAt?: string;
+        signal?: AbortSignal;
+      }
+    ): Promise<ListPodMessagesResponse> {
+      return request<ListPodMessagesResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages`,
+        {
+          method: 'GET',
+          auth: true,
+          query: {
+            limit: params?.limit,
+            beforeCreatedAt: params?.beforeCreatedAt,
+            beforeId: params?.beforeId,
+            afterCreatedAt: params?.afterCreatedAt
+          },
+          signal: params?.signal
+        }
+      );
+    },
+
+    sendPodMessage(
+      podId: string,
+      payload: { body: string; replyToMessageId?: string | null }
+    ): Promise<PodMessageItem> {
+      return request<PodMessageItem>(`/api/v1/pods/${encodeURIComponent(podId)}/messages`, {
+        method: 'POST',
+        auth: true,
+        body: payload
       });
     }
   };

@@ -1,8 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Lock, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bookmark,
+  BookOpen,
+  CheckCircle2,
+  Download,
+  FileText,
+  HardDrive,
+  Lock,
+  Pencil,
+  RefreshCw,
+  StickyNote,
+  Trash2,
+  X
+} from 'lucide-react';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
 import { useSession } from '../../context/SessionContext';
+import {
+  apiClient,
+  isApiConfigured,
+  type LibraryBookmarkItem,
+  type LibraryMaterialItem,
+  type LibraryNoteItem
+} from '../../lib/apiClient';
 import {
   clearOfflineMaterialsForUser,
   type OfflineMaterialRecord
@@ -12,38 +33,69 @@ import {
   listOfflineMaterialsForUser,
   removeOfflineMaterialForUser
 } from '../../lib/offlineMaterialsService';
+import { formatApiErrorForUi } from '../onboarding/onboardingController';
+import {
+  buildLibraryShelfView,
+  formatBytesReadable,
+  formatShortDate,
+  validateTopicNoteForm,
+  type LibraryFilterKey
+} from './libraryController';
+
+const FILTER_TABS: ReadonlyArray<{ key: LibraryFilterKey; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'past_question', label: 'Past Papers' },
+  { key: 'topic_note', label: 'Topic Notes' },
+  { key: 'bookmarked', label: 'Bookmarked' },
+  { key: 'saved_offline', label: 'Saved Offline' }
+];
 
 export function LibraryPage() {
-  const { profile, clearSavedFiles, showToast } = useSession();
-  const [filter, setFilter] = useState<'all' | 'past_question' | 'topic_note' | 'bookmarked'>('all');
-  const [records, setRecords] = useState<OfflineMaterialRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { isAuthenticated, authLoading, profile, clearSavedFiles, showToast } = useSession();
+  const [filter, setFilter] = useState<LibraryFilterKey>('all');
+
+  const [offlineRecords, setOfflineRecords] = useState<OfflineMaterialRecord[]>([]);
+  const [offlineLoading, setOfflineLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
+
+  const [bookmarks, setBookmarks] = useState<LibraryBookmarkItem[]>([]);
+  const [notes, setNotes] = useState<LibraryNoteItem[]>([]);
+  const [materials, setMaterials] = useState<LibraryMaterialItem[]>([]);
+  const [apiLoading, setApiLoading] = useState<boolean>(isApiConfigured);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
   const [activeRecord, setActiveRecord] = useState<OfflineMaterialRecord | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const loadOfflineShelf = useCallback(async () => {
     if (!profile.id) {
-      setRecords([]);
-      setLoading(false);
+      setOfflineRecords([]);
+      setOfflineLoading(false);
       return;
     }
     if (typeof indexedDB === 'undefined') {
-      setStorageError('Offline storage (IndexedDB) is unavailable in this browser.');
-      setRecords([]);
-      setLoading(false);
+      setStorageError('Offline storage is unavailable in this browser window.');
+      setOfflineRecords([]);
+      setOfflineLoading(false);
       return;
     }
-    setLoading(true);
+    setOfflineLoading(true);
     setStorageError(null);
     try {
       const items = await listOfflineMaterialsForUser({ userId: profile.id });
-      setRecords(items);
+      setOfflineRecords(items);
     } catch {
       setStorageError('Unable to read your offline library from device storage.');
-      setRecords([]);
+      setOfflineRecords([]);
     } finally {
-      setLoading(false);
+      setOfflineLoading(false);
     }
   }, [profile.id]);
 
@@ -51,19 +103,56 @@ export function LibraryPage() {
     void loadOfflineShelf();
   }, [loadOfflineShelf]);
 
-  const visible = records.filter((item) => {
-    if (filter === 'all') return true;
-    if (filter === 'bookmarked') return item.bookmarked;
-    return item.kind === filter;
-  });
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    if (!isApiConfigured) {
+      setApiLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setApiLoading(true);
+    setApiError(null);
+
+    apiClient
+      .fetchLibraryOverview(controller.signal)
+      .then((overview) => {
+        if (controller.signal.aborted) return;
+        setBookmarks(overview.bookmarks);
+        setNotes(overview.notes);
+        setMaterials(overview.materials);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setApiError(formatApiErrorForUi(err).error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setApiLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [authLoading, isAuthenticated, profile.id, reloadTick]);
+
+  const shelf = useMemo(
+    () =>
+      buildLibraryShelfView({
+        filter,
+        offlineRecords,
+        materials,
+        notes,
+        bookmarks
+      }),
+    [filter, offlineRecords, materials, notes, bookmarks]
+  );
 
   const totalMb = (
-    records.reduce((sum, f) => sum + f.sizeBytes, 0) /
+    offlineRecords.reduce((sum, f) => sum + f.sizeBytes, 0) /
     (1024 * 1024)
   ).toFixed(1);
-  const bookmarkedCount = records.filter((f) => f.bookmarked).length;
 
-  const handleRemoveOne = async (record: OfflineMaterialRecord) => {
+  const handleRemoveOffline = async (record: OfflineMaterialRecord) => {
     if (!profile.id || busyId) return;
     setBusyId(record.materialId);
     try {
@@ -71,7 +160,7 @@ export function LibraryPage() {
         userId: profile.id,
         materialId: record.materialId
       });
-      setRecords((prev) => prev.filter((item) => item.materialId !== record.materialId));
+      setOfflineRecords((prev) => prev.filter((item) => item.materialId !== record.materialId));
       setActiveRecord((curr) => (curr?.materialId === record.materialId ? null : curr));
       showToast(`Removed offline copy of ${record.title}`);
     } finally {
@@ -79,81 +168,169 @@ export function LibraryPage() {
     }
   };
 
-  const handleClearAll = async () => {
+  const handleClearAllOffline = async () => {
     if (!profile.id) return;
     try {
       await clearOfflineMaterialsForUser(profile.id);
     } catch {
       // Ignore restricted storage contexts
     }
-    setRecords([]);
+    setOfflineRecords([]);
     setActiveRecord(null);
     clearSavedFiles();
   };
 
+  const handleRemoveBookmark = async (bookmark: LibraryBookmarkItem) => {
+    if (busyId) return;
+    setBusyId(bookmark.topicId);
+    try {
+      await apiClient.removeTopicBookmark(bookmark.topicId);
+      setBookmarks((prev) => prev.filter((item) => item.topicId !== bookmark.topicId));
+      showToast(`Removed bookmark for ${bookmark.topicTitle}`);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStartEditNote = (note: LibraryNoteItem) => {
+    setEditingNoteId(note.id);
+    setEditTitle(note.title);
+    setEditContent(note.content);
+    setEditError(null);
+  };
+
+  const handleSaveNoteEdit = async (e: React.FormEvent, noteId: string) => {
+    e.preventDefault();
+    if (savingEdit) return;
+    const validated = validateTopicNoteForm({ title: editTitle, content: editContent });
+    if (!validated.ok) {
+      setEditError(validated.error);
+      return;
+    }
+
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updated = await apiClient.updateTopicNote(noteId, {
+        title: validated.title,
+        content: validated.content
+      });
+      setNotes((prev) => prev.map((item) => (item.id === noteId ? updated : item)));
+      setEditingNoteId(null);
+      showToast('Updated your personal note');
+    } catch (err) {
+      setEditError(formatApiErrorForUi(err).error);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteNote = async (note: LibraryNoteItem) => {
+    if (busyId) return;
+    setBusyId(note.id);
+    try {
+      await apiClient.deleteTopicNote(note.id);
+      setNotes((prev) => prev.filter((item) => item.id !== note.id));
+      if (editingNoteId === note.id) {
+        setEditingNoteId(null);
+      }
+      showToast(`Deleted note "${note.title}"`);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const loadingAny = offlineLoading || apiLoading;
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold text-ink">My Library</h1>
-          <p className="text-sm text-slateWarm mt-1">
-            Authorized course materials saved privately to your account on this device for offline reading.
+        <div className="space-y-1">
+          <h1 className="font-serif text-3xl font-semibold text-ink tracking-tight">My Library</h1>
+          <p className="text-sm text-slateWarm leading-relaxed max-w-2xl">
+            Your private shelf for saved offline materials, bookmarked syllabus topics, and personal study notes.
           </p>
         </div>
-        {records.length > 0 ? (
+        {offlineRecords.length > 0 ? (
           <button
             type="button"
-            onClick={() => void handleClearAll()}
-            className="px-4 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+            onClick={() => void handleClearAllOffline()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer transition-colors"
           >
-            {totalMb} MB on device · Clear offline files
+            <Trash2 size={14} aria-hidden="true" />
+            <span>{totalMb} MB on device · Clear offline files</span>
           </button>
         ) : null}
       </div>
 
-      {/* 3 Real Summary Cards */}
+      {/* 3 Real User Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="card-soft-wine p-6">
-          <p className="text-xs font-bold uppercase text-wineSoftInk">Saved Offline</p>
-          <p className="mt-2 font-serif text-3xl font-semibold text-wineSoftInk">
-            {loading ? '—' : `${records.length} ${records.length === 1 ? 'file' : 'files'}`}
+        <div className="card-soft-wine p-6 space-y-1.5">
+          <div className="flex items-center justify-between text-wineSoftInk">
+            <p className="text-xs font-bold uppercase tracking-wider">Saved Offline</p>
+            <HardDrive size={16} aria-hidden="true" />
+          </div>
+          <p className="font-serif text-3xl font-semibold text-wineSoftInk">
+            {offlineLoading
+              ? '...'
+              : `${offlineRecords.length} ${offlineRecords.length === 1 ? 'file' : 'files'}`}
           </p>
-          <p className="text-xs text-wineSoftInk/80 mt-1">
-            Private to your account · expires automatically after 60 days
+          <p className="text-xs text-wineSoftInk/80 leading-relaxed">
+            Stored privately on this device for up to 60 days.
           </p>
         </div>
-        <div className="card-float p-6">
-          <p className="text-xs font-bold uppercase text-stoneWarm">Pilot Access</p>
-          <p className="mt-2 font-serif text-3xl font-semibold text-ink">All open</p>
-          <p className="text-xs text-slateWarm mt-1">3 free courses per semester post-pilot</p>
-        </div>
-        <div className="card-float p-6">
-          <p className="text-xs font-bold uppercase text-stoneWarm">Bookmarked Topics</p>
-          <p className="mt-2 font-serif text-3xl font-semibold text-ink">
-            {loading ? '—' : `${bookmarkedCount} ${bookmarkedCount === 1 ? 'note' : 'notes'}`}
+
+        <div className="card-float p-6 space-y-1.5">
+          <div className="flex items-center justify-between text-stoneWarm">
+            <p className="text-xs font-bold uppercase tracking-wider">Personal Topic Notes</p>
+            <StickyNote size={16} aria-hidden="true" />
+          </div>
+          <p className="font-serif text-3xl font-semibold text-ink">
+            {apiLoading ? '...' : `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
           </p>
-          <p className="text-xs text-slateWarm mt-1">Quick return to topics you star while reading</p>
+          <p className="text-xs text-slateWarm leading-relaxed">
+            Private notes linked to your syllabus topics across devices.
+          </p>
+        </div>
+
+        <div className="card-float p-6 space-y-1.5">
+          <div className="flex items-center justify-between text-stoneWarm">
+            <p className="text-xs font-bold uppercase tracking-wider">Bookmarked Topics</p>
+            <Bookmark size={16} aria-hidden="true" />
+          </div>
+          <p className="font-serif text-3xl font-semibold text-ink">
+            {apiLoading
+              ? '...'
+              : `${bookmarks.length} ${bookmarks.length === 1 ? 'topic' : 'topics'}`}
+          </p>
+          <p className="text-xs text-slateWarm leading-relaxed">
+            Jump straight back to key syllabus topics anytime.
+          </p>
         </div>
       </div>
 
-      <div className="card-float p-6 space-y-4">
+      {/* Main Library Shelf */}
+      <div className="card-float p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold text-ink">Your Saved Offline Shelf</h2>
-          <div className="inline-flex bg-oat p-1 rounded-full text-xs">
-            {(
-              [
-                ['all', 'All'],
-                ['past_question', 'Past Papers'],
-                ['topic_note', 'Topic Notes'],
-                ['bookmarked', 'Bookmarked']
-              ] as const
-            ).map(([val, label]) => (
+          <h2 className="text-base font-bold text-ink">Saved Collection</h2>
+          <div
+            role="tablist"
+            aria-label="Filter library items"
+            className="flex flex-wrap items-center gap-1 bg-oat p-1 rounded-2xl sm:rounded-full text-xs"
+          >
+            {FILTER_TABS.map(({ key, label }) => (
               <button
-                key={val}
+                key={key}
                 type="button"
-                onClick={() => setFilter(val)}
-                className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${
-                  filter === val ? 'bg-wine text-white' : 'text-slateWarm'
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={`px-3 py-1.5 rounded-full font-semibold cursor-pointer transition-colors ${
+                  filter === key ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                 }`}
               >
                 {label}
@@ -163,71 +340,397 @@ export function LibraryPage() {
         </div>
 
         {storageError ? (
-          <div role="alert" className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink">
-            {storageError}
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
+          >
+            <span>{storageError}</span>
+            <button
+              type="button"
+              onClick={() => void loadOfflineShelf()}
+              className="inline-flex items-center gap-1 font-semibold text-wine underline cursor-pointer shrink-0"
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+              Retry
+            </button>
           </div>
-        ) : loading ? (
-          <div role="status" className="space-y-2.5">
-            {[1, 2].map((idx) => (
-              <div key={idx} className="p-4 rounded-xl bg-body h-16 animate-pulse motion-reduce:animate-none" />
+        ) : null}
+
+        {apiError ? (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
+          >
+            <span>{apiError}</span>
+            <button
+              type="button"
+              onClick={() => setReloadTick((v) => v + 1)}
+              className="inline-flex items-center gap-1 font-semibold text-wine underline cursor-pointer shrink-0"
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {loadingAny ? (
+          <div role="status" aria-live="polite" className="space-y-3">
+            <span className="sr-only">Loading your saved library...</span>
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="p-4 rounded-xl bg-body h-20 animate-pulse motion-reduce:animate-none"
+              />
             ))}
           </div>
-        ) : visible.length > 0 ? (
-          <div className="space-y-2.5">
-            {visible.map((item) => {
-              const daysLeft = getOfflineDaysRemaining(item);
-              const isRemoving = busyId === item.materialId;
-              return (
-                <div
-                  key={item.id}
-                  className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-wine">{item.courseCode}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
-                        Offline Ready ✓
-                      </span>
+        ) : shelf.totalVisibleCount > 0 ? (
+          <div className="space-y-6">
+            {/* Offline Files Section */}
+            {shelf.offlineItems.length > 0 ? (
+              <section className="space-y-2.5" aria-label="Saved offline materials">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+                  <HardDrive size={13} aria-hidden="true" />
+                  <span>Saved Offline ({shelf.offlineItems.length})</span>
+                </h3>
+                {shelf.offlineItems.map((item) => {
+                  const daysLeft = getOfflineDaysRemaining(item);
+                  const isRemoving = busyId === item.materialId;
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-wine">
+                            {item.courseCode}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                            <CheckCircle2 size={11} aria-hidden="true" />
+                            <span>Offline Ready</span>
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-ink truncate">{item.title}</p>
+                        <p className="text-xs text-slateWarm">
+                          {item.sizeMb} MB · Valid {daysLeft} {daysLeft === 1 ? 'day' : 'days'} · Private device copy
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveRecord(item)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <BookOpen size={13} aria-hidden="true" />
+                          <span>Read Offline</span>
+                        </button>
+                        <Link
+                          to={`/app/courses/${item.courseSlug}?tab=materials`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                        >
+                          <span>Course</span>
+                          <ArrowUpRight size={12} aria-hidden="true" />
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => void handleRemoveOffline(item)}
+                          aria-label={`Remove offline copy of ${item.title}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-sm font-bold text-ink mt-0.5 truncate">{item.title}</p>
-                    <p className="text-xs text-slateWarm mt-0.5">
-                      {item.sizeMb} MB · Valid {daysLeft} {daysLeft === 1 ? 'day' : 'days'} · Private device copy
-                    </p>
+                  );
+                })}
+              </section>
+            ) : null}
+
+            {/* Past Papers & Published Course Materials */}
+            {shelf.pastPapers.length > 0 || shelf.otherMaterials.length > 0 ? (
+              <section className="space-y-2.5" aria-label="Course materials">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    Course Materials ({shelf.pastPapers.length + shelf.otherMaterials.length})
+                  </span>
+                </h3>
+                {[...shelf.pastPapers, ...shelf.otherMaterials].map((material) => (
+                  <div
+                    key={material.id}
+                    className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-wine">
+                          {material.courseCode}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-[11px] font-semibold text-slateWarm">
+                          {material.kind === 'past_question'
+                            ? 'Past Paper'
+                            : material.kind === 'lecture_note'
+                              ? 'Lecture Note'
+                              : 'Handout'}
+                        </span>
+                        {material.academicSession ? (
+                          <span className="text-[11px] text-stoneWarm">
+                            {material.academicSession}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-sm font-bold text-ink truncate">{material.title}</p>
+                      <p className="text-xs text-slateWarm">
+                        {formatBytesReadable(material.fileSizeBytes)} · {material.courseTitle}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Link
+                        to={`/app/courses/${material.courseSlug}?tab=materials`}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                      >
+                        <span>Open in Course</span>
+                        <ArrowUpRight size={12} aria-hidden="true" />
+                      </Link>
+                      {!material.downloadAvailable ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider text-stoneWarm text-xs font-semibold">
+                          <Download size={12} aria-hidden="true" />
+                          <span>Offline download unavailable</span>
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setActiveRecord(item)}
-                      className="px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                ))}
+              </section>
+            ) : null}
+
+            {/* Personal Topic Notes */}
+            {shelf.notes.length > 0 ? (
+              <section className="space-y-3" aria-label="Personal topic notes">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+                  <StickyNote size={13} aria-hidden="true" />
+                  <span>Personal Topic Notes ({shelf.notes.length})</span>
+                </h3>
+                {shelf.notes.map((note) => {
+                  const isEditing = editingNoteId === note.id;
+                  const isDeleting = busyId === note.id;
+                  return (
+                    <div key={note.id} className="p-4 rounded-xl bg-body space-y-3">
+                      {isEditing ? (
+                        <form
+                          onSubmit={(e) => void handleSaveNoteEdit(e, note.id)}
+                          className="space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-wine">
+                              {note.courseCode} · {note.topicTitle}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteId(null)}
+                              aria-label="Cancel editing note"
+                              className="p-1 rounded-full hover:bg-oat text-stoneWarm cursor-pointer"
+                            >
+                              <X size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`library-note-title-${note.id}`}
+                              className="block text-xs font-semibold text-ink mb-1"
+                            >
+                              Note Title
+                            </label>
+                            <input
+                              id={`library-note-title-${note.id}`}
+                              name="title"
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              maxLength={140}
+                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`library-note-content-${note.id}`}
+                              className="block text-xs font-semibold text-ink mb-1"
+                            >
+                              Note Content
+                            </label>
+                            <textarea
+                              id={`library-note-content-${note.id}`}
+                              name="content"
+                              rows={4}
+                              value={editContent}
+                              onChange={(e) => setEditContent(e.target.value)}
+                              maxLength={8000}
+                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
+                            />
+                          </div>
+                          {editError ? (
+                            <p role="alert" className="text-xs font-semibold text-wine">
+                              {editError}
+                            </p>
+                          ) : null}
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteId(null)}
+                              className="px-3.5 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingEdit}
+                              className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {savingEdit ? 'Saving...' : 'Save Changes'}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-wine">
+                                  {note.courseCode}
+                                </span>
+                                <span className="text-xs text-stoneWarm truncate">
+                                  Topic {String(note.topicSortOrder).padStart(2, '0')} · {note.topicTitle}
+                                </span>
+                              </div>
+                              <p className="text-sm font-bold text-ink">{note.title}</p>
+                              <p className="text-xs text-slateWarm whitespace-pre-wrap leading-relaxed">
+                                {note.content}
+                              </p>
+                              <p className="text-[11px] text-stoneWarm">
+                                Private note · Updated {formatShortDate(note.updatedAt)}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <Link
+                                to={`/app/courses/${note.courseSlug}?topic=${encodeURIComponent(note.topicId)}`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                              >
+                                <span>Open Topic</span>
+                                <ArrowUpRight size={12} aria-hidden="true" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditNote(note)}
+                                aria-label={`Edit note ${note.title}`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-ink text-xs font-semibold cursor-pointer"
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => void handleDeleteNote(note)}
+                                aria-label={`Delete note ${note.title}`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                                <span>{isDeleting ? 'Deleting...' : 'Delete'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            ) : null}
+
+            {/* Bookmarked Topics */}
+            {shelf.bookmarks.length > 0 ? (
+              <section className="space-y-2.5" aria-label="Bookmarked topics">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+                  <Bookmark size={13} aria-hidden="true" />
+                  <span>Bookmarked Topics ({shelf.bookmarks.length})</span>
+                </h3>
+                {shelf.bookmarks.map((bookmark) => {
+                  const isRemoving = busyId === bookmark.topicId;
+                  return (
+                    <div
+                      key={bookmark.topicId}
+                      className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
                     >
-                      Read Offline
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isRemoving}
-                      onClick={() => void handleRemoveOne(item)}
-                      aria-label={`Remove offline copy of ${item.title}`}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 size={12} />
-                      {isRemoving ? 'Removing...' : 'Remove'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-wine">
+                            {bookmark.courseCode}
+                          </span>
+                          <span className="text-xs text-stoneWarm">
+                            Topic {String(bookmark.topicSortOrder).padStart(2, '0')} · {bookmark.courseTitle}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-ink truncate">{bookmark.topicTitle}</p>
+                        <p className="text-[11px] text-stoneWarm">
+                          Bookmarked {formatShortDate(bookmark.createdAt)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                          to={`/app/courses/${bookmark.courseSlug}?topic=${encodeURIComponent(bookmark.topicId)}`}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                        >
+                          <span>Open Topic</span>
+                          <ArrowUpRight size={12} aria-hidden="true" />
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => void handleRemoveBookmark(bookmark)}
+                          aria-label={`Remove bookmark for ${bookmark.topicTitle}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            ) : null}
           </div>
         ) : (
-          <div className="p-8 rounded-2xl bg-body text-center space-y-2.5">
-            <p className="text-sm font-bold text-ink">Nothing saved offline yet</p>
-            <p className="text-xs text-slateWarm max-w-md mx-auto">
-              When verified past papers and handouts are published for your courses, open any course and tap &ldquo;Save Offline&rdquo; to keep a private 60-day copy on your device.
+          <div className="p-8 rounded-2xl bg-body text-center space-y-3">
+            <p className="text-sm font-bold text-ink">
+              {filter === 'past_question'
+                ? 'No past papers available in your library yet'
+                : filter === 'topic_note'
+                  ? 'No personal topic notes yet'
+                  : filter === 'bookmarked'
+                    ? 'No bookmarked topics yet'
+                    : filter === 'saved_offline'
+                      ? 'No offline files saved on this device'
+                      : 'Your library is empty'}
+            </p>
+            <p className="text-xs text-slateWarm max-w-md mx-auto leading-relaxed">
+              {filter === 'past_question'
+                ? 'Verified past papers for your courses will appear here once published.'
+                : filter === 'topic_note'
+                  ? 'Open any course, choose a syllabus topic, and add private study notes to review here anytime.'
+                  : filter === 'bookmarked'
+                    ? 'Open any course and tap the bookmark icon on a syllabus topic to keep it within quick reach.'
+                    : filter === 'saved_offline'
+                      ? 'When verified course PDFs are published for your courses, open a course and choose Save Offline to read without internet.'
+                      : 'Open any course to bookmark syllabus topics, write private study notes, or save published course materials offline.'}
             </p>
             <Link
               to="/app/courses"
-              className="inline-flex px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
             >
-              Browse My Courses
+              <BookOpen size={14} aria-hidden="true" />
+              <span>Browse My Courses</span>
             </Link>
           </div>
         )}
@@ -244,14 +747,14 @@ export function LibraryPage() {
         />
       ) : null}
 
-      {/* Student PDF Contributions — Temporarily Unavailable */}
+      {/* Student Contributions — Coming Soon */}
       <div
         data-testid="library-contributions-coming-soon"
         className="card-float p-6 flex flex-wrap items-center justify-between gap-4"
       >
-        <div className="space-y-1 max-w-xl">
+        <div className="space-y-1.5 max-w-xl">
           <div className="flex items-center gap-2">
-            <Lock size={14} className="text-wine" />
+            <Lock size={14} className="text-wine" aria-hidden="true" />
             <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
               Coming Soon
             </span>
@@ -260,7 +763,7 @@ export function LibraryPage() {
             Contribute Past Questions &amp; Study Materials
           </h2>
           <p className="text-xs text-slateWarm leading-relaxed">
-            Student material uploads are temporarily unavailable while our private review and moderation workflow is being completed. Unreviewed files cannot be published to the shared library.
+            Student material submissions are not open yet. Every shared past paper and handout is reviewed before entering the course library.
           </p>
         </div>
         <span className="px-4 py-2 rounded-full bg-oat text-stoneWarm text-xs font-semibold shrink-0">
