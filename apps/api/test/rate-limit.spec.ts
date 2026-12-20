@@ -1,8 +1,10 @@
 import 'reflect-metadata';
 import type { IncomingHttpHeaders } from 'node:http';
+import { Writable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import Fastify from 'fastify';
 import {
   createLocalJWKSet,
   exportJWK,
@@ -13,11 +15,18 @@ import {
 } from 'jose';
 import type { Pool, PoolClient } from 'pg';
 import { AppModule } from '../src/app.module';
-import { configureApiApp, resolveRequestId } from '../src/app.factory';
+import {
+  configureApiApp,
+  createFastifyLoggerOptions,
+  resolveRequestId
+} from '../src/app.factory';
 import { API_ERROR_CODES } from '../src/common/api-errors';
 import {
+  CLOUDFLARE_PROXY_SECRET_HEADER,
   extractClientIp,
   InMemoryRateLimitStore,
+  resolveClientIp,
+  type CloudflareProxyAuthConfig,
   type RateLimitEnvConfig
 } from '../src/common/rate-limiter';
 import {
@@ -37,6 +46,7 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 
 function buildConfig(overrides?: {
   trustProxyHops?: number;
+  cloudflareProxy?: CloudflareProxyAuthConfig;
   rateLimit?: Partial<RateLimitEnvConfig>;
 }): ApiEnvConfig {
   return {
@@ -46,6 +56,7 @@ function buildConfig(overrides?: {
     corsOrigins: [STAGING_ORIGIN],
     enableApiDocs: true,
     trustProxyHops: overrides?.trustProxyHops ?? 0,
+    ...(overrides?.cloudflareProxy ? { cloudflareProxy: overrides.cloudflareProxy } : {}),
     rateLimit: {
       enabled: true,
       windowMs: 60_000,
@@ -520,5 +531,316 @@ describe('AcadHub API Runtime Rate Limiting & Proxy-Safe IP Extraction', () => {
     now += 15_000;
     boundedStore.consume('read:5.5.5.5', 10, 10_000);
     expect(boundedStore.size()).toBe(1);
+  });
+
+  describe('Authenticated Cloudflare client-IP resolution & trust boundary', () => {
+    const PRIMARY_SECRET = 'cf-origin-primary-secret-0123456789abcdef';
+    const PREVIOUS_SECRET = 'cf-origin-previous-secret-fedcba9876543210';
+
+    it('isolates distinct clients behind authenticated Cloudflare proxy and ignores spoofed X-Forwarded-For', async () => {
+      const cfClock = { nowMs: 1_700_000_000_000 };
+      const { app: cfApp } = await createTestApp(
+        buildConfig({
+          trustProxyHops: 0,
+          cloudflareProxy: {
+            trustCloudflareClientIp: true,
+            originSecret: PRIMARY_SECRET,
+            previousOriginSecret: PREVIOUS_SECRET
+          },
+          rateLimit: { unauthenticatedMax: 2 }
+        }),
+        localJwks,
+        cfClock
+      );
+
+      try {
+        // Client A (203.0.113.10) exhausts their bucket even while rotating spoofed X-Forwarded-For
+        const a1 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+            'cf-connecting-ip': '203.0.113.10',
+            'x-forwarded-for': '1.1.1.1, 203.0.113.10, 162.158.79.68, 10.226.0.196'
+          }
+        });
+        expect(a1.statusCode).toBe(401);
+        expect(a1.headers['ratelimit-remaining']).toBe('1');
+
+        const a2 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+            'cf-connecting-ip': '203.0.113.10',
+            'x-forwarded-for': '9.9.9.9, 8.8.8.8, 203.0.113.10, 162.158.79.68, 10.226.0.196'
+          }
+        });
+        expect(a2.statusCode).toBe(401);
+        expect(a2.headers['ratelimit-remaining']).toBe('0');
+
+        const a3 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+            'cf-connecting-ip': '203.0.113.10',
+            'x-forwarded-for': '7.7.7.7, 203.0.113.10'
+          }
+        });
+        expect(a3.statusCode).toBe(429);
+        expect(a3.json().code).toBe(API_ERROR_CODES.RATE_LIMITED);
+        expect(a3.body).not.toContain(PRIMARY_SECRET);
+
+        // Distinct Client B (198.51.100.77) arriving over the SAME socket IP gets an independent bucket
+        const b1 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+            'cf-connecting-ip': '198.51.100.77'
+          }
+        });
+        expect(b1.statusCode).toBe(401);
+        expect(b1.headers['ratelimit-remaining']).toBe('1');
+
+        // Secret rotation: previousOriginSecret is also accepted for authenticated Cloudflare traffic
+        const b2 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PREVIOUS_SECRET,
+            'cf-connecting-ip': '198.51.100.77'
+          }
+        });
+        expect(b2.statusCode).toBe(401);
+        expect(b2.headers['ratelimit-remaining']).toBe('0');
+      } finally {
+        await cfApp.close();
+      }
+    });
+
+    it('fails closed on direct-origin access and proxy bypass without leaking into authenticated Cloudflare buckets', async () => {
+      const cfClock = { nowMs: 1_700_000_000_000 };
+      const { app: cfApp } = await createTestApp(
+        buildConfig({
+          trustProxyHops: 0,
+          cloudflareProxy: {
+            trustCloudflareClientIp: true,
+            originSecret: PRIMARY_SECRET
+          },
+          rateLimit: { unauthenticatedMax: 2 }
+        }),
+        localJwks,
+        cfClock
+      );
+
+      try {
+        // Attacker hitting direct origin (e.g. *.onrender.com) without secret or with wrong secret
+        // tries to spoof victim IP (198.51.100.55) and rotate CF-Connecting-IP to evade limits.
+        const bypass1 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            'cf-connecting-ip': '198.51.100.55',
+            'x-forwarded-for': '198.51.100.55'
+          }
+        });
+        expect(bypass1.statusCode).toBe(401);
+        expect(bypass1.headers['ratelimit-remaining']).toBe('1');
+
+        const bypass2 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: 'wrong-secret-0123456789abcdef0123456789',
+            'cf-connecting-ip': '203.0.113.99',
+            'x-forwarded-for': '203.0.113.99'
+          }
+        });
+        expect(bypass2.statusCode).toBe(401);
+        expect(bypass2.headers['ratelimit-remaining']).toBe('0');
+
+        // 3rd direct-origin request hits 429 even with another forged CF-Connecting-IP
+        const bypass3 = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            'cf-connecting-ip': '192.0.2.200'
+          }
+        });
+        expect(bypass3.statusCode).toBe(429);
+        expect(bypass3.json().code).toBe(API_ERROR_CODES.RATE_LIMITED);
+
+        // Legitimate authenticated Cloudflare client (198.51.100.55) is completely unaffected
+        // by the direct-origin attacker because `cf:` and `direct:` namespaces are isolated.
+        const legit = await cfApp.inject({
+          method: 'GET',
+          url: '/api/v1/profile/me',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+            'cf-connecting-ip': '198.51.100.55'
+          }
+        });
+        expect(legit.statusCode).toBe(401);
+        expect(legit.headers['ratelimit-remaining']).toBe('1');
+      } finally {
+        await cfApp.close();
+      }
+    });
+
+    it('resolveClientIp fails closed on missing, malformed, or duplicate headers and preserves TRUST_PROXY_HOPS fallback', () => {
+      const cfConfig: CloudflareProxyAuthConfig = {
+        trustCloudflareClientIp: true,
+        originSecret: PRIMARY_SECRET
+      };
+
+      // Valid Cloudflare secret + valid CF-Connecting-IP -> cf namespace
+      expect(
+        resolveClientIp(
+          {
+            headers: {
+              [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+              'cf-connecting-ip': '203.0.113.10',
+              'x-forwarded-for': '9.9.9.9, 10.0.0.1'
+            },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 0, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '203.0.113.10',
+        source: 'cloudflare',
+        bucketNamespace: 'cf'
+      });
+
+      // Private socket IP alone NEVER grants Cloudflare trust when secret is absent
+      expect(
+        resolveClientIp(
+          {
+            headers: { 'cf-connecting-ip': '203.0.113.10' },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 0, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '10.226.0.196',
+        source: 'socket',
+        bucketNamespace: 'direct'
+      });
+
+      // Duplicate secret header array -> rejected (fails closed)
+      expect(
+        resolveClientIp(
+          {
+            headers: {
+              [CLOUDFLARE_PROXY_SECRET_HEADER]: [PRIMARY_SECRET, 'other'],
+              'cf-connecting-ip': '203.0.113.10'
+            },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 0, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '10.226.0.196',
+        source: 'socket',
+        bucketNamespace: 'direct'
+      });
+
+      // Valid secret but malformed or duplicate CF-Connecting-IP -> falls back safely
+      expect(
+        resolveClientIp(
+          {
+            headers: {
+              [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+              'cf-connecting-ip': 'invalid-ip; DROP TABLE'
+            },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 0, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '10.226.0.196',
+        source: 'socket',
+        bucketNamespace: 'direct'
+      });
+
+      expect(
+        resolveClientIp(
+          {
+            headers: {
+              [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET,
+              'cf-connecting-ip': ['203.0.113.10', '198.51.100.77']
+            },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 0, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '10.226.0.196',
+        source: 'socket',
+        bucketNamespace: 'direct'
+      });
+
+      // Fallback preserves TRUST_PROXY_HOPS when configured and Cloudflare secret is absent
+      expect(
+        resolveClientIp(
+          {
+            headers: {
+              'cf-connecting-ip': '1.2.3.4',
+              'x-forwarded-for': '9.9.9.9, 198.51.100.44, 172.70.10.5'
+            },
+            socket: { remoteAddress: '10.226.0.196' }
+          },
+          { trustProxyHops: 2, cloudflare: cfConfig }
+        )
+      ).toEqual({
+        ip: '198.51.100.44',
+        source: 'proxy_hops',
+        bucketNamespace: 'direct'
+      });
+    });
+
+    it('redacts x-acadhub-proxy-secret in serialized Pino logs', async () => {
+      const logLines: string[] = [];
+      const stream = new Writable({
+        write(chunk, _encoding, callback) {
+          logLines.push(chunk.toString('utf8'));
+          callback();
+        }
+      });
+
+      const loggerOptions = createFastifyLoggerOptions('production');
+      expect(loggerOptions).not.toBe(false);
+
+      const server = Fastify({
+        logger: {
+          ...(loggerOptions as Record<string, unknown>),
+          stream
+        }
+      });
+
+      server.get('/probe', async (req) => {
+        req.log.info({ headers: req.headers }, 'proxy-secret-redaction-probe');
+        return { ok: true };
+      });
+
+      await server.ready();
+      try {
+        await server.inject({
+          method: 'GET',
+          url: '/probe',
+          headers: {
+            [CLOUDFLARE_PROXY_SECRET_HEADER]: PRIMARY_SECRET
+          }
+        });
+      } finally {
+        await server.close();
+      }
+
+      const combinedLogs = logLines.join('\n');
+      expect(combinedLogs).toContain('[REDACTED]');
+      expect(combinedLogs).not.toContain(PRIMARY_SECRET);
+    });
   });
 });

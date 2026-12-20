@@ -12,6 +12,8 @@ import {
   DEFAULT_RATE_LIMIT_WRITE_MAX,
   DEFAULT_TRUST_PROXY_HOPS,
   MAX_TRUST_PROXY_HOPS,
+  MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH,
+  type CloudflareProxyAuthConfig,
   type RateLimitEnvConfig
 } from '../common/rate-limiter';
 
@@ -35,6 +37,7 @@ export interface ApiEnvConfig {
   corsOrigins: string[];
   enableApiDocs: boolean;
   trustProxyHops?: number;
+  cloudflareProxy?: CloudflareProxyAuthConfig;
   rateLimit?: RateLimitEnvConfig;
   supabaseUrl: string;
   supabaseIssuer: string;
@@ -335,6 +338,50 @@ function parseIntegerEnv(
   return parsed;
 }
 
+function parseOptionalProxySecret(
+  rawValue: string | undefined,
+  envName: string
+): string | undefined {
+  const trimmed = (rawValue ?? '').trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed.length < MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH || /\s/.test(trimmed)) {
+    throw new Error(
+      `Invalid ${envName}. Must be at least ${MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH} non-whitespace characters.`
+    );
+  }
+  return trimmed;
+}
+
+function parseCloudflareProxyEnv(env: NodeJS.ProcessEnv): CloudflareProxyAuthConfig {
+  const trustCloudflareClientIp = parseBooleanEnv(
+    env.TRUST_CLOUDFLARE_CLIENT_IP,
+    'TRUST_CLOUDFLARE_CLIENT_IP',
+    false
+  );
+  const originSecret = parseOptionalProxySecret(
+    env.CLOUDFLARE_ORIGIN_SECRET,
+    'CLOUDFLARE_ORIGIN_SECRET'
+  );
+  const previousOriginSecret = parseOptionalProxySecret(
+    env.CLOUDFLARE_ORIGIN_SECRET_PREVIOUS,
+    'CLOUDFLARE_ORIGIN_SECRET_PREVIOUS'
+  );
+
+  if (trustCloudflareClientIp && !originSecret) {
+    throw new Error(
+      `Missing CLOUDFLARE_ORIGIN_SECRET. TRUST_CLOUDFLARE_CLIENT_IP=true requires a shared origin secret (>= ${MIN_CLOUDFLARE_ORIGIN_SECRET_LENGTH} characters) injected by Cloudflare Transform Rules.`
+    );
+  }
+
+  return {
+    trustCloudflareClientIp,
+    ...(originSecret ? { originSecret } : {}),
+    ...(previousOriginSecret ? { previousOriginSecret } : {})
+  };
+}
+
 function parseRateLimitEnv(env: NodeJS.ProcessEnv): RateLimitEnvConfig {
   return {
     enabled: parseBooleanEnv(env.RATE_LIMIT_ENABLED, 'RATE_LIMIT_ENABLED', true),
@@ -418,6 +465,7 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
     0,
     MAX_TRUST_PROXY_HOPS
   );
+  const cloudflareProxy = parseCloudflareProxyEnv(env);
   const rateLimit = parseRateLimitEnv(env);
 
   const supabaseUrl = parseSupabaseUrl(env.SUPABASE_URL);
@@ -443,6 +491,7 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
     corsOrigins,
     enableApiDocs,
     trustProxyHops,
+    cloudflareProxy,
     rateLimit,
     supabaseUrl,
     supabaseIssuer,

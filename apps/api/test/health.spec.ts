@@ -136,6 +136,9 @@ describe('AcadHub API bootstrap and health endpoint', () => {
       corsOrigins: ['http://localhost:5173'],
       enableApiDocs: true,
       trustProxyHops: 0,
+      cloudflareProxy: {
+        trustCloudflareClientIp: false
+      },
       rateLimit: {
         enabled: true,
         windowMs: 60_000,
@@ -182,6 +185,9 @@ describe('AcadHub API bootstrap and health endpoint', () => {
       corsOrigins: ['https://acadhub.study', 'https://admin.acadhub.study'],
       enableApiDocs: false,
       trustProxyHops: 0,
+      cloudflareProxy: {
+        trustCloudflareClientIp: false
+      },
       rateLimit: {
         enabled: true,
         windowMs: 60_000,
@@ -252,6 +258,51 @@ describe('AcadHub API bootstrap and health endpoint', () => {
         RATE_LIMIT_WINDOW_MS: '100'
       })
     ).toThrow(/Invalid RATE_LIMIT_WINDOW_MS/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_CLOUDFLARE_CLIENT_IP: 'true'
+      })
+    ).toThrow(/Missing CLOUDFLARE_ORIGIN_SECRET/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_CLOUDFLARE_CLIENT_IP: 'true',
+        CLOUDFLARE_ORIGIN_SECRET: 'too-short-secret'
+      })
+    ).toThrow(/Invalid CLOUDFLARE_ORIGIN_SECRET/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_CLOUDFLARE_CLIENT_IP: 'true',
+        CLOUDFLARE_ORIGIN_SECRET: 'a'.repeat(32) + ' has-space'
+      })
+    ).toThrow(/Invalid CLOUDFLARE_ORIGIN_SECRET/i);
+    expect(() =>
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_CLOUDFLARE_CLIENT_IP: 'true',
+        CLOUDFLARE_ORIGIN_SECRET: 'a'.repeat(40),
+        CLOUDFLARE_ORIGIN_SECRET_PREVIOUS: 'short'
+      })
+    ).toThrow(/Invalid CLOUDFLARE_ORIGIN_SECRET_PREVIOUS/i);
+    expect(
+      parseApiEnv({
+        SUPABASE_URL: 'https://dev-example.supabase.co',
+        DATABASE_URL: TEST_LOCAL_DB_URL,
+        TRUST_CLOUDFLARE_CLIENT_IP: 'true',
+        CLOUDFLARE_ORIGIN_SECRET: 'a'.repeat(40),
+        CLOUDFLARE_ORIGIN_SECRET_PREVIOUS: 'b'.repeat(40)
+      }).cloudflareProxy
+    ).toEqual({
+      trustCloudflareClientIp: true,
+      originSecret: 'a'.repeat(40),
+      previousOriginSecret: 'b'.repeat(40)
+    });
     expect(() =>
       parseApiEnv({
         SUPABASE_URL: 'https://dev-example.supabase.co',
