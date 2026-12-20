@@ -192,12 +192,14 @@ Frontend integration happens progressively alongside each backend module. A modu
 - **Essential:** Shared topic notes with citations, MCQ & True/False Study Mode with explanations, real flagging + 3-flag auto-hide (replacing the single hardcoded AVL MCQ).
 - **Optional:** Timed Exam Mode, theory questions/rubric grading, quiz score history on Analytics, student-triggered generation.
 
-### Module 7: Administration, Moderation and Account Lifecycle — **UPCOMING (Priority 7)**
-- **Purpose:** Enable Course Rep content publishing/moderation, owner operations, NestJS account deletion, and post-pilot `Student Plus` (`₦500/mo`) Paystack billing behind feature flags.
+### Module 7: Administration, Moderation, Student Contributions & Account Lifecycle — **DEFERRED / UPCOMING (Priority 7)**
+- **Deferred Specification (Authoritative):** [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md) — **Status: DEFERRED (not authorized for implementation during the current student-facing delivery phases).**
+- **Purpose:** Enable server-side admin & Course Rep RBAC, an Admin PDF Review Dashboard, a moderated Student Material Contributions workflow (quarantine R2 upload -> admin review -> publish), subscription reward administration with an anti-abuse ledger, immutable audit logs, NestJS account deletion, and post-pilot `Student Plus` (`₦500/mo`) Paystack billing behind feature flags.
+- **Current student-app behavior:** Student material contribution surfaces (`CourseDetailPage`, `LibraryPage`) must display a clear **"Coming Soon"** state with zero unreviewed file upload paths until this deferred phase is explicitly authorized.
 - **Existing DB tables:** `role_assignments`, `audit_logs`, `material_reports`, `subscriptions`, `feature_flags`, `analytics_events`.
-- **Backend & frontend scope:** Server-side RBAC for Course Reps and owners, moderation queues, `DELETE /api/v1/profile/me` (replacing legacy `delete-account` Edge Function), and feature-flagged Paystack billing (`autoRenew` persistence + webhook verification).
-- **Essential before multi-department expansion:** Course Rep permissions, material publishing/moderation, NestJS account deletion, admin RBAC.
-- **Optional until post-pilot:** Paystack billing activation, auto-renew management, first-party `analytics_events` ingestion.
+- **Backend & frontend scope (deferred):** Server-side RBAC for owners/admins/Course Reps, quarantine-to-published PDF moderation workflow (`material_contributions`), append-only `contribution_reward_ledger`, moderation queues, `DELETE /api/v1/profile/me` (replacing legacy `delete-account` Edge Function), and feature-flagged Paystack billing (`autoRenew` persistence + webhook verification).
+- **Essential before multi-department expansion:** Course Rep/Admin RBAC, moderated material publishing & PDF review dashboard, NestJS account deletion, immutable audit logging.
+- **Optional until post-pilot:** Paystack billing activation, contribution subscription rewards, auto-renew management, first-party `analytics_events` ingestion.
 
 ---
 
