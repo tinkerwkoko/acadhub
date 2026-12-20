@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useSession } from '../../context/SessionContext';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
+import { isFirstTimeOnboardingProfile } from '../../lib/workspaceHydration';
 import {
   apiClient,
   type AcademicCourseOffering,
@@ -41,9 +42,10 @@ export function OnboardingPage() {
   const [searchParams] = useSearchParams();
   const postOnboardingDestination = resolvePostOnboardingDestination(searchParams.get('next'));
 
-  const [step, setStep] = useState<1 | 2 | 3 | 'personalizing'>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 'personalizing' | 'updating'>(1);
   const [personalizePhase, setPersonalizePhase] = useState<1 | 2 | 3>(1);
   const [courseSemesterFilter, setCourseSemesterFilter] = useState<'all' | AcademicSemester>('all');
+  const isFirstTimeSetup = isFirstTimeOnboardingProfile(profile);
 
   const [selection, setSelection] = useState<OnboardingSelectionState>(() => {
     const initialLevel = toAcademicLevel(profile.level);
@@ -362,13 +364,16 @@ export function OnboardingPage() {
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitErrors([]);
+    const showFirstTimePersonalization = isFirstTimeOnboardingProfile(profile);
     setPersonalizePhase(1);
-    setStep('personalizing');
+    setStep(showFirstTimePersonalization ? 'personalizing' : 'updating');
 
-    const phaseTimer = window.setTimeout(() => setPersonalizePhase(2), 350);
+    const phaseTimer = showFirstTimePersonalization
+      ? window.setTimeout(() => setPersonalizePhase(2), 350)
+      : null;
     try {
       const result = await saveOnboarding(built.payload);
-      window.clearTimeout(phaseTimer);
+      if (phaseTimer !== null) window.clearTimeout(phaseTimer);
       if (!result.ok) {
         setStep(3);
         setSubmitErrors(
@@ -382,25 +387,32 @@ export function OnboardingPage() {
         return;
       }
 
-      setPersonalizePhase(3);
-      await new Promise((resolve) => window.setTimeout(resolve, 450));
+      if (showFirstTimePersonalization) {
+        setPersonalizePhase(3);
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
+      }
       showToast(`Your ${selection.academicLevel} ${programmeLabel} workspace is ready.`);
       navigate(postOnboardingDestination, { replace: true });
     } finally {
-      window.clearTimeout(phaseTimer);
+      if (phaseTimer !== null) window.clearTimeout(phaseTimer);
       submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const progressPct = step === 'personalizing' ? 100 : Math.round((step / 3) * 100);
+  const progressPct =
+    step === 'personalizing' || step === 'updating' ? 100 : Math.round((step / 3) * 100);
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-slateWarm">Quick Semester Setup</span>
         <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold">
-          {step === 'personalizing' ? 'Personalizing' : `Step ${step} of 3`}
+          {step === 'personalizing'
+            ? 'Personalizing'
+            : step === 'updating'
+              ? 'Saving'
+              : `Step ${step} of 3`}
         </span>
       </div>
 
@@ -890,8 +902,26 @@ export function OnboardingPage() {
                 onClick={() => void handleFinishSetup()}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
-                {submitting ? 'Saving setup...' : 'Personalize dashboard'}
+                {submitting
+                  ? 'Saving setup...'
+                  : isFirstTimeSetup
+                    ? 'Personalize dashboard'
+                    : 'Save semester track'}
               </button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 'updating' ? (
+          <div className="py-10 text-center space-y-5">
+            <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+            <div>
+              <h1 className="font-serif text-2xl font-semibold text-ink">
+                Saving your semester track...
+              </h1>
+              <p className="mt-1.5 text-sm text-slateWarm">
+                Updating your {selection.academicLevel} {programmeLabel} preferences and courses.
+              </p>
             </div>
           </div>
         ) : null}

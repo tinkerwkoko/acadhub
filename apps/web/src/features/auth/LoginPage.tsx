@@ -10,6 +10,7 @@ import {
   resolveSignupForwardNext
 } from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
+import { extractSubmittedLoginCredentials } from './loginFormHelpers';
 
 function describeRedirectTarget(nextParam: string | null): string {
   if (!nextParam) return 'Log in to continue your courses, materials, and study pods.';
@@ -37,13 +38,24 @@ export function LoginPage() {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting) return;
     setError(null);
     setNeedsVerification(false);
 
-    const parsed = loginSchema.safeParse({ email, password });
+    const credentials = extractSubmittedLoginCredentials(e.currentTarget, {
+      email,
+      password
+    });
+    if (credentials.email !== email) {
+      setEmail(credentials.email);
+    }
+    if (credentials.password !== password) {
+      setPassword(credentials.password);
+    }
+
+    const parsed = loginSchema.safeParse(credentials);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter your email address and password.');
       return;
@@ -118,7 +130,7 @@ export function LoginPage() {
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} method="post" className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" autoComplete="on" className="space-y-4">
         <div>
           <label htmlFor="login-email" className="block text-xs font-semibold text-ink mb-1.5">
             Email Address
@@ -137,6 +149,13 @@ export function LoginPage() {
             onChange={(e) => {
               setEmail(e.target.value);
               setNeedsVerification(false);
+            }}
+            onInput={(e) => {
+              const next = e.currentTarget.value;
+              if (next !== email) {
+                setEmail(next);
+                setNeedsVerification(false);
+              }
             }}
             placeholder="name@example.com"
             className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"

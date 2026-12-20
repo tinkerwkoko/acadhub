@@ -16,9 +16,11 @@ import {
   applyPodsLoaded,
   applyTopicProgressToEnrolledList,
   createEmptyModule1BackendState,
+  isFirstTimeOnboardingProfile,
   markCoursesLoading,
-  shouldShowPersonalizedDashboardLoading
+  resolveDashboardLoadingMode
 } from '../../lib/workspaceHydration';
+import { extractSubmittedLoginCredentials } from './loginFormHelpers';
 import {
   extractOtpDigits,
   isCompleteOtpCode,
@@ -143,12 +145,33 @@ describe('Module 1 persistence lifecycle, personalized dashboard loading, and au
     expect(state.pods).toHaveLength(1);
   });
 
-  it('controls the personalized dashboard loading state accurately without unnecessary flashes or stuck spinners', () => {
-    // Shows while initial authenticated hydration is in flight
+  it('restricts dashboard personalization strictly to first-time onboarding and never replays on login, refresh, logout/login, or navigation', () => {
+    // 1. Brand-new student before completing onboarding is identified as first-time
     expect(
-      shouldShowPersonalizedDashboardLoading({
+      isFirstTimeOnboardingProfile({
+        onboardingCompletedSteps: 0,
+        onboardingTotalSteps: 6,
+        institutionId: null,
+        programmeId: null
+      })
+    ).toBe(true);
+
+    // 2. Existing onboarded student is NOT first-time
+    expect(
+      isFirstTimeOnboardingProfile({
+        onboardingCompletedSteps: 6,
+        onboardingTotalSteps: 6,
+        institutionId: 'inst-1',
+        programmeId: 'prog-1'
+      })
+    ).toBe(false);
+
+    // 3. First-time onboarding handoff triggers 'first_time_personalization' while hydrating
+    expect(
+      resolveDashboardLoadingMode({
         isApiConfigured: true,
         isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: true,
         profileBackendHydrated: false,
         profileLoading: true,
         profileError: null,
@@ -156,13 +179,59 @@ describe('Module 1 persistence lifecycle, personalized dashboard loading, and au
         coursesLoading: true,
         coursesError: null
       })
-    ).toBe(true);
+    ).toBe('first_time_personalization');
 
-    // Skips immediately once valid backend profile & courses are already loaded in memory
+    // 4. Existing-user login (handoff is false) shows ordinary 'workspace' loading, NEVER personalization
     expect(
-      shouldShowPersonalizedDashboardLoading({
+      resolveDashboardLoadingMode({
         isApiConfigured: true,
         isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: false,
+        profileBackendHydrated: false,
+        profileLoading: true,
+        profileError: null,
+        coursesLoaded: false,
+        coursesLoading: true,
+        coursesError: null
+      })
+    ).toBe('workspace');
+
+    // 5. Existing-user page refresh (in-memory handoff starts false) shows 'workspace' loading, NEVER personalization
+    expect(
+      resolveDashboardLoadingMode({
+        isApiConfigured: true,
+        isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: false,
+        profileBackendHydrated: false,
+        profileLoading: false,
+        profileError: null,
+        coursesLoaded: false,
+        coursesLoading: true,
+        coursesError: null
+      })
+    ).toBe('workspace');
+
+    // 6. Existing-user logout/login clears handoff -> shows 'workspace' loading, NEVER personalization
+    expect(
+      resolveDashboardLoadingMode({
+        isApiConfigured: true,
+        isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: false,
+        profileBackendHydrated: true,
+        profileLoading: false,
+        profileError: null,
+        coursesLoaded: false,
+        coursesLoading: true,
+        coursesError: null
+      })
+    ).toBe('workspace');
+
+    // 7. Existing-user navigating away and returning (already hydrated in memory) -> 'none' (no loading or personalization)
+    expect(
+      resolveDashboardLoadingMode({
+        isApiConfigured: true,
+        isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: false,
         profileBackendHydrated: true,
         profileLoading: false,
         profileError: null,
@@ -170,13 +239,29 @@ describe('Module 1 persistence lifecycle, personalized dashboard loading, and au
         coursesLoading: false,
         coursesError: null
       })
-    ).toBe(false);
+    ).toBe('none');
 
-    // Stops showing when initial fetch failed so recoverable error UI can render
+    // 8. Even if handoff was still set when hydration completes, dashboard renders 'none' and consumes the flag
     expect(
-      shouldShowPersonalizedDashboardLoading({
+      resolveDashboardLoadingMode({
         isApiConfigured: true,
         isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: true,
+        profileBackendHydrated: true,
+        profileLoading: false,
+        profileError: null,
+        coursesLoaded: true,
+        coursesLoading: false,
+        coursesError: null
+      })
+    ).toBe('none');
+
+    // 9. Terminal load error surfaces error panel instead of loading/personalization
+    expect(
+      resolveDashboardLoadingMode({
+        isApiConfigured: true,
+        isAuthenticated: true,
+        isFirstTimeOnboardingHandoff: false,
         profileBackendHydrated: false,
         profileLoading: false,
         profileError: 'Network error',
@@ -184,7 +269,15 @@ describe('Module 1 persistence lifecycle, personalized dashboard loading, and au
         coursesLoading: false,
         coursesError: 'Network error'
       })
-    ).toBe(false);
+    ).toBe('none');
+
+    // 10. SessionContext resets first-time handoff on sign-out and interactive login
+    const sessionSource = readFileSync(
+      resolve(process.cwd(), 'src/context/SessionContext.tsx'),
+      'utf8'
+    );
+    expect(sessionSource).toContain('setIsFirstTimeOnboardingHandoff(false)');
+    expect(sessionSource).toContain('isFirstTimeOnboardingProfile(profile)');
   });
 
   it('routes newly registered accounts to /app (Dashboard) instead of /app/settings and blocks open redirects', () => {
@@ -278,7 +371,7 @@ describe('OTP automatic verification and Login password-manager autofill', () =>
     ).toBe(true);
   });
 
-  it('uses native browser and password-manager autofill semantics on LoginPage and PasswordInput without readOnly hacks', () => {
+  it('uses native browser and password-manager autofill semantics on LoginPage and PasswordInput without readOnly hacks and recognizes browser-populated values', () => {
     const loginSource = readFileSync(
       resolve(process.cwd(), 'src/features/auth/LoginPage.tsx'),
       'utf8'
@@ -288,20 +381,66 @@ describe('OTP automatic verification and Login password-manager autofill', () =>
       'utf8'
     );
 
+    // Both fields start empty in React state (no prepopulation)
+    expect(loginSource).toContain("const [email, setEmail] = useState('')");
+    expect(loginSource).toContain("const [password, setPassword] = useState('')");
+
+    // Single labelled form with explicit autoComplete="on"
+    expect(loginSource).toContain('<form onSubmit={handleSubmit} method="post" autoComplete="on"');
+
     // Email input: stable name, type="email", autoComplete="username", linked label, no readOnly hack
     expect(loginSource).toContain('id="login-email"');
     expect(loginSource).toContain('htmlFor="login-email"');
     expect(loginSource).toContain('name="username"');
     expect(loginSource).toContain('type="email"');
     expect(loginSource).toContain('autoComplete="username"');
+    expect(loginSource).toContain('onInput=');
     expect(loginSource).not.toContain('readOnly=');
 
-    // Password input: stable name, autoComplete="current-password", no readOnly hack
+    // Password input: stable name, type="password" by default, autoComplete="current-password", no readOnly hack
     expect(loginSource).toContain('id="login-password"');
     expect(loginSource).toContain('name="password"');
     expect(loginSource).toContain('autoComplete="current-password"');
     expect(passwordInputSource).toContain('name={name}');
+    expect(passwordInputSource).toContain("type={visible ? 'text' : 'password'}");
     expect(passwordInputSource).toContain('autoComplete={autoComplete}');
+    expect(passwordInputSource).toContain('onInput=');
     expect(passwordInputSource).not.toContain('readOnly=');
+
+    // Submitted credentials helper falls back gracefully when form is absent
+    expect(
+      extractSubmittedLoginCredentials(null, {
+        email: 'student@acadhub.study',
+        password: 'SamplePassword123'
+      })
+    ).toEqual({
+      email: 'student@acadhub.study',
+      password: 'SamplePassword123'
+    });
+
+    // Recognizes native browser/password-manager populated values from FormData even if React state lagged
+    const originalFormData = globalThis.FormData;
+    class MockFormData {
+      private readonly map = new Map<string, string>([
+        ['username', 'autofilled@acadhub.study'],
+        ['password', 'AutofilledPass123']
+      ]);
+      get(key: string) {
+        return this.map.get(key) ?? null;
+      }
+    }
+    try {
+      globalThis.FormData = MockFormData as unknown as typeof FormData;
+      const extracted = extractSubmittedLoginCredentials(
+        {} as HTMLFormElement,
+        { email: '', password: '' }
+      );
+      expect(extracted).toEqual({
+        email: 'autofilled@acadhub.study',
+        password: 'AutofilledPass123'
+      });
+    } finally {
+      globalThis.FormData = originalFormData;
+    }
   });
 });

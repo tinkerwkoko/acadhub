@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { evaluatePasswordStrength } from '@acadhub/shared';
 
@@ -12,6 +12,7 @@ interface PasswordInputProps {
   rightSlot?: React.ReactNode;
   placeholder?: string;
   autoComplete?: string;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 export function PasswordInput({
@@ -23,7 +24,8 @@ export function PasswordInput({
   showStrength = false,
   rightSlot,
   placeholder = 'Enter your password',
-  autoComplete = 'new-password'
+  autoComplete = 'new-password',
+  inputRef
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
   const strength = evaluatePasswordStrength(value);
@@ -38,6 +40,7 @@ export function PasswordInput({
       </div>
       <div className="relative">
         <input
+          ref={inputRef}
           id={id}
           name={name}
           type={visible ? 'text' : 'password'}
@@ -45,6 +48,12 @@ export function PasswordInput({
           autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onInput={(e) => {
+            const next = e.currentTarget.value;
+            if (next !== value) {
+              onChange(next);
+            }
+          }}
           placeholder={placeholder}
           className="w-full px-4 py-3 pr-11 rounded-xl bg-body border border-divider text-sm text-ink focus:outline-none focus:border-wine"
         />

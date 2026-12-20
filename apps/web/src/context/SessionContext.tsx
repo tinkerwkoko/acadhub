@@ -41,6 +41,7 @@ import {
   applyPodsLoaded,
   applyTopicProgressToEnrolledList,
   createEmptyModule1BackendState,
+  isFirstTimeOnboardingProfile,
   markCoursesLoading,
   markExamsLoading,
   markPodsLoading,
@@ -71,6 +72,8 @@ interface SessionContextValue {
   isAuthenticated: boolean;
   authLoading: boolean;
   suppressNextRedirect: boolean;
+  isFirstTimeOnboardingHandoff: boolean;
+  consumeFirstTimeOnboardingHandoff: () => void;
   isRecoverySessionActive: () => boolean;
   verifyRecoveryOtp: (params: {
     ownerToken: string;
@@ -309,6 +312,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(Boolean(supabase));
   const [suppressNextRedirect, setSuppressNextRedirect] = useState<boolean>(false);
+  const [isFirstTimeOnboardingHandoff, setIsFirstTimeOnboardingHandoff] = useState<boolean>(false);
   const [authSessionKey, setAuthSessionKey] = useState<number>(0);
 
   const [profile, setProfile] = useState<StudentProfile>(emptyInitial.profile);
@@ -412,6 +416,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         },
         onInteractiveLoginSuccess: (user, { provider, fallbackEmail, fallbackFullName }) => {
           setSuppressNextRedirect(false);
+          setIsFirstTimeOnboardingHandoff(false);
           setBackendData(createEmptyModule1BackendState());
           setProfileError(null);
           setAuthSessionKey((k) => k + 1);
@@ -458,6 +463,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           if (clearStorage) {
             clearClientAuthStorage();
           }
+          setIsFirstTimeOnboardingHandoff(false);
           setProfileLoading(false);
           setProfileError(null);
           setBackendData(createEmptyModule1BackendState());
@@ -812,11 +818,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
 
     clearClientAuthStorage();
+    setIsFirstTimeOnboardingHandoff(false);
     setBackendData(createEmptyModule1BackendState());
     applyWorkspace(false, makeEmptyWorkspace());
     showToast('Your account and all data have been permanently deleted.');
     return { ok: true };
   };
+
+  const consumeFirstTimeOnboardingHandoff = useCallback(() => {
+    setIsFirstTimeOnboardingHandoff(false);
+  }, []);
 
   const saveOnboarding = useCallback(
     async (input: CompleteOnboardingApiPayload): Promise<OnboardingSubmitResult> => {
@@ -836,10 +847,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const wasFirstTimeOnboarding = isFirstTimeOnboardingProfile(profile);
+
       try {
         const apiProfile = await apiClient.submitOnboarding(input);
         setProfile((prev) => mapApiProfileToStudentProfile(apiProfile, prev));
         setProfileError(null);
+        setIsFirstTimeOnboardingHandoff(wasFirstTimeOnboarding);
         // Hydrate live enrolled course progress, exams, and pods before landing on Dashboard
         await Promise.all([
           hydrateCoursesFromApi(),
@@ -857,7 +871,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [coordinator, hydrateCoursesFromApi, hydrateExamsFromApi, hydratePodsFromApi]
+    [coordinator, profile, hydrateCoursesFromApi, hydrateExamsFromApi, hydratePodsFromApi]
   );
 
   const updateProfilePreferences = useCallback(
@@ -1117,6 +1131,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated,
       authLoading,
       suppressNextRedirect,
+      isFirstTimeOnboardingHandoff,
+      consumeFirstTimeOnboardingHandoff,
       isRecoverySessionActive,
       verifyRecoveryOtp,
       completeRecoveryPasswordUpdate,
@@ -1185,6 +1201,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated,
       authLoading,
       suppressNextRedirect,
+      isFirstTimeOnboardingHandoff,
+      consumeFirstTimeOnboardingHandoff,
       isRecoverySessionActive,
       verifyRecoveryOtp,
       completeRecoveryPasswordUpdate,
