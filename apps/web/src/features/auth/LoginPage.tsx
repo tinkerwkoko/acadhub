@@ -4,11 +4,14 @@ import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { apiClient, isApiConfigured } from '../../lib/apiClient';
 import {
+  resolvePostAuthDestination,
   resolvePostLoginDestination,
   resolveSignupForwardNext
 } from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
+import { isFirstTimeOnboardingProfile } from '../../lib/workspaceHydration';
 import { extractSubmittedLoginCredentials } from './loginFormHelpers';
 
 function describeRedirectTarget(nextParam: string | null): string {
@@ -67,8 +70,27 @@ export function LoginPage() {
         if (res.needsVerification) setNeedsVerification(true);
         return;
       }
+      let destination = nextUrl;
+      if (isApiConfigured) {
+        try {
+          const apiProfile = await apiClient.fetchMyProfile();
+          destination = resolvePostAuthDestination({
+            isFirstTimeOnboarding: isFirstTimeOnboardingProfile({
+              onboardingCompletedSteps: apiProfile.onboardingCompletedSteps,
+              onboardingTotalSteps: apiProfile.onboardingTotalSteps,
+              institutionId: apiProfile.institution?.id ?? null,
+              programmeId: apiProfile.programme?.id ?? null
+            }),
+            rawNext
+          });
+        } catch {
+          // Transient API error should never block login; fall back to standard destination.
+          destination = nextUrl;
+        }
+      }
+
       showToast('Signed in successfully');
-      navigate(nextUrl, { replace: true });
+      navigate(destination, { replace: true });
     } finally {
       setSubmitting(false);
     }

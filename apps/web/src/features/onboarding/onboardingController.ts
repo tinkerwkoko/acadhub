@@ -94,6 +94,10 @@ export function mapApiProfileToStudentProfile(
     Math.min(totalSteps, apiProfile.onboardingCompletedSteps ?? 0)
   );
 
+  const hasAcademicSelection = Boolean(
+    apiProfile.academicLevel || apiProfile.programme || apiProfile.institution
+  );
+
   return {
     ...prev,
     id: apiProfile.id,
@@ -109,11 +113,13 @@ export function mapApiProfileToStudentProfile(
     programmeName: apiProfile.programme?.name ?? null,
     level,
     programme: programmeType,
-    programmeLabel: formatProgrammeLabel(
-      apiProfile.academicLevel ?? level,
-      programmeType,
-      apiProfile.institution?.shortName ?? null
-    ),
+    programmeLabel: hasAcademicSelection
+      ? formatProgrammeLabel(
+          apiProfile.academicLevel ?? level,
+          programmeType,
+          apiProfile.institution?.shortName ?? null
+        )
+      : 'Setup incomplete',
     activeSemester,
     tier: apiProfile.studyTier,
     enrolledCourses,

@@ -2,23 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSession } from '../../context/SessionContext';
 import { isApiConfigured } from '../../lib/apiClient';
-import {
-  resolvePostLoginDestination,
-  resolvePostOnboardingDestination
-} from '../../lib/navigationGuards';
+import { resolvePostAuthDestination } from '../../lib/navigationGuards';
 import { isFirstTimeOnboardingProfile } from '../../lib/workspaceHydration';
 
 export function resolveOAuthCallbackDestination(params: {
   isFirstTimeOnboarding: boolean;
   rawNext: string | null;
 }): string {
-  if (params.isFirstTimeOnboarding) {
-    const postOnb = resolvePostOnboardingDestination(params.rawNext);
-    return postOnb === '/app'
-      ? '/onboarding'
-      : `/onboarding?next=${encodeURIComponent(postOnb)}`;
-  }
-  return resolvePostLoginDestination(params.rawNext);
+  return resolvePostAuthDestination(params);
 }
 
 /**
