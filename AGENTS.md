@@ -1,0 +1,109 @@
+# AcadHub Engineering & Agent Guide (`AGENTS.md`)
+
+This file is the operational guide for AI agents and engineers working in `tinkerwkoko/acadhub`.
+It is anchored to the single living master roadmap in [docs/product-roadmap.md](docs/product-roadmap.md). Do not create competing roadmaps; update `docs/product-roadmap.md` when module or phase status changes.
+
+---
+
+## 1. Repository & Runtime Architecture
+
+Monorepo using npm workspaces (`apps/*`, `packages/*`):
+
+- **`apps/web`** — React + TypeScript + Vite PWA frontend deployed on Cloudflare Workers.
+- **`apps/api`** — NestJS 11 + Fastify 5 + Drizzle ORM + `pg` REST API (`/api/v1`) deployed on Render.
+- **`packages/shared`** — Shared constants, validation schemas, and utilities consumed by `web` and `api`.
+- **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0009`+) and RLS policies.
+- **`supabase/functions/`** — Legacy Edge Functions being progressively replaced by NestJS API modules.
+- **`docs/product-roadmap.md`** — Single master product & engineering roadmap.
+- **`docs/deployment-rollback-and-recovery.md`** — Deployment, rollback, rate-limiting, and recovery runbook.
+- **`CONTRIBUTING.md`** — Git branching, PR, and CI workflow rules.
+
+### Environments (Strict Separation)
+
+| Environment | Frontend | Backend API | Supabase Project | R2 Bucket | Branch |
+|---|---|---|---|---|---|
+| **Staging** (active dev target) | `https://staging.acadhub.study` (`acadhub-staging`) | `https://api-staging.acadhub.study` (`acadhub-api-staging`) | `acadhub-dev` (`lqxesyrmsezglgfmjjoi`) | `acadhub-private-media-staging` | `staging` |
+| **Production** (**DO NOT TOUCH**) | `https://acadhub.study` (`acadhub`) | Not yet deployed | `ishahurxmwjfekoayhxe` | Production R2 | `main` |
+
+**Hard production boundary:** Never modify `main`, production Cloudflare Workers/DNS/R2, production Supabase, production Render resources, or Draft release tracker **PR #23** (`staging` -> `main`) without explicit human approval.
+
+---
+
+## 2. Core Engineering Principles
+
+1. **Build on what already exists:** Inspect existing frontend pages, API modules, SQL migrations, RLS policies, triggers, and Edge Functions before designing anything new. Never build duplicate tables or parallel auth/DB/logging/error stacks.
+2. **Preserve working functionality:** Reuse `apps/api/src/modules/auth`, `DatabaseService` (`withUserContext` / `withAnonymousContext`), `GlobalExceptionFilter`, `API_ERROR_CODES`, `ZodValidationPipe`, `registerRateLimitHook`, and Pino redaction.
+3. **No fake functionality:** Never present local-only persistence, hardcoded sample items, or simulated controls (e.g., simulated voice notes) as real backend features. If something is unimplemented, state it clearly in the UI.
+4. **Keep Course Pods and 1-to-1 Partner Matching strictly separate:** Course Pods (group study, `course_pods`) and 1-to-1 study partner matching (`partner_match_requests`, `partner_dm`) must never be merged into one workflow or data model.
+5. **Avoid unnecessary re-audits:** Do not re-audit already-verified Phase 1–3 infrastructure or security controls without a concrete new change or regression.
+6. **Coherent scope:** Group related backend, frontend, test, and UX defect fixes into one module PR rather than dozens of tiny micro-PRs or one giant unrelated commit.
+
+---
+
+## 3. Current Roadmap & Next Sequence
+
+Source of truth: [docs/product-roadmap.md](docs/product-roadmap.md).
+
+- **Completed Foundations (live on staging):**
+  - Phase 1: Infrastructure & staging deployment (Cloudflare Workers + Render + Supabase + R2).
+  - Phase 2: API foundation (`health`/`live`/`ready`, ES256/JWKS auth, `profile/me`, `profile/onboarding`, `academic/*`).
+  - Phase 3: Security & reliability hardening (standardized errors, `X-Request-Id`, DB/JWKS failure handling, runtime rate limiting, authenticated Cloudflare client-IP resolution via `X-AcadHub-Proxy-Secret`, Render log redaction check, and dependency triage).
+  - Product Foundations: Profile & Onboarding, Academic Catalog (LASU CS pilot), and Study Groups / Course Pods (`GET/POST/PATCH/DELETE /api/v1/pods*`, migrations `0008`–`0009`).
+
+- **Upcoming Phase 4 & 5 Product Modules (implement in order, backend + frontend per module):**
+  1. **Module 1 (NEXT): Courses, Topics & Exam Timetable** — Replace `seedData.ts` on `CoursesPage`/`CourseDetailPage`, persist `student_courses`, `course_topics`, `student_topic_progress`, `exam_timetable_entries`, fix known Module 1 UX defects (`ExamTimetableModal` hardcoded date, `OnboardingPage` unsaved level-toggle draft reset, unknown slug fallback, Dashboard pod count).
+  2. **Module 2: Study Timers, Sessions & Analytics** — Persist `course_timers` (max 5 trigger), `study_sessions`, WAT (`Africa/Lagos`) analytics, and server-computed `profiles.study_tier`.
+  3. **Module 3: Course Materials, Protected PDF Library & Offline Reading (R2)** — `course_materials`, short-lived signed R2 URLs, genuine IndexedDB PDF blob caching with 60-day TTL, `material_reports`, and authorized Course Rep/Owner uploads.
+  4. **Module 4: Course Pod Group Messaging** — Atomic `chat_threads` (`kind = 'pod'`) creation, cursor-paginated text + quote-reply chat, member-only RLS, disable fake voice notes, Active/Archived pod filter.
+  5. **Module 5: 1-to-1 Study Partner Matching & Partner DMs** — Separate from Course Pods; deterministic compatibility scoring, cohort privacy threshold (>= 4), 7-day request expiry, `user_blocks`, atomic `partner_dm` threads, retire legacy `match-partners` Edge Function.
+  6. **Module 6: Shared Course Bank, Topic Notes & Practice Quizzes** — `shared_topic_notes` with citations, `shared_quiz_questions` (Study/Exam mode), `quiz_question_flags` (existing 3-flag auto-hide trigger).
+  7. **Module 7: Administration, Moderation & Account Lifecycle** — Scoped Course Rep ops (`role_assignments`, `audit_logs`), NestJS account deletion, feature-flagged post-pilot Paystack billing (`subscriptions`).
+
+---
+
+## 4. Mandatory Workflow for Every Module
+
+Follow this exact sequence for every feature task:
+
+1. **Bounded inspection first:** Inspect only the relevant existing frontend components, API modules, DB tables, SQL migrations, RLS policies, triggers, and tests.
+2. **State the real gap:** Clearly distinguish working, partial, unintegrated, and missing pieces before editing.
+3. **Define contracts:** Lock routes, Zod validation schemas, response DTOs, auth/RLS rules, pagination, and error codes (`API_ERROR_CODES`).
+4. **Database rules:**
+   - Author forward-only numbered SQL migrations in `supabase/migrations/` only when schema/RLS/index changes are genuinely required.
+   - **Never run `drizzle-kit push`.** Update Drizzle schemas in `apps/api/src/database/schema/` to mirror SQL migrations.
+   - Preserve RLS on every table; use DB transactions (`withUserContext`) for multi-step writes; apply and verify migrations on `acadhub-dev` (`lqxesyrmsezglgfmjjoi`) only — never production.
+5. **Backend + Swagger + Tests:** Implement NestJS module, update OpenAPI DTOs/decorators (`apps/api/src/docs/openapi.ts`), and write automated tests covering business rules, auth, authorization, RLS/transaction behavior, validation, and error sanitization.
+6. **Frontend integration:** Connect existing UI components via `apps/web/src/lib/apiClient.ts`, remove static/mock data for completed capabilities, preserve existing design, and handle loading/empty/error states cleanly.
+7. **Verification:**
+   - Run full workspace checks (on Windows PowerShell use `npm.cmd`):
+     ```bash
+     npm run typecheck
+     npm run test
+     npm run build
+     ```
+   - After staging deployment, verify with `node scripts/staging-smoke-check.mjs` and real staging user journeys without mutating real user data.
+
+---
+
+## 5. Security & Dependency Guardrails
+
+- **Authentication & RLS:** Always enforce JWT verification via `SupabaseAuthGuard` and execute user queries inside `DatabaseService.withUserContext(user)`. Never rely on frontend-only authorization or expose email/contact details without consent.
+- **Secrets & Logs:** Never commit, log, echo, or include secrets, JWTs, database URLs, cookies, or `X-AcadHub-Proxy-Secret` in code, responses, screenshots, or reports. Keep sensitive headers redacted in `LOG_REDACT_PATHS` (`apps/api/src/app.factory.ts`).
+- **Rate Limiting & Proxy Trust:** Never blindly enable Fastify `trustProxy: true` or trust unauthenticated `CF-Connecting-IP` / `X-Forwarded-For` headers. Keep `TRUST_CLOUDFLARE_CLIENT_IP=false` and `TRUST_PROXY_HOPS=0` as safe local defaults.
+- **Storage:** Protected academic materials must live in private R2 buckets accessed only via short-lived server-authorized signed URLs.
+- **Dependencies:** Never run `npm audit fix --force` blindly. Triage runtime (`npm audit --omit=dev`) vs. dev-only advisories and test targeted upgrades carefully.
+
+---
+
+## 6. Git, Branching & PR Rules
+
+- Always start from latest `origin/staging`:
+  ```bash
+  git fetch origin
+  git checkout -b <prefix>/<short-description> origin/staging
+  ```
+  Allowed prefixes: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `security/`.
+- **Never** push directly to `staging` or `main`, force-push protected branches, or bypass `Protect main` / `Protect staging` rulesets.
+- Make coherent Conventional Commits (`feat(api): ...`, `fix(web): ...`, `test(api): ...`, `docs(...): ...`) and preserve commit history (do not squash unless explicitly approved).
+- Open **one PR targeting `staging`** (`--base staging`), wait for `CI / Typecheck, Test & Build` to pass, and **do not merge** without approval.
+- Keep **PR #23** (`staging` -> `main`) untouched in Draft until Phase 6 production release is explicitly approved.
