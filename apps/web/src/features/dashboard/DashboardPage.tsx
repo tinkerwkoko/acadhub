@@ -1,7 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { COURSE_CATALOG } from '../../lib/seedData';
+import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { useSession } from '../../context/SessionContext';
+import {
+  apiClient,
+  isApiConfigured,
+  type CoursePodSummary,
+  type EnrolledCourseWithProgress,
+  type ExamEntryApiResponse
+} from '../../lib/apiClient';
+import { formatExamCountdownLabel, sortExamEntries } from '../courses/coursesController';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -39,7 +47,6 @@ export function DashboardPage() {
     profile,
     profileError,
     refreshProfile,
-    threads,
     timers,
     partners,
     studyLogs,
@@ -48,8 +55,66 @@ export function DashboardPage() {
     togglePartnerRequest
   } = useSession();
 
-  const podThreads = threads.filter((t) => t.kind === 'pod');
+  const [liveEnrolledCourses, setLiveEnrolledCourses] = useState<EnrolledCourseWithProgress[] | null>(
+    null
+  );
+  const [livePods, setLivePods] = useState<CoursePodSummary[]>([]);
+  const [liveExams, setLiveExams] = useState<ExamEntryApiResponse[]>([]);
+  const [examModalOpen, setExamModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isApiConfigured) return;
+    const controller = new AbortController();
+
+    apiClient
+      .fetchEnrolledCourses(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setLiveEnrolledCourses(items);
+      })
+      .catch(() => {
+        // Profile enrolledCourses remains fallback display when enrollments refresh fails transiently
+      });
+
+    apiClient
+      .fetchPods({ scope: 'mine', signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setLivePods(items.filter((pod) => pod.status === 'active'));
+        }
+      })
+      .catch(() => {
+        // Keep existing empty pods state on transient error
+      });
+
+    apiClient
+      .fetchExams(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setLiveExams(sortExamEntries(res.items));
+        }
+      })
+      .catch(() => {
+        // Keep empty exams state on transient error
+      });
+
+    return () => controller.abort();
+  }, [profile.id, profile.enrolledCourses.length]);
+
   const enrolledCourses = useMemo(() => {
+    if (liveEnrolledCourses !== null) {
+      return liveEnrolledCourses.map((c) => ({
+        id: c.courseOfferingId,
+        code: c.courseCode,
+        slug: c.slug,
+        title: c.title,
+        units: c.units,
+        academicLevel: c.academicLevel,
+        semester: c.semester,
+        totalTopics: c.totalTopics,
+        completedTopics: c.completedTopics,
+        progressPercent: c.progressPercent
+      }));
+    }
     if (profile.enrolledCourses.length > 0) {
       return profile.enrolledCourses.map((c) => ({
         id: c.courseOfferingId,
@@ -58,29 +123,24 @@ export function DashboardPage() {
         title: c.title,
         units: c.units,
         academicLevel: c.academicLevel,
-        semester: c.semester
+        semester: c.semester,
+        totalTopics: 0,
+        completedTopics: 0,
+        progressPercent: 0
       }));
     }
-    if (!profile.backendHydrated && profile.enrolledCourseCodes.length > 0) {
-      return COURSE_CATALOG.filter((c) => profile.enrolledCourseCodes.includes(c.code)).map(
-        (c) => ({
-          id: c.slug,
-          code: c.code,
-          slug: c.slug,
-          title: c.title,
-          units: c.units,
-          academicLevel: c.level,
-          semester: profile.activeSemester
-        })
-      );
-    }
     return [];
-  }, [
-    profile.enrolledCourses,
-    profile.backendHydrated,
-    profile.enrolledCourseCodes,
-    profile.activeSemester
-  ]);
+  }, [liveEnrolledCourses, profile.enrolledCourses]);
+
+  const examsByCode = useMemo(
+    () => new Map(liveExams.map((ex) => [ex.courseCode.toUpperCase(), ex])),
+    [liveExams]
+  );
+
+  const upcomingExams = useMemo(
+    () => liveExams.filter((ex) => !ex.isPast),
+    [liveExams]
+  );
 
   const totalHours = useMemo(() => {
     const secs = studyLogs.reduce((acc, log) => acc + log.durationSeconds, 0);
@@ -105,7 +165,7 @@ export function DashboardPage() {
     Math.round((profile.onboardingCompletedSteps / safeTotalSteps) * 100)
   );
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
-  const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || podThreads.length > 0;
+  const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || livePods.length > 0;
   const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
   const academicContextLabel = formatDashboardAcademicContext(profile);
 
@@ -126,8 +186,8 @@ export function DashboardPage() {
                 </span>
               ) : null}
               {enrolledCourses.length > 0
-                ? `${enrolledCourses.length} ${enrolledCourses.length === 1 ? 'course' : 'courses'} on your shelf · ${podThreads.length} ${podThreads.length === 1 ? 'Course Pod' : 'Course Pods'} · ${totalHours.toFixed(1)} hrs logged.`
-                : 'Pick your courses, open verified past papers, and start your first study block whenever you are ready.'}
+                ? `${enrolledCourses.length} ${enrolledCourses.length === 1 ? 'course' : 'courses'} on your shelf · ${livePods.length} ${livePods.length === 1 ? 'Course Pod' : 'Course Pods'} · ${totalHours.toFixed(1)} hrs logged.`
+                : 'Pick your courses, track syllabus topics, and start your first study block whenever you are ready.'}
             </p>
             {profileError ? (
               <div className="mt-2 inline-flex items-center gap-2 text-xs text-wine">
@@ -289,40 +349,52 @@ export function DashboardPage() {
         {enrolledCourses.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {enrolledCourses.map((c) => {
-              const topicMap = profile.topicProgressByCourse[c.code] ?? {};
-              const covered = Object.values(topicMap).filter(Boolean).length;
-              const pct = Math.min(100, Math.round((covered / 4) * 100));
               const savedCount = savedFiles.filter((f) => f.courseCode === c.code).length;
+              const matchExam = examsByCode.get(c.code.toUpperCase());
               return (
                 <div key={c.id} className="card-float card-float-hover p-6 flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
-                      <span className="text-xs text-stoneWarm">
-                        {c.units} {c.units === 1 ? 'unit' : 'units'} · {savedCount} offline
-                      </span>
+                      {matchExam && !matchExam.isPast ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                          Exam {formatExamCountdownLabel(matchExam).toLowerCase()}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-stoneWarm">
+                          {c.units} {c.units === 1 ? 'unit' : 'units'}
+                          {savedCount > 0 ? ` · ${savedCount} offline` : ''}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-base font-bold text-ink">{c.title}</h3>
                     <p className="mt-1 text-[11px] text-stoneWarm">
                       {c.academicLevel} · {c.semester === 'second' ? 'Second Semester' : 'First Semester'}
                     </p>
                     <div className="mt-4 h-1.5 rounded-full bg-oat overflow-hidden">
-                      <div className="h-full bg-wine rounded-full transition-all" style={{ width: `${pct}%` }} />
+                      <div
+                        className="h-full bg-wine rounded-full transition-all"
+                        style={{ width: `${c.progressPercent}%` }}
+                      />
                     </div>
-                    <p className="mt-2 text-xs text-slateWarm">{pct}% syllabus covered</p>
+                    <p className="mt-2 text-xs text-slateWarm">
+                      {c.totalTopics > 0
+                        ? `${c.completedTopics}/${c.totalTopics} topics · ${c.progressPercent}% covered`
+                        : 'No syllabus topics published yet'}
+                    </p>
                   </div>
                   <div className="mt-6 flex gap-2">
                     <Link
                       to={`/app/courses/${c.slug}`}
                       className="flex-1 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
                     >
-                      Past Papers
+                      Open Course
                     </Link>
                     <Link
-                      to={`/app/courses/${c.slug}?tab=quiz`}
+                      to="/app/courses"
                       className="flex-1 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
                     >
-                      Quiz
+                      All Courses
                     </Link>
                   </div>
                 </div>
@@ -345,6 +417,44 @@ export function DashboardPage() {
             </div>
           </div>
         )}
+        {/* Upcoming Exam Timetable Strip */}
+        <div className="card-float p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-ink">Upcoming Exams</h3>
+              <p className="text-xs text-slateWarm mt-0.5">
+                {upcomingExams.length > 0
+                  ? `${upcomingExams.length} upcoming ${upcomingExams.length === 1 ? 'exam' : 'exams'} scheduled.`
+                  : 'Optional: add your exam dates whenever your timetable is released.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExamModalOpen(true)}
+              className="px-4 py-2 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold cursor-pointer transition-colors"
+            >
+              {liveExams.length > 0 ? 'Manage Exam Dates' : '+ Add Exam Dates'}
+            </button>
+          </div>
+          {upcomingExams.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {upcomingExams.slice(0, 3).map((ex) => (
+                <div key={ex.id} className="p-3.5 rounded-2xl bg-body flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-wine">{ex.courseCode}</span>
+                    <p className="text-ink font-semibold truncate">{ex.courseTitle}</p>
+                    <p className="text-slateWarm mt-0.5">
+                      {ex.examDate} · {ex.examTime}
+                    </p>
+                  </div>
+                  <span className="font-mono font-bold text-ink shrink-0">
+                    {formatExamCountdownLabel(ex)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {/* Chapter 3: Pods & 1-to-1 Study Partners */}
@@ -364,33 +474,24 @@ export function DashboardPage() {
                 Discover or Create Pod
               </Link>
             </div>
-            {podThreads.length > 0 ? (
+            {livePods.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {podThreads.slice(0, 2).map((p) => {
-                  const last = p.messages[p.messages.length - 1];
-                  return (
-                    <Link
-                      key={p.id}
-                      to={`/app/messages?thread=${p.id}`}
-                      className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors"
-                    >
-                      <div className="flex justify-between mb-1.5">
-                        <span className="font-mono text-xs font-bold text-wine">{p.code}</span>
-                        <span className="text-xs font-semibold text-wineSoftInk">
-                          {p.members?.length ?? 1}/{p.cap ?? 5}
-                        </span>
-                      </div>
-                      <p className="text-sm font-bold text-ink">{p.name}</p>
-                      <p className="mt-2 text-xs text-slateWarm truncate">
-                        {last
-                          ? last.kind === 'voice_note'
-                            ? `Voice note (${last.duration})`
-                            : last.text
-                          : 'Open group chat'}
-                      </p>
-                    </Link>
-                  );
-                })}
+                {livePods.slice(0, 2).map((pod) => (
+                  <Link
+                    key={pod.id}
+                    to="/app/pods-partners"
+                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors"
+                  >
+                    <div className="flex justify-between mb-1.5">
+                      <span className="font-mono text-xs font-bold text-wine">{pod.course.courseCode}</span>
+                      <span className="text-xs font-semibold text-wineSoftInk">
+                        {pod.memberCount}/{pod.maxMembers}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-ink">{pod.name}</p>
+                    <p className="mt-2 text-xs text-slateWarm truncate">{pod.checkInSlot}</p>
+                  </Link>
+                ))}
               </div>
             ) : (
               <div className="p-6 rounded-2xl bg-body text-center space-y-2.5">
@@ -504,6 +605,12 @@ export function DashboardPage() {
           </div>
         </div>
       </section>
+
+      <ExamTimetableModal
+        open={examModalOpen}
+        onClose={() => setExamModalOpen(false)}
+        onChanged={(nextItems) => setLiveExams(nextItems)}
+      />
     </div>
   );
 }

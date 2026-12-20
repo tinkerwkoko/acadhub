@@ -200,6 +200,102 @@ export interface LeaveCoursePodResponse {
   podId: string;
 }
 
+export interface CourseTopicProgressSummary {
+  totalTopics: number;
+  completedTopics: number;
+  progressPercent: number;
+}
+
+export interface EnrolledCourseWithProgress {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  programmeId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  description: string | null;
+  academicLevel: string;
+  semester: AcademicSemester;
+  units: number;
+  totalTopics: number;
+  completedTopics: number;
+  progressPercent: number;
+  enrolledAt: string;
+}
+
+export interface DropCourseResponse {
+  dropped: true;
+  courseOfferingId: string;
+}
+
+export interface CourseTopicItem {
+  id: string;
+  sortOrder: number;
+  title: string;
+  youtubeUrl: string | null;
+  completed: boolean;
+  updatedAt: string | null;
+}
+
+export interface CourseDetailResponse {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  programmeId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  description: string | null;
+  academicLevel: string;
+  semester: AcademicSemester;
+  units: number;
+  isEnrolled: boolean;
+  isSuggestedWeekOne: boolean;
+  isOfficialReleased: boolean;
+  topics: CourseTopicItem[];
+  progress: CourseTopicProgressSummary;
+}
+
+export interface UpdateTopicProgressResponse {
+  topic: CourseTopicItem;
+  progress: CourseTopicProgressSummary;
+}
+
+export interface ExamEntryApiResponse {
+  id: string;
+  courseCode: string;
+  courseTitle: string;
+  examDate: string;
+  examTime: string;
+  daysUntilExam: number;
+  isExamWeek: boolean;
+  isPast: boolean;
+  createdAt: string;
+}
+
+export interface ListExamsApiResponse {
+  items: ExamEntryApiResponse[];
+  referenceDateWat: string;
+}
+
+export interface CreateExamApiPayload {
+  courseCode: string;
+  courseTitle: string;
+  examDate: string;
+  examTime?: string;
+}
+
+export interface UpdateExamApiPayload {
+  courseCode?: string;
+  courseTitle?: string;
+  examDate?: string;
+  examTime?: string;
+}
+
+export interface DeleteExamApiResponse {
+  deleted: true;
+  id: string;
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -650,6 +746,90 @@ export function createApiClient(deps: ApiClientDeps) {
           auth: true
         }
       );
+    },
+
+    async fetchEnrolledCourses(signal?: AbortSignal): Promise<EnrolledCourseWithProgress[]> {
+      const res = await request<{ items: EnrolledCourseWithProgress[] }>(
+        '/api/v1/courses/enrollments',
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    enrollInCourse(courseOfferingId: string): Promise<EnrolledCourseWithProgress> {
+      return request<EnrolledCourseWithProgress>('/api/v1/courses/enrollments', {
+        method: 'POST',
+        auth: true,
+        body: { courseOfferingId }
+      });
+    },
+
+    dropCourse(courseOfferingId: string): Promise<DropCourseResponse> {
+      return request<DropCourseResponse>(
+        `/api/v1/courses/enrollments/${encodeURIComponent(courseOfferingId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchCourseDetail(slug: string, signal?: AbortSignal): Promise<CourseDetailResponse> {
+      return request<CourseDetailResponse>(`/api/v1/courses/${encodeURIComponent(slug)}`, {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    updateTopicProgress(
+      slug: string,
+      topicId: string,
+      completed: boolean
+    ): Promise<UpdateTopicProgressResponse> {
+      return request<UpdateTopicProgressResponse>(
+        `/api/v1/courses/${encodeURIComponent(slug)}/topics/${encodeURIComponent(topicId)}/progress`,
+        {
+          method: 'PUT',
+          auth: true,
+          body: { completed }
+        }
+      );
+    },
+
+    fetchExams(signal?: AbortSignal): Promise<ListExamsApiResponse> {
+      return request<ListExamsApiResponse>('/api/v1/exams', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createExam(payload: CreateExamApiPayload): Promise<ExamEntryApiResponse> {
+      return request<ExamEntryApiResponse>('/api/v1/exams', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updateExam(id: string, payload: UpdateExamApiPayload): Promise<ExamEntryApiResponse> {
+      return request<ExamEntryApiResponse>(`/api/v1/exams/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    deleteExam(id: string): Promise<DeleteExamApiResponse> {
+      return request<DeleteExamApiResponse>(`/api/v1/exams/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        auth: true
+      });
     }
   };
 }
