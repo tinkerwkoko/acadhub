@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Calendar, ArrowRight } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { useSession } from '../../context/SessionContext';
 import { isApiConfigured } from '../../lib/apiClient';
-import { shouldShowPersonalizedDashboardLoading } from '../../lib/workspaceHydration';
+import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
 import {
   filterUpcomingExams,
   formatExamCountdownBadge,
@@ -48,6 +48,8 @@ export function formatDashboardAcademicContext(profile: {
 export function DashboardPage() {
   const {
     isAuthenticated,
+    isFirstTimeOnboardingHandoff,
+    consumeFirstTimeOnboardingHandoff,
     profile,
     profileLoading,
     profileError,
@@ -73,9 +75,10 @@ export function DashboardPage() {
 
   const [examModalOpen, setExamModalOpen] = useState(false);
 
-  const showPersonalizedLoading = shouldShowPersonalizedDashboardLoading({
+  const loadingMode = resolveDashboardLoadingMode({
     isApiConfigured,
     isAuthenticated,
+    isFirstTimeOnboardingHandoff,
     profileBackendHydrated: profile.backendHydrated,
     profileLoading,
     profileError,
@@ -83,6 +86,14 @@ export function DashboardPage() {
     coursesLoading,
     coursesError
   });
+
+  // Consume the one-shot first-time onboarding handoff flag as soon as Dashboard is ready
+  // so subsequent navigation, refreshes, or sign-out/sign-in never replay personalization.
+  useEffect(() => {
+    if (isFirstTimeOnboardingHandoff && loadingMode === 'none') {
+      consumeFirstTimeOnboardingHandoff();
+    }
+  }, [isFirstTimeOnboardingHandoff, loadingMode, consumeFirstTimeOnboardingHandoff]);
 
   const enrolledCourses = useMemo(
     () =>
@@ -134,7 +145,7 @@ export function DashboardPage() {
     return set;
   }, [studyLogs]);
 
-  if (showPersonalizedLoading) {
+  if (loadingMode === 'first_time_personalization') {
     const greetingName = profile.firstName && profile.firstName !== 'Student' ? profile.firstName : null;
     return (
       <div
@@ -155,7 +166,7 @@ export function DashboardPage() {
                 : 'Personalizing your dashboard...'}
             </h1>
             <p className="mt-1.5 text-sm text-slateWarm">
-              Loading your saved courses, syllabus progress, and upcoming exam timetable.
+              Setting up your courses, syllabus progress, and upcoming exam timetable.
             </p>
           </div>
           <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
@@ -193,6 +204,42 @@ export function DashboardPage() {
                 : 'Checking upcoming exams & Course Pods...'}
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadingMode === 'workspace') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="dashboard-workspace-loading"
+        className="space-y-8"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="h-9 w-64 rounded-xl bg-oat/80 animate-pulse" />
+            <div className="h-4 w-80 max-w-full rounded-lg bg-oat/60 animate-pulse" />
+          </div>
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-slateWarm">
+            <span className="w-4 h-4 rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+            Loading your dashboard...
+          </span>
+        </div>
+
+        <div className="card-float p-6 h-28 animate-pulse bg-white/75" />
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[1, 2, 3].map((idx) => (
+            <div key={idx} className="card-float p-6 h-32 animate-pulse bg-white/75" />
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[1, 2, 3, 4].map((idx) => (
+            <div key={idx} className="card-float p-5 h-44 animate-pulse bg-white/75" />
+          ))}
         </div>
       </div>
     );

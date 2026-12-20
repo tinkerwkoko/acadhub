@@ -158,40 +158,67 @@ export function applyPodsFailed(
   };
 }
 
+export type DashboardLoadingMode = 'none' | 'workspace' | 'first_time_personalization';
+
 /**
- * Determines whether the Personalized Dashboard Loading Experience should render.
- * - Shows while initial authenticated profile or course progress data is still loading.
- * - Skips immediately when valid backend data is already loaded in memory.
- * - Stops showing when an error occurred so the recoverable error state renders instead.
+ * Determines whether a student's profile is still in first-time onboarding
+ * (not yet completed initial setup).
  */
-export function shouldShowPersonalizedDashboardLoading(params: {
+export function isFirstTimeOnboardingProfile(profile: {
+  onboardingCompletedSteps: number;
+  onboardingTotalSteps: number;
+  institutionId: string | null;
+  programmeId: string | null;
+}): boolean {
+  const safeTotal = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
+  return (
+    profile.onboardingCompletedSteps < safeTotal ||
+    (!profile.institutionId && !profile.programmeId)
+  );
+}
+
+/**
+ * Resolves which loading view (if any) DashboardPage should render:
+ * - `'none'` when valid backend profile and enrolled course progress are already in memory,
+ *   or when an unrecovered load error should be displayed instead of spinning.
+ * - `'first_time_personalization'` ONLY during the one-shot handoff from first-time
+ *   onboarding completion — NEVER on ordinary login, page refresh, logout/login, or navigation.
+ * - `'workspace'` during ordinary authenticated workspace hydration for returning/existing users.
+ */
+export function resolveDashboardLoadingMode(params: {
   isApiConfigured: boolean;
   isAuthenticated: boolean;
+  isFirstTimeOnboardingHandoff: boolean;
   profileBackendHydrated: boolean;
   profileLoading: boolean;
   profileError: string | null;
   coursesLoaded: boolean;
   coursesLoading: boolean;
   coursesError: string | null;
-}): boolean {
+}): DashboardLoadingMode {
   if (!params.isApiConfigured || !params.isAuthenticated) {
-    return false;
+    return 'none';
   }
 
   // Already have confirmed live profile and enrolled course progress in memory
   if (params.profileBackendHydrated && params.coursesLoaded) {
-    return false;
+    return 'none';
   }
 
   // If a terminal load error occurred without any confirmed data, surface error instead of loading
   if (!params.profileLoading && !params.coursesLoading && (params.profileError || params.coursesError)) {
-    return false;
+    return 'none';
   }
 
-  return (
+  const stillHydrating =
     params.profileLoading ||
     params.coursesLoading ||
     (!params.profileBackendHydrated && !params.profileError) ||
-    (!params.coursesLoaded && !params.coursesError)
-  );
+    (!params.coursesLoaded && !params.coursesError);
+
+  if (!stillHydrating) {
+    return 'none';
+  }
+
+  return params.isFirstTimeOnboardingHandoff ? 'first_time_personalization' : 'workspace';
 }
