@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { X } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
+import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
   apiClient,
   isApiConfigured,
@@ -42,6 +43,7 @@ export function PodsPartnersPage() {
   // Live Course Pods data from NestJS API
   const [myPods, setMyPods] = useState<CoursePodSummary[]>([]);
   const [discoverPods, setDiscoverPods] = useState<CoursePodSummary[]>([]);
+  const [podsLoaded, setPodsLoaded] = useState(false);
   const [podsLoading, setPodsLoading] = useState<boolean>(isApiConfigured);
   const [podsError, setPodsError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -110,6 +112,7 @@ export function PodsPartnersPage() {
         if (controller.signal.aborted) return;
         setMyPods(mine);
         setDiscoverPods(discover);
+        setPodsLoaded(true);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -349,7 +352,7 @@ export function PodsPartnersPage() {
                   tab === 'mine' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                 }`}
               >
-                My Pods ({myPods.length})
+                My Pods{podsLoaded ? ` (${myPods.length})` : ''}
               </button>
               <button
                 type="button"
@@ -360,7 +363,7 @@ export function PodsPartnersPage() {
                   tab === 'discover' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                 }`}
               >
-                Discover Pods ({discoverPods.length})
+                Discover Pods{podsLoaded ? ` (${discoverPods.length})` : ''}
               </button>
             </div>
             <button
@@ -407,11 +410,8 @@ export function PodsPartnersPage() {
               </Link>
             </div>
           </div>
-        ) : podsLoading ? (
-          <div className="card-float p-10 text-center space-y-3">
-            <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-            <p className="text-xs text-slateWarm">Loading Course Pods for your enrolled courses...</p>
-          </div>
+        ) : podsLoading && !podsLoaded ? (
+          <PodsGridSkeleton count={4} />
         ) : tab === 'mine' ? (
           <div className="space-y-5">
             {enrolledCourses.length > 1 && myPods.length > 0 ? (
@@ -893,10 +893,7 @@ export function PodsPartnersPage() {
             </div>
 
             {detailLoading ? (
-              <div className="py-8 text-center space-y-3">
-                <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-                <p className="text-xs text-slateWarm">Loading pod details and members...</p>
-              </div>
+              <PodDetailSkeleton />
             ) : detailError && !podDetail ? (
               <div role="alert" className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink">
                 {detailError}

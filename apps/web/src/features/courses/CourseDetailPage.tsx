@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { Download, HardDrive, Lock, Trash2 } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
 import {
   ApiClientError,
@@ -8,6 +9,13 @@ import {
   type CourseDetailResponse,
   type CourseTopicItem
 } from '../../lib/apiClient';
+import type { OfflineMaterialRecord } from '../../lib/offlineDb';
+import {
+  getOfflineDaysRemaining,
+  listOfflineMaterialsForUser,
+  removeOfflineMaterialForUser
+} from '../../lib/offlineMaterialsService';
+import { CourseDetailSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import { applyTopicProgressToDetail } from './coursesController';
@@ -38,6 +46,45 @@ export function CourseDetailPage() {
   const [subTab, setSubTab] = useState<'topics' | 'materials'>(
     searchParams.get('tab') === 'materials' ? 'materials' : 'topics'
   );
+  const [offlineCopies, setOfflineCopies] = useState<OfflineMaterialRecord[]>([]);
+  const [activeOfflineCopy, setActiveOfflineCopy] = useState<OfflineMaterialRecord | null>(null);
+  const [removingOfflineId, setRemovingOfflineId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profile.id || !courseSlug) {
+      setOfflineCopies([]);
+      setActiveOfflineCopy(null);
+      return;
+    }
+    let cancelled = false;
+    void listOfflineMaterialsForUser({ userId: profile.id }).then((records) => {
+      if (cancelled) return;
+      const matching = records.filter((r) => r.courseSlug === courseSlug);
+      setOfflineCopies(matching);
+      setActiveOfflineCopy((curr) =>
+        curr && matching.some((m) => m.materialId === curr.materialId) ? curr : null
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, courseSlug]);
+
+  const handleRemoveOfflineCopy = async (record: OfflineMaterialRecord) => {
+    if (!profile.id || removingOfflineId) return;
+    setRemovingOfflineId(record.materialId);
+    try {
+      await removeOfflineMaterialForUser({
+        userId: profile.id,
+        materialId: record.materialId
+      });
+      setOfflineCopies((prev) => prev.filter((item) => item.materialId !== record.materialId));
+      setActiveOfflineCopy((curr) => (curr?.materialId === record.materialId ? null : curr));
+      showToast(`Removed offline copy of ${record.title}`);
+    } finally {
+      setRemovingOfflineId(null);
+    }
+  };
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
@@ -137,17 +184,7 @@ export function CourseDetailPage() {
   );
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <Link to="/app/courses" className="text-xs font-semibold text-wine hover:underline inline-block">
-          ← Back to Courses
-        </Link>
-        <div className="card-float p-8 text-center space-y-3">
-          <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-          <p className="text-xs text-slateWarm">Loading course details and syllabus topics...</p>
-        </div>
-      </div>
-    );
+    return <CourseDetailSkeleton />;
   }
 
   if (notFound) {
@@ -374,17 +411,142 @@ export function CourseDetailPage() {
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-oat/60 text-xs text-slateWarm">
-            Published cloud past papers for {course.courseCode} will connect here in the Materials &amp; Protected Library module. You can still preview a local PDF safely with the watermarked reader below.
+        <div className="space-y-6">
+          {/* Offline Materials & Verified Course Library */}
+          <div className="card-float p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Course Materials &amp; Offline Reading
+                </h2>
+                <p className="text-xs text-slateWarm mt-0.5">
+                  Save verified past papers and handouts on your device for up to 60 days of offline reading.
+                </p>
+              </div>
+              <Link
+                to="/app/library"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+              >
+                <HardDrive size={13} />
+                My Offline Library
+              </Link>
+            </div>
+
+            {!course.isEnrolled ? (
+              <div className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="text-slateWarm">
+                  Enrol in <strong className="text-ink">{course.courseCode}</strong> to access and save verified course materials offline.
+                </span>
+                <button
+                  type="button"
+                  disabled={enrolling}
+                  onClick={() => void handleEnrollHere()}
+                  className="px-4 py-1.5 rounded-full bg-wine text-white font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {enrolling ? 'Enrolling...' : '+ Enrol in Course'}
+                </button>
+              </div>
+            ) : offlineCopies.length > 0 ? (
+              <div className="space-y-2.5">
+                {offlineCopies.map((copy) => {
+                  const daysLeft = getOfflineDaysRemaining(copy);
+                  const isRemoving = removingOfflineId === copy.materialId;
+                  return (
+                    <div
+                      key={copy.id}
+                      className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-semibold">
+                            Offline Ready ✓
+                          </span>
+                          <span className="text-stoneWarm">
+                            {copy.sizeMb} MB · {daysLeft} {daysLeft === 1 ? 'day' : 'days'} remaining
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-ink mt-1 truncate">{copy.title}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveOfflineCopy(copy)}
+                          className="px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+                        >
+                          Read Offline
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => void handleRemoveOfflineCopy(copy)}
+                          aria-label={`Remove offline copy of ${copy.title}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 size={12} />
+                          {isRemoving ? 'Removing...' : 'Remove'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-5 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-xl">
+                  <p className="text-sm font-bold text-ink">
+                    No published PDF materials for {course.courseCode} yet
+                  </p>
+                  <p className="text-xs text-slateWarm leading-relaxed">
+                    Once verified past papers and handouts are published through AcadHub&apos;s protected R2 library, an eligible <strong className="text-ink">Save Offline</strong> button will appear here for authorized downloads.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-oat text-stoneWarm text-xs font-semibold cursor-not-allowed shrink-0"
+                >
+                  <Download size={13} />
+                  Save Offline (Unavailable)
+                </button>
+              </div>
+            )}
           </div>
-          <WatermarkedPdfReader
-            courseCode={course.courseCode}
-            documentTitle={`${course.courseCode} Local PDF Reader`}
-            watermarkOwner={profile.fullName}
-            watermarkEmail={profile.email || 'student@acadhub.study'}
-            offlineDaysLeft={60}
-          />
+
+          {activeOfflineCopy?.blob ? (
+            <WatermarkedPdfReader
+              courseCode={course.courseCode}
+              documentTitle={activeOfflineCopy.title}
+              pdfBlob={activeOfflineCopy.blob}
+              watermarkOwner={profile.fullName}
+              watermarkEmail={profile.email || 'student@acadhub.study'}
+              offlineDaysLeft={getOfflineDaysRemaining(activeOfflineCopy)}
+            />
+          ) : null}
+
+          {/* Student PDF Contributions — Temporarily Unavailable (Coming Soon) */}
+          <div
+            data-testid="student-contributions-coming-soon"
+            className="card-float p-6 flex flex-wrap items-center justify-between gap-4"
+          >
+            <div className="space-y-1 max-w-xl">
+              <div className="flex items-center gap-2">
+                <Lock size={14} className="text-wine" />
+                <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
+                  Coming Soon
+                </span>
+              </div>
+              <h3 className="font-serif text-lg font-semibold text-ink">
+                Student Material Contributions
+              </h3>
+              <p className="text-xs text-slateWarm leading-relaxed">
+                Submitting past questions and lecture handouts for review is temporarily unavailable while our private moderation and review pipeline is being prepared. Unreviewed uploads cannot enter the shared library.
+              </p>
+            </div>
+            <span className="px-4 py-2 rounded-full bg-oat text-stoneWarm text-xs font-semibold shrink-0">
+              Contributions Unavailable
+            </span>
+          </div>
         </div>
       )}
     </div>

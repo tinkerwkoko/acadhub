@@ -50,6 +50,41 @@ export function getGoogleClientId(): string {
   return ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
 }
 
+export interface GoogleOAuthRequestConfig {
+  provider: 'google';
+  options: {
+    redirectTo: string;
+    queryParams: {
+      prompt: 'select_account';
+    };
+  };
+}
+
+/**
+ * Builds the Supabase OAuth 2.0 PKCE request options for Google Sign-In.
+ * Always passes `prompt=select_account` (never `prompt=consent`) so every sign-in
+ * lets the user choose which Google account to use without clearing their browser session.
+ */
+export function buildGoogleOAuthRequestConfig(params: {
+  origin: string;
+  nextPath?: string | null;
+}): GoogleOAuthRequestConfig {
+  const cleanOrigin = params.origin.replace(/\/+$/, '');
+  const callbackUrl = new URL(`${cleanOrigin}/auth/callback`);
+  if (params.nextPath && params.nextPath !== '/app') {
+    callbackUrl.searchParams.set('next', params.nextPath);
+  }
+  return {
+    provider: 'google',
+    options: {
+      redirectTo: callbackUrl.toString(),
+      queryParams: {
+        prompt: 'select_account'
+      }
+    }
+  };
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, '0'))

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Calendar, CreditCard, HardDrive, LogOut, ShieldAlert, Trash2 } from 'lucide-react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import { SettingsProfileSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import { describeSignOutOutcome } from '../../lib/authLifecycle';
 import { offlineDb } from '../../lib/offlineDb';
@@ -11,7 +12,10 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const {
     profile,
+    profileLoading,
     liveExams,
+    examsLoaded,
+    examsLoading,
     syncLiveExams,
     signOut,
     deleteAccount,
@@ -73,30 +77,34 @@ export function SettingsPage() {
       </div>
 
       {/* Profile Summary */}
-      <section className="card-float p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-wine text-white font-bold text-lg flex items-center justify-center">
-            {profile.initials}
+      {profileLoading && !profile.backendHydrated ? (
+        <SettingsProfileSkeleton />
+      ) : (
+        <section className="card-float p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-wine text-white font-bold text-lg flex items-center justify-center">
+              {profile.initials}
+            </div>
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-ink">{profile.fullName}</h2>
+              <p className="text-xs text-slateWarm">
+                {profile.email} · {profile.programmeLabel}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-serif text-xl font-semibold text-ink">{profile.fullName}</h2>
-            <p className="text-xs text-slateWarm">
-              {profile.email} · {profile.programmeLabel}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setSignOutError(null);
-            setSignOutModalOpen(true);
-          }}
-          className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <LogOut size={14} />
-          Sign out
-        </button>
-      </section>
+          <button
+            type="button"
+            onClick={() => {
+              setSignOutError(null);
+              setSignOutModalOpen(true);
+            }}
+            className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <LogOut size={14} />
+            Sign out
+          </button>
+        </section>
+      )}
 
       {/* Billing & Subscription */}
       <section className="card-float p-6 sm:p-7 space-y-5">
@@ -157,7 +165,9 @@ export function SettingsPage() {
             <h2 className="font-serif text-xl font-semibold text-ink">Exam Timetable</h2>
           </div>
           <p className="text-xs text-slateWarm leading-relaxed">
-            {liveExams.length} exam {liveExams.length === 1 ? 'date' : 'dates'} saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.
+            {examsLoading && !examsLoaded
+              ? 'Loading your saved exam schedule...'
+              : `${liveExams.length} exam ${liveExams.length === 1 ? 'date' : 'dates'} saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.`}
           </p>
           <button
             type="button"
