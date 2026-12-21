@@ -2,7 +2,9 @@ import type {
   CoursePodSummary,
   CourseTopicProgressSummary,
   EnrolledCourseWithProgress,
-  ExamEntryApiResponse
+  ExamEntryApiResponse,
+  StudyAnalyticsApiResponse,
+  StudyTimerApiResponse
 } from './apiClient';
 import { sortExamEntries } from '../features/courses/coursesController';
 
@@ -19,6 +21,15 @@ export interface Module1BackendState {
   podsLoaded: boolean;
   podsLoading: boolean;
   podsError: string | null;
+  studyTimers: StudyTimerApiResponse[];
+  studyTimersServerOffsetMs: number;
+  studyTimersLoaded: boolean;
+  studyTimersLoading: boolean;
+  studyTimersError: string | null;
+  studyAnalytics: StudyAnalyticsApiResponse | null;
+  studyAnalyticsLoaded: boolean;
+  studyAnalyticsLoading: boolean;
+  studyAnalyticsError: string | null;
 }
 
 export function createEmptyModule1BackendState(): Module1BackendState {
@@ -34,7 +45,16 @@ export function createEmptyModule1BackendState(): Module1BackendState {
     pods: [],
     podsLoaded: false,
     podsLoading: false,
-    podsError: null
+    podsError: null,
+    studyTimers: [],
+    studyTimersServerOffsetMs: 0,
+    studyTimersLoaded: false,
+    studyTimersLoading: false,
+    studyTimersError: null,
+    studyAnalytics: null,
+    studyAnalyticsLoaded: false,
+    studyAnalyticsLoading: false,
+    studyAnalyticsError: null
   };
 }
 
@@ -155,6 +175,72 @@ export function applyPodsFailed(
     ...prev,
     podsLoading: false,
     podsError: errorMessage
+  };
+}
+
+export function markStudyTimersLoading(prev: Module1BackendState): Module1BackendState {
+  return {
+    ...prev,
+    studyTimersLoading: true,
+    studyTimersError: null
+  };
+}
+
+export function applyStudyTimersLoaded(
+  prev: Module1BackendState,
+  items: StudyTimerApiResponse[],
+  serverClockOffsetMs = prev.studyTimersServerOffsetMs
+): Module1BackendState {
+  return {
+    ...prev,
+    studyTimers: items,
+    studyTimersServerOffsetMs: serverClockOffsetMs,
+    studyTimersLoaded: true,
+    studyTimersLoading: false,
+    studyTimersError: null
+  };
+}
+
+export function applyStudyTimersFailed(
+  prev: Module1BackendState,
+  errorMessage: string
+): Module1BackendState {
+  return {
+    ...prev,
+    studyTimersLoading: false,
+    studyTimersError: errorMessage
+  };
+}
+
+export function markStudyAnalyticsLoading(prev: Module1BackendState): Module1BackendState {
+  return {
+    ...prev,
+    studyAnalyticsLoading: true,
+    studyAnalyticsError: null
+  };
+}
+
+export function applyStudyAnalyticsLoaded(
+  prev: Module1BackendState,
+  analytics: StudyAnalyticsApiResponse
+): Module1BackendState {
+  return {
+    ...prev,
+    studyAnalytics: analytics,
+    studyAnalyticsLoaded: true,
+    studyAnalyticsLoading: false,
+    studyAnalyticsError: null
+  };
+}
+
+export function applyStudyAnalyticsFailed(
+  prev: Module1BackendState,
+  errorMessage: string
+): Module1BackendState {
+  return {
+    ...prev,
+    studyAnalyticsLoading: false,
+    studyAnalyticsError: errorMessage
   };
 }
 

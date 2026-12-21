@@ -12,7 +12,7 @@ Monorepo using npm workspaces (`apps/*`, `packages/*`):
 - **`apps/web`** — React + TypeScript + Vite PWA frontend deployed on Cloudflare Workers.
 - **`apps/api`** — NestJS 11 + Fastify 5 + Drizzle ORM + `pg` REST API (`/api/v1`) deployed on Render.
 - **`packages/shared`** — Shared constants, validation schemas, and utilities consumed by `web` and `api`.
-- **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0009`+) and RLS policies.
+- **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0012`+) and RLS policies.
 - **`supabase/functions/`** — Legacy Edge Functions being progressively replaced by NestJS API modules.
 - **`docs/product-roadmap.md`** — Single master product & engineering roadmap.
 - **`docs/deployment-rollback-and-recovery.md`** — Deployment, rollback, rate-limiting, and recovery runbook.
@@ -48,12 +48,12 @@ Source of truth: [docs/product-roadmap.md](docs/product-roadmap.md).
   - Phase 1: Infrastructure & staging deployment (Cloudflare Workers + Render + Supabase + R2).
   - Phase 2: API foundation (`health`/`live`/`ready`, ES256/JWKS auth, `profile/me`, `profile/onboarding`, `academic/*`).
   - Phase 3: Security & reliability hardening (standardized errors, `X-Request-Id`, DB/JWKS failure handling, runtime rate limiting, authenticated Cloudflare client-IP resolution via `X-AcadHub-Proxy-Secret`, Render log redaction check, and dependency triage).
-  - Product Foundations: Profile & Onboarding, Academic Catalog (LASU CS pilot), and Study Groups / Course Pods (`GET/POST/PATCH/DELETE /api/v1/pods*`, migrations `0008`–`0009`).
+  - Product Foundations: Profile & Onboarding, Academic Catalog (LASU CS pilot), Course Pods & Workspace + Library Bookmarks/Notes foundations (PRs #22, #25, #41, #42; migrations `0008`–`0011`), and **Module 1: Courses, Topics & Exam Timetable** (completed and verified on staging).
 
-- **Upcoming Phase 4 & 5 Product Modules (implement in order, backend + frontend per module):**
-  1. **Module 1 (NEXT): Courses, Topics & Exam Timetable** — Replace `seedData.ts` on `CoursesPage`/`CourseDetailPage`, persist `student_courses`, `course_topics`, `student_topic_progress`, `exam_timetable_entries`, fix known Module 1 UX defects (`ExamTimetableModal` hardcoded date, `OnboardingPage` unsaved level-toggle draft reset, unknown slug fallback, Dashboard pod count).
-  2. **Module 2: Study Timers, Sessions & Analytics** — Persist `course_timers` (max 5 trigger), `study_sessions`, WAT (`Africa/Lagos`) analytics, and server-computed `profiles.study_tier`.
-  3. **Module 3: Course Materials, Protected PDF Library & Offline Reading (R2)** — `course_materials`, short-lived signed R2 URLs, genuine IndexedDB PDF blob caching with 60-day TTL, `material_reports`, and authorized Course Rep/Owner uploads.
+- **Phase 4 & 5 Product Modules (implement in order, backend + frontend per module):**
+  1. **Module 1 (COMPLETED): Courses, Topics & Exam Timetable** — Live enrolled courses, syllabus topics, topic completion progress, and WAT exam timetable CRUD.
+  2. **Module 2 (IN PROGRESS): Study Timers, Sessions & Analytics** — Persistent `course_timers` (max 5 trigger + single active running timer), idempotent `study_sessions`, WAT (`Africa/Lagos`) analytics & streaks, and server-computed `profiles.study_tier` via `public.sync_my_study_tier()` (migration `0012`).
+  3. **Module 3 (NEXT): Course Materials, Protected PDF Library & Offline Reading (R2)** — `course_materials`, short-lived signed R2 URLs, genuine IndexedDB PDF blob caching with 60-day TTL, `material_reports`, and complete pod/course offline reading.
   4. **Module 4: Course Pod Group Messaging** — Atomic `chat_threads` (`kind = 'pod'`) creation, cursor-paginated text + quote-reply chat, member-only RLS, disable fake voice notes, Active/Archived pod filter.
   5. **Module 5: 1-to-1 Study Partner Matching & Partner DMs** — Separate from Course Pods; deterministic compatibility scoring, cohort privacy threshold (>= 4), 7-day request expiry, `user_blocks`, atomic `partner_dm` threads, retire legacy `match-partners` Edge Function.
   6. **Module 6: Shared Course Bank, Topic Notes & Practice Quizzes** — `shared_topic_notes` with citations, `shared_quiz_questions` (Study/Exam mode), `quiz_question_flags` (existing 3-flag auto-hide trigger).

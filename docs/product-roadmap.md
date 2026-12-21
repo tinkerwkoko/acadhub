@@ -110,9 +110,10 @@ Before starting new product modules, recognize these live foundations already ve
 - **Foundation B — Institutions and Academics (Catalog foundation implemented):**
   - `GET /api/v1/academic/institutions`, `GET /api/v1/academic/departments`, `GET /api/v1/academic/programmes`, `GET /api/v1/academic/course-offerings`.
   - LASU Computer Science pilot catalog seeded (`100L`–`400L`, Full-Time and Part-Time, first and second semesters).
-- **Foundation C — Study Groups / Course Pods (Implemented & verified on staging):**
-  - `GET /api/v1/pods`, `GET /api/v1/pods/:podId`, `POST /api/v1/pods`, `PATCH /api/v1/pods/:podId`, `POST /api/v1/pods/:podId/join`, `DELETE /api/v1/pods/:podId/members/me`, `DELETE /api/v1/pods/:podId/members/:memberUserId`.
-  - Migrations `0008` and `0009` enforce max 5 members, ownership/RLS rules, and single active pod per user per course.
+- **Foundation C — Study Groups / Course Pods & Library Foundations (Implemented & verified on staging, PRs #22, #25, #41, #42):**
+  - Core Pods: `GET /api/v1/pods`, `GET /api/v1/pods/:podId`, `POST /api/v1/pods`, `PATCH /api/v1/pods/:podId`, `POST /api/v1/pods/:podId/join`, `DELETE /api/v1/pods/:podId/members/me`, `DELETE /api/v1/pods/:podId/members/:memberUserId`.
+  - Pod Workspace & Pod-Only File Sharing (PRs #41 & #42): `GET/POST/DELETE /api/v1/pods/:podId/{materials,files}`, `GET /api/v1/pods/:podId/files/:fileId/access`, `GET/POST/PATCH/DELETE /api/v1/pods/:podId/{links,notes}`, `GET/POST /api/v1/pods/:podId/messages`, plus private Library bookmarks & personal topic notes (`GET /api/v1/library/overview`, `/api/v1/library/bookmarks*`, `/api/v1/library/notes*`).
+  - Migrations `0008`, `0009`, `0010`, and `0011` enforce max 5 members, ownership/RLS rules, single active pod per user per course, explicit least-privilege `authenticated` grants, and private pod-scoped file metadata (`pod_shared_files`).
   - **Architectural rule:** Course Pods and 1-to-1 study partner matching must remain completely separate features.
 
 ---
@@ -121,28 +122,31 @@ Before starting new product modules, recognize these live foundations already ve
 
 Frontend integration happens progressively alongside each backend module. A module is not complete until both the backend API and the student-facing frontend journey work end-to-end on staging.
 
-### Module 1: Courses, Topics and Exam Timetable — **NEXT (Priority 1)**
+### Module 1: Courses, Topics and Exam Timetable — **COMPLETED (Verified on Staging)**
 - **Purpose:** Replace static `COURSE_CATALOG` (`seedData.ts`) and local-only progress/exam state with real backend persistence for enrolled courses, syllabus topics, topic completion, and exam countdowns.
-- **Existing frontend:** `CoursesPage.tsx`, `CourseDetailPage.tsx`, `ExamTimetableModal.tsx`, `DashboardPage.tsx`, `OnboardingPage.tsx`.
-- **Existing DB tables:** `student_courses`, `course_topics`, `student_topic_progress`, `exam_timetable_entries`, academic catalog tables.
-- **Backend scope:**
-  - Course enrollments: `GET /api/v1/courses/enrollments`, `POST /api/v1/courses/enrollments`, `DELETE /api/v1/courses/enrollments/:courseOfferingId` (validating programme/level eligibility).
+- **Delivered backend & frontend:**
+  - Course enrollments: `GET /api/v1/courses/enrollments`, `POST /api/v1/courses/enrollments`, `DELETE /api/v1/courses/enrollments/:courseOfferingId`.
   - Course details & topics: `GET /api/v1/courses/:slug`, `GET /api/v1/courses/:slug/topics`, `PUT /api/v1/courses/:slug/topics/:topicId/progress`.
-  - Exam timetable (`Africa/Lagos` WAT date handling): `GET /api/v1/exams`, `POST /api/v1/exams`, `PATCH /api/v1/exams/:id`, `DELETE /api/v1/exams/:id`.
-- **Frontend & DB work:** Remove static `seedData.ts` course dependencies; return proper not-found UI for unknown course slugs; add Drizzle schemas; seed realistic LASU CS syllabus topics in `supabase/seed.sql`; fold in confirmed Module 1 UX defects (Section 6).
-- **Essential:** Course add/drop, real course details, canonical syllabus topics, persistent topic completion, exam timetable CRUD, accurate progress.
-- **Optional:** Curated YouTube topic links (`youtube_url`), official departmental timetable templates.
+  - Exam timetable (`Africa/Lagos` WAT): `GET/POST/PATCH/DELETE /api/v1/exams*`.
+  - Connected `CoursesPage.tsx`, `CourseDetailPage.tsx`, `ExamTimetableModal.tsx`, `DashboardPage.tsx`, and `OnboardingPage.tsx` with persistent progress, live pod counts, and real not-found states.
 
-### Module 2: Study Timers, Sessions and Analytics — **UPCOMING (Priority 2)**
+### Module 2: Study Timers, Sessions and Analytics — **IN PROGRESS (Priority 2)**
 - **Purpose:** Persist course timers and study sessions across devices, power truthful `Africa/Lagos` WAT study analytics, and compute verified `profiles.study_tier` (`New -> Bronze -> Silver -> Gold`).
-- **Existing frontend:** `StudyTimerPage.tsx`, `AnalyticsPage.tsx`, `DashboardPage.tsx`, `SessionContext.tsx`, `offlineDb.ts`.
-- **Existing DB tables:** `course_timers` (with `trg_max_five_course_timers` trigger), `study_sessions`, `profiles`.
-- **Backend scope:**
-  - Timers: `GET/POST/PATCH/DELETE /api/v1/study/timers` (enforcing max 5 timers cleanly).
-  - Sessions: `POST /api/v1/study/sessions` (idempotent/duplicate-safe submission, WAT `study_date_wat` aggregation).
-  - Analytics & tiers: `GET /api/v1/study/analytics?range=yesterday|7d|30d|custom&from=&to=` + safe server-side `profiles.study_tier` calculation.
-- **Essential:** Timer CRUD, max-5 enforcement, duplicate-safe session logging, date-range analytics, server-calculated study tiers, enrolled-course timer selector.
-- **Optional:** Offline session queue sync (`offlineDb.queuedStudySessions`), weekly goals, reminders, session editing.
+- **Database migration:** `supabase/migrations/0012_study_timers_sessions_and_tier_sync.sql` (applied on `acadhub-dev`):
+  - Extends `public.course_timers` with `course_offering_id`, `name`, `status` (`idle | running | paused | completed`), `accumulated_seconds`, `started_at`, `paused_at`, `completed_at`, `updated_at`, and `uq_course_timers_single_running_per_user` (at most 1 running timer per student) alongside existing `trg_max_five_course_timers` (max 5 timers per student).
+  - Extends `public.study_sessions` with `course_offering_id`, `course_title`, `timer_id` (`ON DELETE SET NULL`), `status`, `idempotency_key` (`uq_study_sessions_user_idempotency`), and analytics/history indexes.
+  - Adds `SECURITY DEFINER` `public.sync_my_study_tier()` (owned by `postgres`, strictly `auth.uid()`-scoped) so `profiles.study_tier` updates atomically from verified sessions while keeping direct client edits blocked (`42501`).
+- **Backend endpoints (`StudyModule`, `/api/v1/study/*`):**
+  - Timers: `GET /api/v1/study/timers`, `POST /api/v1/study/timers`, `PATCH /api/v1/study/timers/:timerId`, `POST /api/v1/study/timers/:timerId/{start,pause,resume,reset,complete}`, `DELETE /api/v1/study/timers/:timerId`.
+  - Sessions: `GET /api/v1/study/sessions` (paginated), `POST /api/v1/study/sessions` (idempotent Open Stopwatch & enrolled-course session logging).
+  - Analytics & tiers: `GET /api/v1/study/analytics?range=yesterday|7d|30d|custom&from=&to=`.
+- **Calculation rules (authoritative on backend, `Africa/Lagos` WAT):**
+  - Timer transitions enforce valid states (`idle/completed -> running -> paused -> running -> completed`; `reset` returns to `idle` without logging a session; `complete` uses `FOR UPDATE` locking + optional `idempotencyKey` and caps single sessions at 12 hours).
+  - Qualifying study day: `>= 20 minutes` (`1200s`) total completed study duration on a WAT calendar day.
+  - Study streaks: consecutive qualifying WAT days ending today or yesterday (`currentStreakDays`) and all-time maximum (`longestStreakDays`).
+  - Study Tier (codified in `@acadhub/shared` & `public.sync_my_study_tier()`): `account_age_days < 14 -> New`; otherwise across rolling 28 WAT days: `>= 12 qualifying days -> Gold`, `>= 8 -> Silver`, else `Bronze`.
+- **Frontend integration:** `StudyTimerPage.tsx` (enrolled-course selector, persisted clock with server-offset sync, delete confirmation), `AnalyticsPage.tsx` (SQL-aggregated KPIs, streaks, tier progress, course breakdown with most/least studied highlights, paginated history), and `DashboardPage.tsx` (real weekly/today/all-time hours, active WAT weekdays, verified tier, live timer preview).
+- **Deliberate limitations / optional follow-ups:** Offline queued study session sync (`offlineDb.queuedStudySessions`), custom weekly hour goals, and session editing remain optional future enhancements.
 
 ### Module 3: Course Materials, Protected PDF Library and Offline Reading — **UPCOMING (Priority 3)**
 - **Purpose:** Deliver verified past questions, lecture notes, and handouts from private Cloudflare R2 storage, rendered in the watermarked PDF.js reader and genuinely cached offline for 60 days.
@@ -219,9 +223,9 @@ Frontend integration happens progressively alongside each backend module. A modu
 | Foundation A | Profile and onboarding | Implemented & verified on staging |
 | Foundation B | Institutions and academics catalog | Initial catalog implemented & verified |
 | Foundation C | Study groups / Course Pods | Implemented & verified on staging |
-| 1 | Courses, topics and exam timetable | **Next** |
-| 2 | Study timers, sessions and analytics | Upcoming |
-| 3 | Course materials and protected library (R2) | Upcoming |
+| 1 | Courses, topics and exam timetable | **Completed** (verified on staging) |
+| 2 | Study timers, sessions and analytics | **In Progress** |
+| 3 | Course materials and protected library (R2) | Next (after Module 2 merge) |
 | 4 | Course Pod group messaging | Upcoming |
 | 5 | One-to-one study partner matching & DMs | Upcoming |
 | 6 | Shared course bank, notes and quizzes | Upcoming |
@@ -275,9 +279,4 @@ Production (`main`, `https://acadhub.study`, Supabase `ishahurxmwjfekoayhxe`, pr
 
 ## 9. Immediate Next Action
 
-Begin **Phase 4 — Module 1: Courses, Topics and Exam Timetable** with a bounded implementation-readiness review of:
-- Existing academic catalog & enrollment code (`AcademicModule`, `ProfileModule`).
-- `student_courses`, `course_topics`, `student_topic_progress`, `exam_timetable_entries`, and their RLS policies.
-- `CoursesPage.tsx`, `CourseDetailPage.tsx`, `ExamTimetableModal.tsx`, `OnboardingPage.tsx`, `DashboardPage.tsx`, and `seedData.ts`.
-
-Produce a concise implementation specification, then implement backend + frontend + tests + OpenAPI docs in one coherent PR targeting `staging`.
+Complete staging verification and merge of **Module 2: Study Timers, Sessions & Analytics**, then proceed to **Module 3: Course Materials, Protected PDF Library & Offline Reading** (building directly on the private R2 Worker proxy and Library/Pod Workspace foundations merged in PRs #41 and #42).

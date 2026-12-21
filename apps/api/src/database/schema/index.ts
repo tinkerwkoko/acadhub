@@ -29,6 +29,7 @@ import {
   podSharedNotes
 } from './pods';
 import { profiles } from './profiles';
+import { courseTimers, studySessions } from './study';
 
 export {
   academicSemesterEnum,
@@ -39,6 +40,7 @@ export {
   courseOfferings,
   coursePodMembers,
   coursePods,
+  courseTimers,
   courseTopics,
   departments,
   examTimetableEntries,
@@ -55,6 +57,7 @@ export {
   studentTopicBookmarks,
   studentTopicNotes,
   studentTopicProgress,
+  studySessions,
   studyStyleEnum,
   studyTierEnum,
   userRoleEnum
@@ -81,7 +84,9 @@ export const databaseSchema = {
   podSharedFiles,
   podSharedLinks,
   podSharedNotes,
-  podSharedMaterials
+  podSharedMaterials,
+  courseTimers,
+  studySessions
 };
 
 export type DatabaseSchema = typeof databaseSchema;

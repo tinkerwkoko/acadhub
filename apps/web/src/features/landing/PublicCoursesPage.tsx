@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { ArrowRight } from 'lucide-react';
 import { INITIAL_COURSES } from '../../lib/seedData';
 
 export function PublicCoursesPage() {
@@ -21,7 +22,10 @@ export function PublicCoursesPage() {
           </p>
         </div>
         <input
-          type="text"
+          id="public-courses-search"
+          name="courseSearch"
+          type="search"
+          aria-label="Filter courses by code or title"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filter by code or title..."
@@ -56,7 +60,10 @@ export function PublicCoursesPage() {
               <span className="text-stoneWarm">
                 {c.programme === 'full_time' ? 'Full-Time Track' : 'Part-Time Track'}
               </span>
-              <span className="font-bold text-wine">Open →</span>
+              <span className="inline-flex items-center gap-1 font-bold text-wine">
+                <span>Open</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </span>
             </div>
           </Link>
         ))}
