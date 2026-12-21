@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException
 } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
   chatMessages,
@@ -952,42 +952,130 @@ export class PodWorkspaceService {
       const threadId = await this.resolvePodThreadId(tx, podId);
 
       const conditions = [eq(chatMessages.threadId, threadId)];
-      if (query.afterCreatedAt) {
-        conditions.push(gt(chatMessages.createdAt, new Date(query.afterCreatedAt)));
-      } else if (query.beforeCreatedAt) {
-        const beforeDate = new Date(query.beforeCreatedAt);
-        if (query.beforeId) {
-          conditions.push(
-            or(
-              lt(chatMessages.createdAt, beforeDate),
-              and(eq(chatMessages.createdAt, beforeDate), lt(chatMessages.id, query.beforeId))
-            )!
-          );
-        } else {
-          conditions.push(lt(chatMessages.createdAt, beforeDate));
+      let chronological: Array<{
+        id: string;
+        threadId: string;
+        senderId: string;
+        kind: 'text' | 'voice_note';
+        body: string | null;
+        replyToMessageId: string | null;
+        createdAt: Date;
+      }> = [];
+      let hasMoreOlder = false;
+
+      if (query.aroundMessageId) {
+        const [target] = await tx
+          .select({
+            id: chatMessages.id,
+            threadId: chatMessages.threadId,
+            senderId: chatMessages.senderId,
+            kind: chatMessages.kind,
+            body: chatMessages.body,
+            replyToMessageId: chatMessages.replyToMessageId,
+            createdAt: chatMessages.createdAt
+          })
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.threadId, threadId),
+              eq(chatMessages.id, query.aroundMessageId)
+            )
+          )
+          .limit(1);
+
+        if (!target) {
+          throw new NotFoundException('Original message is no longer available.');
         }
+
+        const halfWindow = Math.max(5, Math.floor(query.limit / 2));
+        const olderRowsDesc = await tx
+          .select({
+            id: chatMessages.id,
+            threadId: chatMessages.threadId,
+            senderId: chatMessages.senderId,
+            kind: chatMessages.kind,
+            body: chatMessages.body,
+            replyToMessageId: chatMessages.replyToMessageId,
+            createdAt: chatMessages.createdAt
+          })
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.threadId, threadId),
+              or(
+                lt(chatMessages.createdAt, target.createdAt),
+                and(eq(chatMessages.createdAt, target.createdAt), lt(chatMessages.id, target.id))
+              )!
+            )
+          )
+          .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
+          .limit(halfWindow + 1);
+
+        hasMoreOlder = olderRowsDesc.length > halfWindow;
+        const olderSlice = hasMoreOlder ? olderRowsDesc.slice(0, halfWindow) : olderRowsDesc;
+
+        const newerRowsAsc = await tx
+          .select({
+            id: chatMessages.id,
+            threadId: chatMessages.threadId,
+            senderId: chatMessages.senderId,
+            kind: chatMessages.kind,
+            body: chatMessages.body,
+            replyToMessageId: chatMessages.replyToMessageId,
+            createdAt: chatMessages.createdAt
+          })
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.threadId, threadId),
+              or(
+                gt(chatMessages.createdAt, target.createdAt),
+                and(eq(chatMessages.createdAt, target.createdAt), gt(chatMessages.id, target.id))
+              )!
+            )
+          )
+          .orderBy(asc(chatMessages.createdAt), asc(chatMessages.id))
+          .limit(halfWindow);
+
+        chronological = [...[...olderSlice].reverse(), target, ...newerRowsAsc];
+      } else {
+        if (query.afterCreatedAt) {
+          conditions.push(gt(chatMessages.createdAt, new Date(query.afterCreatedAt)));
+        } else if (query.beforeCreatedAt) {
+          const beforeDate = new Date(query.beforeCreatedAt);
+          if (query.beforeId) {
+            conditions.push(
+              or(
+                lt(chatMessages.createdAt, beforeDate),
+                and(eq(chatMessages.createdAt, beforeDate), lt(chatMessages.id, query.beforeId))
+              )!
+            );
+          } else {
+            conditions.push(lt(chatMessages.createdAt, beforeDate));
+          }
+        }
+
+        const fetchLimit = query.limit + 1;
+        const rawRows = await tx
+          .select({
+            id: chatMessages.id,
+            threadId: chatMessages.threadId,
+            senderId: chatMessages.senderId,
+            kind: chatMessages.kind,
+            body: chatMessages.body,
+            replyToMessageId: chatMessages.replyToMessageId,
+            createdAt: chatMessages.createdAt
+          })
+          .from(chatMessages)
+          .where(and(...conditions))
+          .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
+          .limit(fetchLimit);
+
+        hasMoreOlder = !query.afterCreatedAt && rawRows.length > query.limit;
+        const pageDesc = hasMoreOlder ? rawRows.slice(0, query.limit) : rawRows;
+        // Return in chronological order (oldest -> newest) for natural chat rendering
+        chronological = [...pageDesc].reverse();
       }
-
-      const fetchLimit = query.limit + 1;
-      const rawRows = await tx
-        .select({
-          id: chatMessages.id,
-          threadId: chatMessages.threadId,
-          senderId: chatMessages.senderId,
-          kind: chatMessages.kind,
-          body: chatMessages.body,
-          replyToMessageId: chatMessages.replyToMessageId,
-          createdAt: chatMessages.createdAt
-        })
-        .from(chatMessages)
-        .where(and(...conditions))
-        .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
-        .limit(fetchLimit);
-
-      const hasMoreOlder = !query.afterCreatedAt && rawRows.length > query.limit;
-      const pageDesc = hasMoreOlder ? rawRows.slice(0, query.limit) : rawRows;
-      // Return in chronological order (oldest -> newest) for natural chat rendering
-      const chronological = [...pageDesc].reverse();
 
       const replyIds = Array.from(
         new Set(
@@ -1036,12 +1124,20 @@ export class PodWorkspaceService {
           body: row.body ?? '',
           sender: authorMap.get(row.senderId) ?? fallbackAuthor(row.senderId),
           isMine: row.senderId === user.id,
-          replyTo: replyRow
-            ? {
-                id: replyRow.id,
-                senderName: replySender?.firstName ?? 'Member',
-                bodyPreview: (replyRow.body ?? '').slice(0, 120)
-              }
+          replyTo: row.replyToMessageId
+            ? replyRow
+              ? {
+                  id: replyRow.id,
+                  senderName: replySender?.firstName ?? 'Member',
+                  bodyPreview: (replyRow.body ?? '').slice(0, 120),
+                  unavailable: false
+                }
+              : {
+                  id: row.replyToMessageId,
+                  senderName: 'Unavailable',
+                  bodyPreview: 'Original message is no longer available.',
+                  unavailable: true
+                }
             : null,
           createdAt: toIsoString(row.createdAt)
         };

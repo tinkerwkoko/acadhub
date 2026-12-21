@@ -353,6 +353,7 @@ export class PodWorkspaceController {
   @ApiQuery({ name: 'beforeCreatedAt', required: false, type: String })
   @ApiQuery({ name: 'beforeId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'afterCreatedAt', required: false, type: String })
+  @ApiQuery({ name: 'aroundMessageId', required: false, format: 'uuid' })
   @ApiOkResponse({ description: 'Paginated pod messages.' })
   listMessages(
     @CurrentUser() user: AuthenticatedUser,

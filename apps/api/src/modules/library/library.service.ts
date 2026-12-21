@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { API_ERROR_CODES } from '../../common/api-errors';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
   canonicalCourses,
@@ -11,11 +12,13 @@ import {
   studentTopicNotes
 } from '../../database/schema';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { PodFilesStorageService } from '../pods/pod-files-storage.service';
 import type {
   CreateBookmarkInput,
   CreateTopicNoteInput,
   DeleteLibraryItemResponse,
   LibraryBookmarkItem,
+  LibraryMaterialAccessResponse,
   LibraryMaterialItem,
   LibraryNoteItem,
   LibraryOverviewResponse,
@@ -37,7 +40,10 @@ function toCourseSlug(code: string): string {
 
 @Injectable()
 export class LibraryService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly mediaStorage: PodFilesStorageService
+  ) {}
 
   async getOverview(user: AuthenticatedUser): Promise<LibraryOverviewResponse> {
     return this.databaseService.withUserContext(user, async (tx) => {
@@ -137,6 +143,8 @@ export class LibraryService {
       const enrolledCanonicalIds = Array.from(enrolledByCanonical.keys());
       let materials: LibraryMaterialItem[] = [];
 
+      const offlineStorageConfigured = this.mediaStorage.isConfigured();
+
       if (enrolledCanonicalIds.length > 0) {
         const materialRows = await tx
           .select({
@@ -146,6 +154,7 @@ export class LibraryService {
             title: courseMaterials.title,
             kind: courseMaterials.kind,
             academicSession: courseMaterials.academicSession,
+            r2ObjectKey: courseMaterials.r2ObjectKey,
             mimeType: courseMaterials.mimeType,
             fileSizeBytes: courseMaterials.fileSizeBytes,
             offlineTtlDays: courseMaterials.offlineTtlDays,
@@ -167,6 +176,8 @@ export class LibraryService {
           )
           .map((row) => {
             const enrolled = enrolledByCanonical.get(row.canonicalCourseId);
+            const hasValidObjectKey =
+              Boolean(row.r2ObjectKey?.trim()) && !row.r2ObjectKey.includes('..');
             return {
               id: row.id,
               canonicalCourseId: row.canonicalCourseId,
@@ -180,8 +191,10 @@ export class LibraryService {
               mimeType: row.mimeType,
               fileSizeBytes: Number(row.fileSizeBytes),
               offlineTtlDays: row.offlineTtlDays,
-              // Real R2 signed downloads belong to Module 3; never fabricate signed download URLs.
-              downloadAvailable: false,
+              downloadAvailable:
+                offlineStorageConfigured &&
+                hasValidObjectKey &&
+                row.mimeType.toLowerCase().includes('application/pdf'),
               createdAt: toIsoString(row.createdAt)
             };
           });
@@ -194,9 +207,98 @@ export class LibraryService {
           availableMaterialCount: materials.length,
           enrolledCourseCount: enrolledRows.length
         },
+        offlineStorageConfigured,
         bookmarks,
         notes,
         materials
+      };
+    });
+  }
+
+  /**
+   * Issues a short-lived signed download URL for an authorized published course
+   * material strictly after verifying the authenticated student is enrolled in
+   * the relevant course. Never exposes permanent public URLs.
+   */
+  async getMaterialAccessUrl(
+    user: AuthenticatedUser,
+    materialId: string,
+    download = true
+  ): Promise<LibraryMaterialAccessResponse> {
+    if (!this.mediaStorage.isConfigured()) {
+      throw new ServiceUnavailableException({
+        code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Offline material downloads are not configured on this server yet.'
+      });
+    }
+
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const [material] = await tx
+        .select({
+          id: courseMaterials.id,
+          canonicalCourseId: courseMaterials.canonicalCourseId,
+          courseOfferingId: courseMaterials.courseOfferingId,
+          title: courseMaterials.title,
+          r2ObjectKey: courseMaterials.r2ObjectKey,
+          mimeType: courseMaterials.mimeType,
+          fileSizeBytes: courseMaterials.fileSizeBytes,
+          isPublished: courseMaterials.isPublished
+        })
+        .from(courseMaterials)
+        .where(eq(courseMaterials.id, materialId))
+        .limit(1);
+
+      if (!material || !material.isPublished) {
+        throw new NotFoundException('Course material not found.');
+      }
+
+      const enrolledRows = await tx
+        .select({
+          courseOfferingId: courseOfferings.id,
+          canonicalCourseId: courseOfferings.canonicalCourseId
+        })
+        .from(studentCourses)
+        .innerJoin(courseOfferings, eq(studentCourses.courseOfferingId, courseOfferings.id))
+        .where(
+          and(
+            eq(studentCourses.userId, user.id),
+            eq(courseOfferings.canonicalCourseId, material.canonicalCourseId)
+          )
+        );
+
+      const isAuthorized =
+        enrolledRows.length > 0 &&
+        (material.courseOfferingId === null ||
+          enrolledRows.some((r) => r.courseOfferingId === material.courseOfferingId));
+
+      if (!isAuthorized) {
+        throw new ForbiddenException(
+          'You must be enrolled in this course to download or save this material offline.'
+        );
+      }
+
+      const key = material.r2ObjectKey?.trim() ?? '';
+      if (!key || key.includes('..') || key.startsWith('/')) {
+        throw new NotFoundException('File storage reference for this material is unavailable.');
+      }
+
+      const safeFilename =
+        `${material.title.replace(/[^\w\s.-]+/g, '').trim() || 'course-material'}`.slice(0, 120) +
+        (material.mimeType.toLowerCase().includes('pdf') ? '.pdf' : '');
+
+      const signed = this.mediaStorage.createSignedDownloadUrl({
+        objectKey: key,
+        filename: safeFilename,
+        download
+      });
+
+      return {
+        materialId: material.id,
+        url: signed.url,
+        expiresAt: signed.expiresAt,
+        filename: safeFilename,
+        mimeType: material.mimeType,
+        fileSizeBytes: Number(material.fileSizeBytes)
       };
     });
   }

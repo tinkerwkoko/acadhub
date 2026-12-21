@@ -31,6 +31,7 @@ import {
 import {
   MAX_SESSION_DURATION_SECONDS,
   MAX_STUDY_TIMERS,
+  calculateScheduledBlockMinutes,
   type CompleteStudyTimerInput,
   type CompleteTimerResponse,
   type CreateStudySessionInput,
@@ -40,12 +41,15 @@ import {
   type ListStudySessionsQuery,
   type ListStudySessionsResponse,
   type ListStudyTimersResponse,
+  type LogTimerSegmentInput,
+  type LogTimerSegmentResponse,
   type StudyAnalyticsQuery,
   type StudyAnalyticsResponse,
   type StudyCourseBreakdownItem,
   type StudySessionMode,
   type StudySessionResponse,
   type StudyTierProgressResponse,
+  type StudyTimerMode,
   type StudyTimerResponse,
   type StudyTimerStatus,
   type UpdateStudyTimerInput
@@ -108,12 +112,17 @@ interface RawTimerRow {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  timerMode: string;
   allocatedMinutes: number;
   status: string;
+  loggedSeconds: number;
   accumulatedSeconds: number;
   startedAt: Date | string | null;
   pausedAt: Date | string | null;
   completedAt: Date | string | null;
+  abandonedAt: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -137,13 +146,21 @@ export function computeLiveTimerSeconds(
   timer: {
     status: string;
     allocatedMinutes: number;
+    loggedSeconds?: number;
     accumulatedSeconds: number;
     startedAt: Date | string | null;
   },
   now: Date
-): { allocatedSeconds: number; elapsedSeconds: number; remainingSeconds: number } {
+): {
+  allocatedSeconds: number;
+  loggedSeconds: number;
+  unloggedElapsedSeconds: number;
+  elapsedSeconds: number;
+  remainingSeconds: number;
+} {
   const allocatedSeconds = Math.max(60, timer.allocatedMinutes * 60);
-  let elapsedSeconds = Math.max(0, timer.accumulatedSeconds);
+  const loggedSeconds = Math.max(0, timer.loggedSeconds ?? 0);
+  let unloggedElapsedSeconds = Math.max(0, timer.accumulatedSeconds);
 
   if (timer.status === 'running' && timer.startedAt) {
     const startMs =
@@ -152,31 +169,55 @@ export function computeLiveTimerSeconds(
         : new Date(timer.startedAt).getTime();
     if (Number.isFinite(startMs)) {
       const runningDelta = Math.max(0, Math.floor((now.getTime() - startMs) / 1000));
-      elapsedSeconds = Math.min(86400, elapsedSeconds + runningDelta);
+      unloggedElapsedSeconds = Math.min(86400, unloggedElapsedSeconds + runningDelta);
     }
   }
 
+  const elapsedSeconds = Math.min(86400, loggedSeconds + unloggedElapsedSeconds);
   const remainingSeconds = Math.max(0, allocatedSeconds - elapsedSeconds);
-  return { allocatedSeconds, elapsedSeconds, remainingSeconds };
+  return {
+    allocatedSeconds,
+    loggedSeconds,
+    unloggedElapsedSeconds,
+    elapsedSeconds,
+    remainingSeconds
+  };
 }
 
-function mapTimerRow(row: RawTimerRow, now: Date): StudyTimerResponse {
-  const { allocatedSeconds, elapsedSeconds, remainingSeconds } = computeLiveTimerSeconds(row, now);
+function mapTimerRow(
+  row: RawTimerRow,
+  now: Date,
+  completedSegmentsCount = 0
+): StudyTimerResponse {
+  const {
+    allocatedSeconds,
+    loggedSeconds,
+    unloggedElapsedSeconds,
+    elapsedSeconds,
+    remainingSeconds
+  } = computeLiveTimerSeconds(row, now);
   return {
     id: row.id,
     courseOfferingId: row.courseOfferingId,
     courseCode: row.courseCode,
     courseTitle: row.courseTitle,
     name: row.name,
+    scheduledStartTime: row.scheduledStartTime,
+    scheduledEndTime: row.scheduledEndTime,
+    timerMode: (row.timerMode === 'stopwatch' ? 'stopwatch' : 'countdown') as StudyTimerMode,
     allocatedMinutes: row.allocatedMinutes,
     allocatedSeconds,
     status: row.status as StudyTimerStatus,
+    loggedSeconds,
     accumulatedSeconds: row.accumulatedSeconds,
+    unloggedElapsedSeconds,
     elapsedSeconds,
     remainingSeconds,
+    completedSegmentsCount,
     startedAt: toNullableIso(row.startedAt),
     pausedAt: toNullableIso(row.pausedAt),
     completedAt: toNullableIso(row.completedAt),
+    abandonedAt: toNullableIso(row.abandonedAt),
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt)
   };
@@ -305,6 +346,24 @@ export class StudyService {
     }
   }
 
+  private async getSegmentCountForTimer(
+    tx: UserScopedDatabase,
+    userId: string,
+    timerId: string
+  ): Promise<number> {
+    const [row] = await tx
+      .select({ cnt: sql<number>`count(*)::int` })
+      .from(studySessions)
+      .where(
+        and(
+          eq(studySessions.userId, userId),
+          eq(studySessions.timerId, timerId),
+          eq(studySessions.status, 'completed')
+        )
+      );
+    return Number(row?.cnt ?? 0);
+  }
+
   async listTimers(user: AuthenticatedUser): Promise<ListStudyTimersResponse> {
     const now = new Date();
     return this.databaseService.withUserContext(user, async (tx) => {
@@ -314,8 +373,30 @@ export class StudyService {
         .where(eq(courseTimers.userId, user.id))
         .orderBy(asc(courseTimers.createdAt), asc(courseTimers.id));
 
+      const segmentCountRows = await tx
+        .select({
+          timerId: studySessions.timerId,
+          cnt: sql<number>`count(*)::int`
+        })
+        .from(studySessions)
+        .where(
+          and(
+            eq(studySessions.userId, user.id),
+            eq(studySessions.status, 'completed'),
+            sql`${studySessions.timerId} is not null`
+          )
+        )
+        .groupBy(studySessions.timerId);
+
+      const segmentCountByTimer = new Map<string, number>();
+      for (const r of segmentCountRows) {
+        if (r.timerId) {
+          segmentCountByTimer.set(r.timerId, Number(r.cnt ?? 0));
+        }
+      }
+
       return {
-        items: rows.map((row) => mapTimerRow(row, now)),
+        items: rows.map((row) => mapTimerRow(row, now, segmentCountByTimer.get(row.id) ?? 0)),
         maxTimers: MAX_STUDY_TIMERS,
         serverNowIso: now.toISOString()
       };
@@ -327,6 +408,23 @@ export class StudyService {
     input: CreateStudyTimerInput
   ): Promise<StudyTimerResponse> {
     const now = new Date();
+    let scheduledStartTime: string | null = null;
+    let scheduledEndTime: string | null = null;
+    let allocatedMinutes = input.allocatedMinutes ?? 0;
+
+    if (input.scheduledStartTime && input.scheduledEndTime) {
+      const calc = calculateScheduledBlockMinutes(
+        input.scheduledStartTime,
+        input.scheduledEndTime
+      );
+      if (!calc.ok) {
+        throw new BadRequestException(calc.error);
+      }
+      scheduledStartTime = calc.normalizedStart;
+      scheduledEndTime = calc.normalizedEnd;
+      allocatedMinutes = calc.allocatedMinutes;
+    }
+
     return this.databaseService.withUserContext(user, async (tx) => {
       const enrolled = await this.requireEnrolledCourse(tx, user.id, input.courseOfferingId);
 
@@ -337,7 +435,7 @@ export class StudyService {
 
       if (existing.length >= MAX_STUDY_TIMERS) {
         throw new ConflictException(
-          `Maximum of ${MAX_STUDY_TIMERS} study timers reached. Delete an existing timer before creating a new one.`
+          `Maximum of ${MAX_STUDY_TIMERS} study blocks reached. Delete an existing block before creating a new one.`
         );
       }
 
@@ -350,26 +448,31 @@ export class StudyService {
             courseCode: enrolled.courseCode,
             courseTitle: enrolled.courseTitle,
             name: input.name ?? null,
-            allocatedMinutes: input.allocatedMinutes,
+            scheduledStartTime,
+            scheduledEndTime,
+            timerMode: input.timerMode ?? 'countdown',
+            allocatedMinutes,
             status: 'idle',
+            loggedSeconds: 0,
             accumulatedSeconds: 0,
             startedAt: null,
             pausedAt: null,
             completedAt: null,
+            abandonedAt: null,
             updatedAt: now
           })
           .returning();
 
         if (!inserted) {
-          throw new BadRequestException('Unable to create study timer.');
+          throw new BadRequestException('Unable to create study block.');
         }
 
-        return mapTimerRow(inserted, now);
+        return mapTimerRow(inserted, now, 0);
       } catch (err) {
         const pgMsg = getPgMessageFromCauseChain(err);
         if (pgMsg.includes('Maximum of 5 allocated course timers')) {
           throw new ConflictException(
-            `Maximum of ${MAX_STUDY_TIMERS} study timers reached. Delete an existing timer before creating a new one.`
+            `Maximum of ${MAX_STUDY_TIMERS} study blocks reached. Delete an existing block before creating a new one.`
           );
         }
         throw err;
@@ -387,26 +490,52 @@ export class StudyService {
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
       if (timer.status === 'running') {
         throw new ConflictException(
-          'Pause or reset this running timer before changing its name or duration.'
+          'Pause this running study block before changing its schedule, label, or mode.'
         );
+      }
+
+      let scheduledStartTime = timer.scheduledStartTime;
+      let scheduledEndTime = timer.scheduledEndTime;
+      let allocatedMinutes =
+        input.allocatedMinutes !== undefined ? input.allocatedMinutes : timer.allocatedMinutes;
+
+      if (input.scheduledStartTime !== undefined && input.scheduledEndTime !== undefined) {
+        if (input.scheduledStartTime === null || input.scheduledEndTime === null) {
+          scheduledStartTime = null;
+          scheduledEndTime = null;
+        } else {
+          const calc = calculateScheduledBlockMinutes(
+            input.scheduledStartTime,
+            input.scheduledEndTime
+          );
+          if (!calc.ok) {
+            throw new BadRequestException(calc.error);
+          }
+          scheduledStartTime = calc.normalizedStart;
+          scheduledEndTime = calc.normalizedEnd;
+          allocatedMinutes = calc.allocatedMinutes;
+        }
       }
 
       const [updated] = await tx
         .update(courseTimers)
         .set({
           name: input.name !== undefined ? input.name : timer.name,
-          allocatedMinutes:
-            input.allocatedMinutes !== undefined ? input.allocatedMinutes : timer.allocatedMinutes,
+          scheduledStartTime,
+          scheduledEndTime,
+          timerMode: input.timerMode !== undefined ? input.timerMode : timer.timerMode,
+          allocatedMinutes,
           updatedAt: now
         })
         .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
         .returning();
 
       if (!updated) {
-        throw new NotFoundException('Study timer not found.');
+        throw new NotFoundException('Study block not found.');
       }
 
-      return mapTimerRow(updated, now);
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+      return mapTimerRow(updated, now, segCount);
     });
   }
 
@@ -416,11 +545,11 @@ export class StudyService {
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
 
       if (timer.status === 'running') {
-        throw new ConflictException('This timer is already running.');
+        throw new ConflictException('This study block is already running.');
       }
       if (timer.status === 'paused') {
         throw new ConflictException(
-          'This timer is paused. Resume it to continue or reset it to start fresh.'
+          'This study block is paused with time remaining. Resume it to continue or reset it to start fresh.'
         );
       }
 
@@ -431,24 +560,27 @@ export class StudyService {
           .update(courseTimers)
           .set({
             status: 'running',
+            loggedSeconds: 0,
             accumulatedSeconds: 0,
             startedAt: now,
             pausedAt: null,
             completedAt: null,
+            abandonedAt: null,
             updatedAt: now
           })
           .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
           .returning();
 
         if (!updated) {
-          throw new NotFoundException('Study timer not found.');
+          throw new NotFoundException('Study block not found.');
         }
 
-        return mapTimerRow(updated, now);
+        const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+        return mapTimerRow(updated, now, segCount);
       } catch (err) {
         if (getPgCodeFromCauseChain(err) === '23505') {
           throw new ConflictException(
-            'Another course timer is already running. Pause or complete it before starting this one.'
+            'Another study block is already running. Pause or log it before starting this one.'
           );
         }
         throw err;
@@ -461,16 +593,16 @@ export class StudyService {
     return this.databaseService.withUserContext(user, async (tx) => {
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
       if (timer.status !== 'running' || !timer.startedAt) {
-        throw new ConflictException('Only a running timer can be paused.');
+        throw new ConflictException('Only a running study block can be paused.');
       }
 
-      const { elapsedSeconds } = computeLiveTimerSeconds(timer, now);
+      const { unloggedElapsedSeconds } = computeLiveTimerSeconds(timer, now);
 
       const [updated] = await tx
         .update(courseTimers)
         .set({
           status: 'paused',
-          accumulatedSeconds: elapsedSeconds,
+          accumulatedSeconds: unloggedElapsedSeconds,
           startedAt: null,
           pausedAt: now,
           updatedAt: now
@@ -479,10 +611,11 @@ export class StudyService {
         .returning();
 
       if (!updated) {
-        throw new NotFoundException('Study timer not found.');
+        throw new NotFoundException('Study block not found.');
       }
 
-      return mapTimerRow(updated, now);
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+      return mapTimerRow(updated, now, segCount);
     });
   }
 
@@ -491,7 +624,7 @@ export class StudyService {
     return this.databaseService.withUserContext(user, async (tx) => {
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
       if (timer.status !== 'paused') {
-        throw new ConflictException('Only a paused timer can be resumed.');
+        throw new ConflictException('Only a paused study block can be resumed.');
       }
 
       await this.assertNoOtherRunningTimer(tx, user.id, timerId);
@@ -509,14 +642,15 @@ export class StudyService {
           .returning();
 
         if (!updated) {
-          throw new NotFoundException('Study timer not found.');
+          throw new NotFoundException('Study block not found.');
         }
 
-        return mapTimerRow(updated, now);
+        const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+        return mapTimerRow(updated, now, segCount);
       } catch (err) {
         if (getPgCodeFromCauseChain(err) === '23505') {
           throw new ConflictException(
-            'Another course timer is already running. Pause or complete it before resuming this one.'
+            'Another study block is already running. Pause or log it before resuming this one.'
           );
         }
         throw err;
@@ -533,33 +667,71 @@ export class StudyService {
         .update(courseTimers)
         .set({
           status: 'idle',
+          loggedSeconds: 0,
           accumulatedSeconds: 0,
           startedAt: null,
           pausedAt: null,
           completedAt: null,
+          abandonedAt: null,
           updatedAt: now
         })
         .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
         .returning();
 
       if (!updated) {
-        throw new NotFoundException('Study timer not found.');
+        throw new NotFoundException('Study block not found.');
       }
 
-      return mapTimerRow(updated, now);
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+      return mapTimerRow(updated, now, segCount);
     });
   }
 
-  async completeTimer(
+  async abandonTimer(user: AuthenticatedUser, timerId: string): Promise<StudyTimerResponse> {
+    const now = new Date();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const timer = await this.lockOwnedTimer(tx, user.id, timerId);
+      if (timer.status === 'completed') {
+        throw new ConflictException('A completed study block cannot be marked abandoned.');
+      }
+
+      const [updated] = await tx
+        .update(courseTimers)
+        .set({
+          status: 'abandoned',
+          accumulatedSeconds: 0,
+          startedAt: null,
+          pausedAt: null,
+          abandonedAt: now,
+          updatedAt: now
+        })
+        .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
+        .returning();
+
+      if (!updated) {
+        throw new NotFoundException('Study block not found.');
+      }
+
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+      return mapTimerRow(updated, now, segCount);
+    });
+  }
+
+  /**
+   * Logs the active/paused study segment into `study_sessions` WITHOUT closing
+   * the parent study block when remaining allocated time exists.
+   * Paused time is never counted; duplicate requests with the same idempotencyKey
+   * return the existing segment without inflating analytics or study tier.
+   */
+  async logSegment(
     user: AuthenticatedUser,
     timerId: string,
-    input: CompleteStudyTimerInput
-  ): Promise<CompleteTimerResponse> {
+    input: LogTimerSegmentInput
+  ): Promise<LogTimerSegmentResponse> {
     const now = new Date();
     return this.databaseService.withUserContext(user, async (tx) => {
       const idempotencyKey = input.idempotencyKey ?? null;
 
-      // Fast idempotency check: if this completion request already succeeded, return the recorded session
       if (idempotencyKey) {
         const [existingSession] = await tx
           .select()
@@ -579,11 +751,143 @@ export class StudyService {
             .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
             .limit(1);
           if (!currentTimer) {
-            throw new NotFoundException('Study timer not found.');
+            throw new NotFoundException('Study block not found.');
           }
+          const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
           const tier = await this.syncStudyTier(tx);
           return {
-            timer: mapTimerRow(currentTimer, now),
+            timer: mapTimerRow(currentTimer, now, segCount),
+            session: mapSessionRow(existingSession),
+            tier,
+            duplicate: true,
+            blockCompleted: currentTimer.status === 'completed'
+          };
+        }
+      }
+
+      const timer = await this.lockOwnedTimer(tx, user.id, timerId);
+
+      if (timer.status === 'idle') {
+        throw new ConflictException('Start this study block before logging a study segment.');
+      }
+      if (timer.status === 'completed') {
+        throw new ConflictException(
+          'This study block is already completed. Start a fresh run to log additional study time.'
+        );
+      }
+      if (timer.status === 'abandoned') {
+        throw new ConflictException(
+          'This study block was cancelled. Start a fresh run or create a new block.'
+        );
+      }
+
+      const { allocatedSeconds, loggedSeconds, unloggedElapsedSeconds } = computeLiveTimerSeconds(
+        timer,
+        now
+      );
+      const boundedSegmentSeconds = Math.min(MAX_SESSION_DURATION_SECONDS, unloggedElapsedSeconds);
+      if (boundedSegmentSeconds < 1) {
+        throw new BadRequestException(
+          'Study for at least 1 second before logging a segment. Your previously logged time is already saved.'
+        );
+      }
+
+      const segmentStartedAt = new Date(now.getTime() - boundedSegmentSeconds * 1000);
+      const studyDateWat = formatWatDate(now);
+      const sessionMode: StudySessionMode =
+        timer.timerMode === 'stopwatch' ? 'open_stopwatch' : 'course_timer';
+
+      const [insertedSession] = await tx
+        .insert(studySessions)
+        .values({
+          userId: user.id,
+          courseOfferingId: timer.courseOfferingId,
+          courseCode: timer.courseCode,
+          courseTitle: timer.courseTitle,
+          timerId: timer.id,
+          mode: sessionMode,
+          status: 'completed',
+          startedAt: segmentStartedAt,
+          endedAt: now,
+          durationSeconds: boundedSegmentSeconds,
+          studyDateWat,
+          idempotencyKey
+        })
+        .returning();
+
+      if (!insertedSession) {
+        throw new BadRequestException('Could not record study segment.');
+      }
+
+      const nextLoggedSeconds = Math.min(86400, loggedSeconds + boundedSegmentSeconds);
+      const blockCompleted =
+        timer.timerMode === 'countdown' && nextLoggedSeconds >= allocatedSeconds;
+
+      const [updatedTimer] = await tx
+        .update(courseTimers)
+        .set({
+          status: blockCompleted ? 'completed' : 'paused',
+          loggedSeconds: nextLoggedSeconds,
+          accumulatedSeconds: 0,
+          startedAt: null,
+          pausedAt: blockCompleted ? null : now,
+          completedAt: blockCompleted ? now : null,
+          updatedAt: now
+        })
+        .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
+        .returning();
+
+      if (!updatedTimer) {
+        throw new NotFoundException('Study block not found.');
+      }
+
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+      const tier = await this.syncStudyTier(tx);
+
+      return {
+        timer: mapTimerRow(updatedTimer, now, segCount),
+        session: mapSessionRow(insertedSession),
+        tier,
+        duplicate: false,
+        blockCompleted
+      };
+    });
+  }
+
+  async completeTimer(
+    user: AuthenticatedUser,
+    timerId: string,
+    input: CompleteStudyTimerInput
+  ): Promise<CompleteTimerResponse> {
+    const now = new Date();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const idempotencyKey = input.idempotencyKey ?? null;
+
+      if (idempotencyKey) {
+        const [existingSession] = await tx
+          .select()
+          .from(studySessions)
+          .where(
+            and(
+              eq(studySessions.userId, user.id),
+              eq(studySessions.idempotencyKey, idempotencyKey)
+            )
+          )
+          .limit(1);
+
+        if (existingSession) {
+          const [currentTimer] = await tx
+            .select()
+            .from(courseTimers)
+            .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
+            .limit(1);
+          if (!currentTimer) {
+            throw new NotFoundException('Study block not found.');
+          }
+          const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+          const tier = await this.syncStudyTier(tx);
+          return {
+            timer: mapTimerRow(currentTimer, now, segCount),
             session: mapSessionRow(existingSession),
             tier,
             duplicate: true
@@ -594,52 +898,65 @@ export class StudyService {
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
 
       if (timer.status === 'idle') {
-        throw new ConflictException('Start this timer before completing a study session.');
+        throw new ConflictException('Start this study block before completing it.');
       }
       if (timer.status === 'completed') {
         throw new ConflictException(
-          'This timer has already been completed. Start a new session to log more time.'
+          'This study block has already been completed. Start a fresh run to log more time.'
         );
       }
+      if (timer.status === 'abandoned') {
+        throw new ConflictException('An abandoned study block cannot be completed.');
+      }
 
-      const { elapsedSeconds } = computeLiveTimerSeconds(timer, now);
-      const boundedSeconds = Math.min(MAX_SESSION_DURATION_SECONDS, elapsedSeconds);
-      if (boundedSeconds < 1) {
+      const { loggedSeconds, unloggedElapsedSeconds } = computeLiveTimerSeconds(timer, now);
+      const boundedSegmentSeconds = Math.min(MAX_SESSION_DURATION_SECONDS, unloggedElapsedSeconds);
+
+      if (boundedSegmentSeconds < 1 && loggedSeconds < 1) {
         throw new BadRequestException(
-          'Study for at least 1 second before completing and logging this timer.'
+          'Study for at least 1 second before completing and logging this study block.'
         );
       }
 
-      const sessionStartedAt = new Date(now.getTime() - boundedSeconds * 1000);
-      const studyDateWat = formatWatDate(now);
+      let insertedSession: RawSessionRow | null = null;
+      if (boundedSegmentSeconds >= 1) {
+        const sessionStartedAt = new Date(now.getTime() - boundedSegmentSeconds * 1000);
+        const studyDateWat = formatWatDate(now);
+        const sessionMode: StudySessionMode =
+          timer.timerMode === 'stopwatch' ? 'open_stopwatch' : 'course_timer';
 
-      const [insertedSession] = await tx
-        .insert(studySessions)
-        .values({
-          userId: user.id,
-          courseOfferingId: timer.courseOfferingId,
-          courseCode: timer.courseCode,
-          courseTitle: timer.courseTitle,
-          timerId: timer.id,
-          mode: 'course_timer',
-          status: 'completed',
-          startedAt: sessionStartedAt,
-          endedAt: now,
-          durationSeconds: boundedSeconds,
-          studyDateWat,
-          idempotencyKey
-        })
-        .returning();
+        const [created] = await tx
+          .insert(studySessions)
+          .values({
+            userId: user.id,
+            courseOfferingId: timer.courseOfferingId,
+            courseCode: timer.courseCode,
+            courseTitle: timer.courseTitle,
+            timerId: timer.id,
+            mode: sessionMode,
+            status: 'completed',
+            startedAt: sessionStartedAt,
+            endedAt: now,
+            durationSeconds: boundedSegmentSeconds,
+            studyDateWat,
+            idempotencyKey
+          })
+          .returning();
 
-      if (!insertedSession) {
-        throw new BadRequestException('Could not record completed study session.');
+        if (!created) {
+          throw new BadRequestException('Could not record completed study session.');
+        }
+        insertedSession = created;
       }
+
+      const nextLoggedSeconds = Math.min(86400, loggedSeconds + boundedSegmentSeconds);
 
       const [updatedTimer] = await tx
         .update(courseTimers)
         .set({
           status: 'completed',
-          accumulatedSeconds: boundedSeconds,
+          loggedSeconds: nextLoggedSeconds,
+          accumulatedSeconds: 0,
           startedAt: null,
           pausedAt: null,
           completedAt: now,
@@ -649,14 +966,15 @@ export class StudyService {
         .returning();
 
       if (!updatedTimer) {
-        throw new NotFoundException('Study timer not found.');
+        throw new NotFoundException('Study block not found.');
       }
 
+      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
       const tier = await this.syncStudyTier(tx);
 
       return {
-        timer: mapTimerRow(updatedTimer, now),
-        session: mapSessionRow(insertedSession),
+        timer: mapTimerRow(updatedTimer, now, segCount),
+        session: insertedSession ? mapSessionRow(insertedSession) : null,
         tier,
         duplicate: false
       };

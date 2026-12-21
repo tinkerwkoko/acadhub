@@ -40,6 +40,7 @@ import {
   LibraryNoteItemDto,
   LibraryOverviewResponseDto,
   ListLibraryNotesResponseDto,
+  libraryMaterialIdParamSchema,
   listNotesQuerySchema,
   libraryNoteIdParamSchema,
   libraryTopicIdParamSchema,
@@ -49,6 +50,7 @@ import {
   type CreateTopicNoteInput,
   type DeleteLibraryItemResponse,
   type LibraryBookmarkItem,
+  type LibraryMaterialAccessResponse,
   type LibraryNoteItem,
   type LibraryOverviewResponse,
   type ListNotesQuery,
@@ -72,6 +74,23 @@ export class LibraryController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
   getOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverviewResponse> {
     return this.libraryService.getOverview(user);
+  }
+
+  @Get('materials/:materialId/access')
+  @ApiOperation({
+    summary: 'Issue a short-lived signed download URL for an authorized course material (enrolled students only)'
+  })
+  @ApiParam({ name: 'materialId', format: 'uuid' })
+  @ApiQuery({ name: 'download', required: false, type: String })
+  @ApiOkResponse({ description: 'Short-lived signed material access URL.' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Course material not found.', type: ApiErrorResponseDto })
+  getMaterialAccessUrl(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('materialId', new ZodValidationPipe(libraryMaterialIdParamSchema)) materialId: string,
+    @Query('download') download?: string
+  ): Promise<LibraryMaterialAccessResponse> {
+    return this.libraryService.getMaterialAccessUrl(user, materialId, download !== '0');
   }
 
   @Post('bookmarks')

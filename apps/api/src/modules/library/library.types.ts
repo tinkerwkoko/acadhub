@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export const libraryTopicIdParamSchema = z.string().uuid('Invalid topicId UUID.');
 export const libraryNoteIdParamSchema = z.string().uuid('Invalid noteId UUID.');
+export const libraryMaterialIdParamSchema = z.string().uuid('Invalid materialId UUID.');
 
 export const createBookmarkSchema = z.object({
   topicId: z.string().uuid('topicId must be a valid UUID.')
@@ -109,9 +110,19 @@ export interface LibraryOverviewSummary {
 
 export interface LibraryOverviewResponse {
   summary: LibraryOverviewSummary;
+  offlineStorageConfigured: boolean;
   bookmarks: LibraryBookmarkItem[];
   notes: LibraryNoteItem[];
   materials: LibraryMaterialItem[];
+}
+
+export interface LibraryMaterialAccessResponse {
+  materialId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
 }
 
 export interface DeleteLibraryItemResponse {
@@ -268,6 +279,9 @@ export class LibraryOverviewSummaryDto implements LibraryOverviewSummary {
 export class LibraryOverviewResponseDto implements LibraryOverviewResponse {
   @ApiProperty({ type: LibraryOverviewSummaryDto })
   summary!: LibraryOverviewSummaryDto;
+
+  @ApiProperty()
+  offlineStorageConfigured!: boolean;
 
   @ApiProperty({ type: [LibraryBookmarkItemDto] })
   bookmarks!: LibraryBookmarkItemDto[];
