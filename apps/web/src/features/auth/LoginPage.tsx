@@ -4,7 +4,15 @@ import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { apiClient, isApiConfigured } from '../../lib/apiClient';
+import {
+  resolvePostAuthDestination,
+  resolvePostLoginDestination,
+  resolveSignupForwardNext
+} from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
+import { isFirstTimeOnboardingProfile } from '../../lib/workspaceHydration';
+import { extractSubmittedLoginCredentials } from './loginFormHelpers';
 
 function describeRedirectTarget(nextParam: string | null): string {
   if (!nextParam) return 'Log in to continue your courses, materials, and study pods.';
@@ -22,22 +30,33 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next');
-  const nextUrl = rawNext || '/app';
+  const nextUrl = resolvePostLoginDestination(rawNext);
+  const signupNext = resolveSignupForwardNext(rawNext);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting) return;
     setError(null);
     setNeedsVerification(false);
 
-    const parsed = loginSchema.safeParse({ email, password });
+    const credentials = extractSubmittedLoginCredentials(e.currentTarget, {
+      email,
+      password
+    });
+    if (credentials.email !== email) {
+      setEmail(credentials.email);
+    }
+    if (credentials.password !== password) {
+      setPassword(credentials.password);
+    }
+
+    const parsed = loginSchema.safeParse(credentials);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter your email address and password.');
       return;
@@ -51,8 +70,27 @@ export function LoginPage() {
         if (res.needsVerification) setNeedsVerification(true);
         return;
       }
+      let destination = nextUrl;
+      if (isApiConfigured) {
+        try {
+          const apiProfile = await apiClient.fetchMyProfile();
+          destination = resolvePostAuthDestination({
+            isFirstTimeOnboarding: isFirstTimeOnboardingProfile({
+              onboardingCompletedSteps: apiProfile.onboardingCompletedSteps,
+              onboardingTotalSteps: apiProfile.onboardingTotalSteps,
+              institutionId: apiProfile.institution?.id ?? null,
+              programmeId: apiProfile.programme?.id ?? null
+            }),
+            rawNext
+          });
+        } catch {
+          // Transient API error should never block login; fall back to standard destination.
+          destination = nextUrl;
+        }
+      }
+
       showToast('Signed in successfully');
-      navigate(nextUrl, { replace: true });
+      navigate(destination, { replace: true });
     } finally {
       setSubmitting(false);
     }
@@ -78,8 +116,9 @@ export function LoginPage() {
         JSON.stringify({ email: cleanEmail, fullName: knownName || cleanEmail.split('@')[0] || 'Student' })
       );
       showToast(`Fresh verification code sent to ${cleanEmail}`);
+      const nextQuery = signupNext ? `&next=${encodeURIComponent(signupNext)}` : '';
       navigate(
-        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}${nextQuery}`
       );
     } finally {
       setSubmitting(false);
@@ -93,16 +132,7 @@ export function LoginPage() {
         <p className="mt-1.5 text-sm text-slateWarm">{describeRedirectTarget(rawNext)}</p>
       </div>
 
-      <GoogleSignInButton
-        mode="signin"
-        onSuccess={({ isNewUser }) => {
-          showToast('Signed in with Google');
-          navigate(
-            isNewUser ? `/onboarding?next=${encodeURIComponent(nextUrl)}` : nextUrl,
-            { replace: true }
-          );
-        }}
-      />
+      <GoogleSignInButton mode="signin" nextPath={nextUrl} />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
         <div className="h-px bg-divider flex-1" />
@@ -110,23 +140,32 @@ export function LoginPage() {
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-4">
         <div>
           <label htmlFor="login-email" className="block text-xs font-semibold text-ink mb-1.5">
             Email Address
           </label>
           <input
             id="login-email"
+            name="username"
             type="email"
+            inputMode="email"
             required
-            readOnly={!emailUnlocked}
-            onFocus={() => setEmailUnlocked(true)}
-            onPointerDown={() => setEmailUnlocked(true)}
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               setNeedsVerification(false);
+            }}
+            onInput={(e) => {
+              const next = e.currentTarget.value;
+              if (next !== email) {
+                setEmail(next);
+                setNeedsVerification(false);
+              }
             }}
             placeholder="name@example.com"
             className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
@@ -135,6 +174,7 @@ export function LoginPage() {
 
         <PasswordInput
           id="login-password"
+          name="password"
           label="Password"
           value={password}
           onChange={setPassword}
@@ -175,7 +215,7 @@ export function LoginPage() {
       <p className="text-center text-sm text-slateWarm pt-2">
         Don&apos;t have an account?{' '}
         <Link
-          to={rawNext ? `/auth/signup?next=${encodeURIComponent(nextUrl)}` : '/auth/signup'}
+          to={signupNext ? `/auth/signup?next=${encodeURIComponent(signupNext)}` : '/auth/signup'}
           className="font-bold text-wine hover:underline"
         >
           Create one

@@ -10,7 +10,7 @@ import {
   type StudyPartnerItem,
   type StudySessionLog
 } from '../lib/seedData';
-import { offlineDb } from '../lib/offlineDb';
+import { clearOfflineMaterialsForUser, offlineDb } from '../lib/offlineDb';
 import {
   createAuthSessionCoordinator,
   executeSupabaseSignOut,
@@ -24,10 +24,38 @@ import {
   isApiConfigured,
   type AcademicSemester,
   type CompleteOnboardingApiPayload,
+  type CoursePodSummary,
+  type CourseTopicProgressSummary,
+  type EnrolledCourseWithProgress,
+  type ExamEntryApiResponse,
   type StudentEnrolledCourse,
   type StudentProfileApiResponse,
+  type StudyAnalyticsApiResponse,
+  type StudyTierApi,
+  type StudyTimerApiResponse,
   type UpdateProfileApiPayload
 } from '../lib/apiClient';
+import {
+  applyCoursesFailed,
+  applyCoursesLoaded,
+  applyExamsFailed,
+  applyExamsLoaded,
+  applyPodsFailed,
+  applyPodsLoaded,
+  applyStudyAnalyticsFailed,
+  applyStudyAnalyticsLoaded,
+  applyStudyTimersFailed,
+  applyStudyTimersLoaded,
+  applyTopicProgressToEnrolledList,
+  createEmptyModule1BackendState,
+  isFirstTimeOnboardingProfile,
+  markCoursesLoading,
+  markExamsLoading,
+  markPodsLoading,
+  markStudyAnalyticsLoading,
+  markStudyTimersLoading,
+  type Module1BackendState
+} from '../lib/workspaceHydration';
 import {
   formatApiErrorForUi,
   mapApiProfileToStudentProfile,
@@ -52,6 +80,9 @@ interface WorkspaceData {
 interface SessionContextValue {
   isAuthenticated: boolean;
   authLoading: boolean;
+  suppressNextRedirect: boolean;
+  isFirstTimeOnboardingHandoff: boolean;
+  consumeFirstTimeOnboardingHandoff: () => void;
   isRecoverySessionActive: () => boolean;
   verifyRecoveryOtp: (params: {
     ownerToken: string;
@@ -70,6 +101,41 @@ interface SessionContextValue {
   profileLoading: boolean;
   profileError: string | null;
   refreshProfile: () => Promise<void>;
+  enrolledCoursesWithProgress: EnrolledCourseWithProgress[];
+  coursesLoaded: boolean;
+  coursesLoading: boolean;
+  coursesError: string | null;
+  refreshEnrolledCourses: () => Promise<void>;
+  syncEnrolledCourses: (
+    updater: (prev: EnrolledCourseWithProgress[]) => EnrolledCourseWithProgress[]
+  ) => void;
+  syncCourseTopicProgress: (courseSlug: string, progress: CourseTopicProgressSummary) => void;
+  liveExams: ExamEntryApiResponse[];
+  examsLoaded: boolean;
+  examsLoading: boolean;
+  examsError: string | null;
+  refreshExams: () => Promise<void>;
+  syncLiveExams: (items: ExamEntryApiResponse[]) => void;
+  livePods: CoursePodSummary[];
+  podsLoaded: boolean;
+  podsLoading: boolean;
+  podsError: string | null;
+  refreshPods: () => Promise<void>;
+  liveStudyTimers: StudyTimerApiResponse[];
+  studyTimersServerOffsetMs: number;
+  studyTimersLoaded: boolean;
+  studyTimersLoading: boolean;
+  studyTimersError: string | null;
+  refreshStudyTimers: () => Promise<void>;
+  syncLiveStudyTimers: (items: StudyTimerApiResponse[], serverOffsetMs?: number) => void;
+  liveStudyAnalytics: StudyAnalyticsApiResponse | null;
+  studyAnalyticsLoaded: boolean;
+  studyAnalyticsLoading: boolean;
+  studyAnalyticsError: string | null;
+  refreshStudyAnalytics: () => Promise<void>;
+  syncLiveStudyAnalytics: (analytics: StudyAnalyticsApiResponse) => void;
+  syncVerifiedStudyTier: (tier: StudyTierApi) => void;
+  refreshWorkspaceData: () => Promise<void>;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
   threads: ChatThreadItem[];
@@ -198,7 +264,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     programmeName: null,
     level: '300L',
     programme: 'full_time',
-    programmeLabel: '300L Full-Time',
+    programmeLabel: isApiConfigured ? 'Setup incomplete' : '300L Full-Time',
     activeSemester: 'first',
     tier: 'New',
     enrolledCourses: [],
@@ -268,10 +334,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // Never infer authentication from localStorage; wait for Supabase Auth confirmation.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(Boolean(supabase));
+  const [suppressNextRedirect, setSuppressNextRedirect] = useState<boolean>(false);
+  const [isFirstTimeOnboardingHandoff, setIsFirstTimeOnboardingHandoff] = useState<boolean>(false);
+  const [authSessionKey, setAuthSessionKey] = useState<number>(0);
 
   const [profile, setProfile] = useState<StudentProfile>(emptyInitial.profile);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [backendData, setBackendData] = useState<Module1BackendState>(() =>
+    createEmptyModule1BackendState()
+  );
   const [exams, setExams] = useState<ExamScheduleItem[]>(emptyInitial.exams);
   const [timers, setTimers] = useState<CourseTimerItem[]>(emptyInitial.timers);
   const [threads, setThreads] = useState<ChatThreadItem[]>(emptyInitial.threads);
@@ -280,12 +352,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [studyLogs, setStudyLogs] = useState<StudySessionLog[]>(emptyInitial.studyLogs);
   const [savedFiles, setSavedFiles] = useState<SavedOfflineFile[]>(emptyInitial.savedFiles);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3000);
+      toastTimerRef.current = null;
+    }, 4500);
   }, []);
 
   const applyWorkspace = useCallback((authenticated: boolean, ws: WorkspaceData) => {
@@ -316,6 +393,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       authClient: supabase ? supabase.auth : null,
       callbacks: {
         onSessionUser: (user, { source, hydrateFromCache }) => {
+          setSuppressNextRedirect(false);
           const email = user.email ?? '';
           const normalized = normalizeEmail(email);
           const meta = user.user_metadata ?? {};
@@ -327,6 +405,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               delete map[normalized];
               writeUnverifiedMap(map);
             }
+          }
+
+          if (source === 'signed_in') {
+            setAuthSessionKey((k) => k + 1);
           }
 
           if (hydrateFromCache) {
@@ -361,6 +443,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           );
         },
         onInteractiveLoginSuccess: (user, { provider, fallbackEmail, fallbackFullName }) => {
+          setSuppressNextRedirect(false);
+          setIsFirstTimeOnboardingHandoff(false);
+          setBackendData(createEmptyModule1BackendState());
+          setProfileError(null);
+          setAuthSessionKey((k) => k + 1);
           const email = (user.email ?? fallbackEmail).trim();
           const meta = user.user_metadata ?? {};
           const metaName =
@@ -403,9 +490,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         onSignedOut: ({ clearStorage }) => {
           if (clearStorage) {
             clearClientAuthStorage();
+            // Clear user-scoped offline cached materials on shared devices during sign-out
+            void offlineDb.offlineMaterials.clear().catch(() => {});
           }
+          setIsFirstTimeOnboardingHandoff(false);
           setProfileLoading(false);
           setProfileError(null);
+          setBackendData(createEmptyModule1BackendState());
           applyWorkspace(false, makeEmptyWorkspace());
         },
         onAuthLoadingChange: (loading) => {
@@ -455,9 +546,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(
-    (options?: { scope?: 'local' | 'global'; silent?: boolean }): Promise<SignOutResult> =>
-      coordinator.signOut(options),
-    [coordinator]
+    async (options?: { scope?: 'local' | 'global'; silent?: boolean }): Promise<SignOutResult> => {
+      setSuppressNextRedirect(true);
+      const activeUserId = profile.id;
+      const result = await coordinator.signOut(options);
+      if (result.status === 'failed') {
+        setSuppressNextRedirect(false);
+      } else if (activeUserId) {
+        void clearOfflineMaterialsForUser(activeUserId).catch(() => {});
+      }
+      return result;
+    },
+    [coordinator, profile.id]
   );
 
   // One-time cleanup of deprecated localStorage keys
@@ -473,7 +573,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Persist non-sensitive UI workspace cache while authenticated (never stores auth status or secrets)
+  // Persist non-sensitive UI workspace cache while authenticated (never stores auth status or secrets).
+  // Wait for backendHydrated when API is configured so an initial empty workspace after login never
+  // overwrites cached user data prematurely.
   useEffect(() => {
     if (authLoading) return;
     try {
@@ -488,7 +590,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         savedFiles
       };
       if (isAuthenticated && profile.email && !coordinator.isRecoveryActive()) {
-        localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(ws));
+        if (!isApiConfigured || profile.backendHydrated) {
+          localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(ws));
+        }
       } else if (!isAuthenticated) {
         localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       }
@@ -539,19 +643,221 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [coordinator]
   );
 
-  // Hydrate authoritative profile & enrolledCourses from NestJS API once authenticated.
+  const hydrateCoursesFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markCoursesLoading(prev));
+      try {
+        const items = await apiClient.fetchEnrolledCourses(signal);
+        if (signal?.aborted) return;
+        setBackendData((prev) => applyCoursesLoaded(prev, items));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyCoursesFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  const hydrateExamsFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markExamsLoading(prev));
+      try {
+        const res = await apiClient.fetchExams(signal);
+        if (signal?.aborted) return;
+        setBackendData((prev) => applyExamsLoaded(prev, res.items));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyExamsFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  const hydratePodsFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markPodsLoading(prev));
+      try {
+        const items = await apiClient.fetchPods({ scope: 'mine', signal });
+        if (signal?.aborted) return;
+        setBackendData((prev) => applyPodsLoaded(prev, items));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyPodsFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  const hydrateStudyTimersFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markStudyTimersLoading(prev));
+      try {
+        const res = await apiClient.fetchStudyTimers(signal);
+        if (signal?.aborted) return;
+        const serverMs = Date.parse(res.serverNowIso);
+        const offsetMs = Number.isFinite(serverMs) ? serverMs - Date.now() : 0;
+        setBackendData((prev) => applyStudyTimersLoaded(prev, res.items, offsetMs));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyStudyTimersFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  const hydrateStudyAnalyticsFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markStudyAnalyticsLoading(prev));
+      try {
+        const data = await apiClient.fetchStudyAnalytics({ range: '7d' }, signal);
+        if (signal?.aborted) return;
+        setBackendData((prev) => applyStudyAnalyticsLoaded(prev, data));
+        setProfile((prev) =>
+          prev.tier !== data.tier.currentTier ? { ...prev, tier: data.tier.currentTier } : prev
+        );
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyStudyAnalyticsFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  // Hydrate authoritative profile, enrolled courses with topic progress, exams, pods,
+  // study timers, and study analytics from NestJS API whenever authentication is confirmed.
   useEffect(() => {
     if (authLoading || !isAuthenticated || !isApiConfigured || coordinator.isRecoveryActive()) {
       return;
     }
     const controller = new AbortController();
-    void hydrateProfileFromApi(controller.signal);
+    void Promise.all([
+      hydrateProfileFromApi(controller.signal),
+      hydrateCoursesFromApi(controller.signal),
+      hydrateExamsFromApi(controller.signal),
+      hydratePodsFromApi(controller.signal),
+      hydrateStudyTimersFromApi(controller.signal),
+      hydrateStudyAnalyticsFromApi(controller.signal)
+    ]);
     return () => controller.abort();
-  }, [authLoading, isAuthenticated, coordinator, hydrateProfileFromApi]);
+  }, [
+    authLoading,
+    isAuthenticated,
+    authSessionKey,
+    coordinator,
+    hydrateProfileFromApi,
+    hydrateCoursesFromApi,
+    hydrateExamsFromApi,
+    hydratePodsFromApi,
+    hydrateStudyTimersFromApi,
+    hydrateStudyAnalyticsFromApi
+  ]);
 
   const refreshProfile = useCallback(async () => {
     await hydrateProfileFromApi();
   }, [hydrateProfileFromApi]);
+
+  const refreshEnrolledCourses = useCallback(async () => {
+    await hydrateCoursesFromApi();
+  }, [hydrateCoursesFromApi]);
+
+  const refreshExams = useCallback(async () => {
+    await hydrateExamsFromApi();
+  }, [hydrateExamsFromApi]);
+
+  const refreshPods = useCallback(async () => {
+    await hydratePodsFromApi();
+  }, [hydratePodsFromApi]);
+
+  const refreshStudyTimers = useCallback(async () => {
+    await hydrateStudyTimersFromApi();
+  }, [hydrateStudyTimersFromApi]);
+
+  const refreshStudyAnalytics = useCallback(async () => {
+    await hydrateStudyAnalyticsFromApi();
+  }, [hydrateStudyAnalyticsFromApi]);
+
+  const refreshWorkspaceData = useCallback(async () => {
+    await Promise.all([
+      hydrateProfileFromApi(),
+      hydrateCoursesFromApi(),
+      hydrateExamsFromApi(),
+      hydratePodsFromApi(),
+      hydrateStudyTimersFromApi(),
+      hydrateStudyAnalyticsFromApi()
+    ]);
+  }, [
+    hydrateProfileFromApi,
+    hydrateCoursesFromApi,
+    hydrateExamsFromApi,
+    hydratePodsFromApi,
+    hydrateStudyTimersFromApi,
+    hydrateStudyAnalyticsFromApi
+  ]);
+
+  const syncLiveStudyTimers = useCallback(
+    (items: StudyTimerApiResponse[], serverOffsetMs?: number) => {
+      setBackendData((prev) => applyStudyTimersLoaded(prev, items, serverOffsetMs));
+    },
+    []
+  );
+
+  const syncLiveStudyAnalytics = useCallback((analytics: StudyAnalyticsApiResponse) => {
+    setBackendData((prev) => applyStudyAnalyticsLoaded(prev, analytics));
+    setProfile((prev) =>
+      prev.tier !== analytics.tier.currentTier
+        ? { ...prev, tier: analytics.tier.currentTier }
+        : prev
+    );
+  }, []);
+
+  const syncVerifiedStudyTier = useCallback((tier: StudyTierApi) => {
+    setProfile((prev) => (prev.tier !== tier ? { ...prev, tier } : prev));
+  }, []);
+
+  const syncEnrolledCourses = useCallback(
+    (updater: (prev: EnrolledCourseWithProgress[]) => EnrolledCourseWithProgress[]) => {
+      setBackendData((prev) => applyCoursesLoaded(prev, updater(prev.enrolledCourses)));
+    },
+    []
+  );
+
+  const syncCourseTopicProgress = useCallback(
+    (courseSlug: string, progress: CourseTopicProgressSummary) => {
+      setBackendData((prev) => ({
+        ...prev,
+        enrolledCourses: applyTopicProgressToEnrolledList(
+          prev.enrolledCourses,
+          courseSlug,
+          progress
+        )
+      }));
+    },
+    []
+  );
+
+  const syncLiveExams = useCallback((items: ExamEntryApiResponse[]) => {
+    setBackendData((prev) => applyExamsLoaded(prev, items));
+  }, []);
 
   // Partner matching recommendations are deferred to the upcoming NestJS Matching module.
   // The legacy Supabase `match-partners` Edge Function is intentionally not auto-invoked on
@@ -609,10 +915,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'Authentication service is not configured.' };
     }
 
+    setSuppressNextRedirect(true);
     try {
       await invokeDeleteAccount();
       await executeSupabaseSignOut(supabase.auth, 'local');
     } catch (err) {
+      setSuppressNextRedirect(false);
       return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete account' };
     }
 
@@ -627,18 +935,24 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
 
     clearClientAuthStorage();
+    setIsFirstTimeOnboardingHandoff(false);
+    setBackendData(createEmptyModule1BackendState());
     applyWorkspace(false, makeEmptyWorkspace());
     showToast('Your account and all data have been permanently deleted.');
     return { ok: true };
   };
+
+  const consumeFirstTimeOnboardingHandoff = useCallback(() => {
+    setIsFirstTimeOnboardingHandoff(false);
+  }, []);
 
   const saveOnboarding = useCallback(
     async (input: CompleteOnboardingApiPayload): Promise<OnboardingSubmitResult> => {
       if (!isApiConfigured) {
         return {
           ok: false,
-          error: 'API base URL (VITE_API_BASE_URL) is not configured.',
-          messages: ['API base URL (VITE_API_BASE_URL) is not configured.']
+          error: 'Unable to reach the AcadHub server right now. Please refresh or try again shortly.',
+          messages: ['Unable to reach the AcadHub server right now. Please refresh or try again shortly.']
         };
       }
       if (coordinator.isRecoveryActive()) {
@@ -650,10 +964,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const wasFirstTimeOnboarding = isFirstTimeOnboardingProfile(profile);
+
       try {
         const apiProfile = await apiClient.submitOnboarding(input);
         setProfile((prev) => mapApiProfileToStudentProfile(apiProfile, prev));
         setProfileError(null);
+        setIsFirstTimeOnboardingHandoff(wasFirstTimeOnboarding);
+        // Hydrate live enrolled course progress, exams, and pods before landing on Dashboard
+        await Promise.all([
+          hydrateCoursesFromApi(),
+          hydrateExamsFromApi(),
+          hydratePodsFromApi()
+        ]);
         return { ok: true, profile: apiProfile };
       } catch (err) {
         const formatted = formatApiErrorForUi(err);
@@ -665,7 +988,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [coordinator]
+    [coordinator, profile, hydrateCoursesFromApi, hydrateExamsFromApi, hydratePodsFromApi]
   );
 
   const updateProfilePreferences = useCallback(
@@ -924,6 +1247,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isAuthenticated,
       authLoading,
+      suppressNextRedirect,
+      isFirstTimeOnboardingHandoff,
+      consumeFirstTimeOnboardingHandoff,
       isRecoverySessionActive,
       verifyRecoveryOtp,
       completeRecoveryPasswordUpdate,
@@ -934,6 +1260,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       profileLoading,
       profileError,
       refreshProfile,
+      enrolledCoursesWithProgress: backendData.enrolledCourses,
+      coursesLoaded: backendData.coursesLoaded,
+      coursesLoading: backendData.coursesLoading,
+      coursesError: backendData.coursesError,
+      refreshEnrolledCourses,
+      syncEnrolledCourses,
+      syncCourseTopicProgress,
+      liveExams: backendData.exams,
+      examsLoaded: backendData.examsLoaded,
+      examsLoading: backendData.examsLoading,
+      examsError: backendData.examsError,
+      refreshExams,
+      syncLiveExams,
+      livePods: backendData.pods,
+      podsLoaded: backendData.podsLoaded,
+      podsLoading: backendData.podsLoading,
+      podsError: backendData.podsError,
+      refreshPods,
+      liveStudyTimers: backendData.studyTimers,
+      studyTimersServerOffsetMs: backendData.studyTimersServerOffsetMs,
+      studyTimersLoaded: backendData.studyTimersLoaded,
+      studyTimersLoading: backendData.studyTimersLoading,
+      studyTimersError: backendData.studyTimersError,
+      refreshStudyTimers,
+      syncLiveStudyTimers,
+      liveStudyAnalytics: backendData.studyAnalytics,
+      studyAnalyticsLoaded: backendData.studyAnalyticsLoaded,
+      studyAnalyticsLoading: backendData.studyAnalyticsLoading,
+      studyAnalyticsError: backendData.studyAnalyticsError,
+      refreshStudyAnalytics,
+      syncLiveStudyAnalytics,
+      syncVerifiedStudyTier,
+      refreshWorkspaceData,
       exams,
       timers,
       threads,
@@ -972,6 +1331,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [
       isAuthenticated,
       authLoading,
+      suppressNextRedirect,
+      isFirstTimeOnboardingHandoff,
+      consumeFirstTimeOnboardingHandoff,
       isRecoverySessionActive,
       verifyRecoveryOtp,
       completeRecoveryPasswordUpdate,
@@ -987,9 +1349,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       updateProfilePreferences,
       completeMatchingOnboarding,
       refreshProfile,
+      refreshEnrolledCourses,
+      syncEnrolledCourses,
+      syncCourseTopicProgress,
+      refreshExams,
+      syncLiveExams,
+      refreshPods,
+      refreshStudyTimers,
+      syncLiveStudyTimers,
+      refreshStudyAnalytics,
+      syncLiveStudyAnalytics,
+      syncVerifiedStudyTier,
+      refreshWorkspaceData,
       profile,
       profileLoading,
       profileError,
+      backendData,
       exams,
       timers,
       threads,
@@ -1005,7 +1380,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     <SessionContext.Provider value={value}>
       {children}
       {toastMessage ? (
-        <div className="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-full bg-ink text-body text-xs font-semibold shadow-lg">
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="acadhub-toast"
+          className="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-full bg-ink text-body text-xs font-semibold shadow-lg"
+        >
           {toastMessage}
         </div>
       ) : null}

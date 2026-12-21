@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
@@ -10,107 +11,98 @@ import {
   type EnrolledCourseWithProgress,
   type ExamEntryApiResponse
 } from '../../lib/apiClient';
+import {
+  DropCourseConfirmDialog,
+  type DropCourseTarget
+} from '../../components/DropCourseConfirmDialog';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import {
+  CatalogOfferingsSkeleton,
+  CoursesGridSkeleton,
+  ExamTimetableSkeleton
+} from '../../components/Skeletons';
 import { formatApiErrorForUi, toAcademicLevel } from '../onboarding/onboardingController';
 import {
+  formatExamCountdownBadge,
   formatExamCountdownLabel,
-  sortExamEntries,
+  sortOnboardingOfferings,
   splitCatalogByEnrollment
 } from './coursesController';
 
 const LEVEL_OPTIONS: AcademicLevel[] = ['100L', '200L', '300L', '400L', '500L'];
-const SEMESTER_OPTIONS: Array<{ value: AcademicSemester; label: string }> = [
-  { value: 'first', label: 'First Semester' },
-  { value: 'second', label: 'Second Semester' }
+const SEMESTER_FILTER_OPTIONS: Array<{ value: 'all' | AcademicSemester; label: string }> = [
+  { value: 'all', label: 'All Semesters' },
+  { value: 'first', label: '1st Sem' },
+  { value: 'second', label: '2nd Sem' }
 ];
 
 export function CoursesPage() {
-  const { profile, savedFiles, refreshProfile, showToast } = useSession();
-
-  const [enrolledCourses, setEnrolledCourses] = useState<EnrolledCourseWithProgress[]>([]);
-  const [enrolledLoading, setEnrolledLoading] = useState<boolean>(isApiConfigured);
-  const [enrolledError, setEnrolledError] = useState<string | null>(null);
+  const {
+    isAuthenticated,
+    authLoading,
+    profile,
+    savedFiles,
+    enrolledCoursesWithProgress,
+    coursesLoaded,
+    coursesLoading,
+    coursesError,
+    liveExams,
+    examsLoaded,
+    examsLoading,
+    examsError,
+    refreshProfile,
+    refreshEnrolledCourses,
+    refreshExams,
+    syncEnrolledCourses,
+    syncLiveExams,
+    showToast
+  } = useSession();
 
   const [browseLevel, setBrowseLevel] = useState<AcademicLevel>(() => toAcademicLevel(profile.level));
-  const [browseSemester, setBrowseSemester] = useState<AcademicSemester>(
-    () => profile.activeSemester ?? 'first'
-  );
+  const [browseSemester, setBrowseSemester] = useState<'all' | AcademicSemester>('all');
   const [catalogOfferings, setCatalogOfferings] = useState<AcademicCourseOffering[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [exams, setExams] = useState<ExamEntryApiResponse[]>([]);
-  const [examsLoading, setExamsLoading] = useState<boolean>(isApiConfigured);
-  const [examsError, setExamsError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalEditExamId, setModalEditExamId] = useState<string | null>(null);
+  const [confirmDeleteExamId, setConfirmDeleteExamId] = useState<string | null>(null);
+  const [busyExamId, setBusyExamId] = useState<string | null>(null);
 
   const [busyOfferingId, setBusyOfferingId] = useState<string | null>(null);
+  const [dropCandidate, setDropCandidate] = useState<DropCourseTarget | null>(null);
+  const [dropError, setDropError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
+  const [catalogReloadTick, setCatalogReloadTick] = useState(0);
 
-  // Sync default browse filter once backend profile hydrates
+  // Sync default browse level once backend profile hydrates
   useEffect(() => {
     if (profile.backendHydrated) {
       setBrowseLevel(toAcademicLevel(profile.level));
-      setBrowseSemester(profile.activeSemester ?? 'first');
     }
-  }, [profile.backendHydrated, profile.level, profile.activeSemester]);
+  }, [profile.backendHydrated, profile.level]);
 
-  // Load enrolled courses (with real topic progress) and scheduled exams
+  // Ensure enrolled courses and exams are freshly hydrated whenever auth session is active
   useEffect(() => {
-    if (!isApiConfigured) {
-      setEnrolledLoading(false);
-      setExamsLoading(false);
-      setEnrolledError('API base URL (VITE_API_BASE_URL) is not configured.');
-      return;
+    if (authLoading || !isAuthenticated || !isApiConfigured) return;
+    if (!coursesLoaded && !coursesLoading) {
+      void refreshEnrolledCourses();
     }
+    if (!examsLoaded && !examsLoading) {
+      void refreshExams();
+    }
+  }, [
+    authLoading,
+    isAuthenticated,
+    coursesLoaded,
+    coursesLoading,
+    examsLoaded,
+    examsLoading,
+    refreshEnrolledCourses,
+    refreshExams
+  ]);
 
-    const controller = new AbortController();
-    setEnrolledLoading(true);
-    setExamsLoading(true);
-    setEnrolledError(null);
-    setExamsError(null);
-
-    apiClient
-      .fetchEnrolledCourses(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          setEnrolledCourses(items);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setEnrolledError(formatApiErrorForUi(err).error);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setEnrolledLoading(false);
-        }
-      });
-
-    apiClient
-      .fetchExams(controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setExams(sortExamEntries(res.items));
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setExamsError(formatApiErrorForUi(err).error);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setExamsLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [reloadTick]);
-
-  // Load available programme catalogue offerings for the selected level & semester
+  // Load available programme catalogue offerings for the selected level (& optional semester)
   useEffect(() => {
     if (!isApiConfigured || !profile.programmeId) {
       setCatalogOfferings([]);
@@ -127,12 +119,12 @@ export function CoursesPage() {
       .fetchCourseOfferings({
         programmeId: profile.programmeId,
         academicLevel: browseLevel,
-        semester: browseSemester,
+        ...(browseSemester !== 'all' ? { semester: browseSemester } : {}),
         signal: controller.signal
       })
       .then((items) => {
         if (!controller.signal.aborted) {
-          setCatalogOfferings(items);
+          setCatalogOfferings(sortOnboardingOfferings(items, profile.activeSemester ?? 'first'));
         }
       })
       .catch((err) => {
@@ -148,16 +140,16 @@ export function CoursesPage() {
       });
 
     return () => controller.abort();
-  }, [profile.programmeId, browseLevel, browseSemester, reloadTick]);
+  }, [profile.programmeId, profile.activeSemester, browseLevel, browseSemester, catalogReloadTick]);
 
   const availableToAdd = useMemo(
-    () => splitCatalogByEnrollment(catalogOfferings, enrolledCourses),
-    [catalogOfferings, enrolledCourses]
+    () => splitCatalogByEnrollment(catalogOfferings, enrolledCoursesWithProgress),
+    [catalogOfferings, enrolledCoursesWithProgress]
   );
 
   const examsByCode = useMemo(
-    () => new Map(exams.map((ex) => [ex.courseCode.toUpperCase(), ex])),
-    [exams]
+    () => new Map(liveExams.map((ex) => [ex.courseCode.toUpperCase(), ex])),
+    [liveExams]
   );
 
   const handleEnroll = useCallback(
@@ -167,9 +159,10 @@ export function CoursesPage() {
       setActionError(null);
       try {
         const added = await apiClient.enrollInCourse(offering.id);
-        setEnrolledCourses((prev) =>
-          [...prev, added].sort((a, b) => a.courseCode.localeCompare(b.courseCode))
-        );
+        syncEnrolledCourses((prev) => [
+          ...prev.filter((item) => item.courseOfferingId !== added.courseOfferingId),
+          added
+        ]);
         void refreshProfile();
         showToast(`Enrolled in ${added.courseCode}`);
       } catch (err) {
@@ -180,42 +173,94 @@ export function CoursesPage() {
         setBusyOfferingId(null);
       }
     },
-    [busyOfferingId, refreshProfile, showToast]
+    [busyOfferingId, syncEnrolledCourses, refreshProfile, showToast]
   );
 
-  const handleDrop = useCallback(
-    async (course: EnrolledCourseWithProgress) => {
+  const handleRequestDrop = useCallback(
+    (course: EnrolledCourseWithProgress) => {
+      if (busyOfferingId) return;
+      setDropError(null);
+      setDropCandidate({
+        courseOfferingId: course.courseOfferingId,
+        courseCode: course.courseCode,
+        title: course.title
+      });
+    },
+    [busyOfferingId]
+  );
+
+  const handleCancelDrop = useCallback(() => {
+    if (busyOfferingId) return;
+    setDropCandidate(null);
+    setDropError(null);
+  }, [busyOfferingId]);
+
+  const handleConfirmDrop = useCallback(
+    async (course: DropCourseTarget) => {
       if (busyOfferingId) return;
       setBusyOfferingId(course.courseOfferingId);
+      setDropError(null);
       setActionError(null);
       try {
         await apiClient.dropCourse(course.courseOfferingId);
-        setEnrolledCourses((prev) =>
+        syncEnrolledCourses((prev) =>
           prev.filter((item) => item.courseOfferingId !== course.courseOfferingId)
         );
         void refreshProfile();
+        setDropCandidate(null);
         showToast(`Removed ${course.courseCode} from your courses`);
       } catch (err) {
         const msg = formatApiErrorForUi(err).error;
-        setActionError(msg);
-        showToast(msg);
+        setDropError(msg);
       } finally {
         setBusyOfferingId(null);
       }
     },
-    [busyOfferingId, refreshProfile, showToast]
+    [busyOfferingId, syncEnrolledCourses, refreshProfile, showToast]
   );
+
+  const handleOpenAddExam = () => {
+    setModalEditExamId(null);
+    setModalOpen(true);
+  };
+
+  const handleOpenEditExam = (examId: string) => {
+    setConfirmDeleteExamId(null);
+    setModalEditExamId(examId);
+    setModalOpen(true);
+  };
+
+  const handleConfirmDeleteExam = async (ex: ExamEntryApiResponse) => {
+    if (busyExamId) return;
+    setBusyExamId(ex.id);
+    setActionError(null);
+    try {
+      await apiClient.deleteExam(ex.id);
+      syncLiveExams(liveExams.filter((item) => item.id !== ex.id));
+      setConfirmDeleteExamId(null);
+      showToast(`Removed ${ex.courseCode} exam`);
+    } catch (err) {
+      const msg = formatApiErrorForUi(err).error;
+      setActionError(msg);
+      showToast(msg);
+    } finally {
+      setBusyExamId(null);
+    }
+  };
 
   return (
     <div className="space-y-12">
-      {/* Enrolled Courses Shelf */}
+      {/* Enrolled Courses Shelf (ALL enrolled courses — no 4-course cap) */}
       <section className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-serif text-3xl font-semibold text-ink">My Courses</h1>
             <p className="text-sm text-slateWarm mt-1">
-              {enrolledCourses.length} registered {enrolledCourses.length === 1 ? 'course' : 'courses'} ·{' '}
-              {profile.programmeLabel}. Start studying from week one at your own pace.
+              {coursesLoading && !coursesLoaded
+                ? `Loading your registered courses · ${profile.programmeLabel}`
+                : `${enrolledCoursesWithProgress.length} registered ${
+                    enrolledCoursesWithProgress.length === 1 ? 'course' : 'courses'
+                  } · ${profile.programmeLabel}. Start studying from week one at your own pace.`}
             </p>
           </div>
           {!profile.programmeId ? (
@@ -234,26 +279,22 @@ export function CoursesPage() {
           </div>
         ) : null}
 
-        {enrolledError ? (
+        {coursesError && !coursesLoaded ? (
           <div role="alert" className="card-float p-6 flex flex-wrap items-center justify-between gap-3 text-xs text-ink">
-            <span>Unable to load your enrolled courses: {enrolledError}</span>
+            <span>Unable to load your enrolled courses: {coursesError}</span>
             <button
               type="button"
-              onClick={() => setReloadTick((t) => t + 1)}
+              onClick={() => void refreshEnrolledCourses()}
               className="px-4 py-1.5 rounded-full bg-wine text-white font-semibold cursor-pointer"
             >
               Retry
             </button>
           </div>
-        ) : enrolledLoading ? (
+        ) : coursesLoading && !coursesLoaded ? (
+          <CoursesGridSkeleton count={3} />
+        ) : enrolledCoursesWithProgress.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[1, 2, 3].map((idx) => (
-              <div key={idx} className="card-float p-6 h-48 animate-pulse bg-white/70" />
-            ))}
-          </div>
-        ) : enrolledCourses.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {enrolledCourses.map((c) => {
+            {enrolledCoursesWithProgress.map((c) => {
               const matchExam = examsByCode.get(c.courseCode.toUpperCase());
               const savedCount = savedFiles.filter((f) => f.courseCode === c.courseCode).length;
               const isDropping = busyOfferingId === c.courseOfferingId;
@@ -301,10 +342,11 @@ export function CoursesPage() {
                     <button
                       type="button"
                       disabled={isDropping}
-                      onClick={() => void handleDrop(c)}
+                      aria-label={`Drop ${c.courseCode}`}
+                      onClick={() => handleRequestDrop(c)}
                       className="px-3.5 py-2.5 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                     >
-                      {isDropping ? 'Dropping...' : 'Drop'}
+                      Drop Course
                     </button>
                   </div>
                 </div>
@@ -350,7 +392,7 @@ export function CoursesPage() {
                   ))}
                 </div>
                 <div className="inline-flex bg-oat p-0.5 rounded-full text-[11px] font-semibold" role="group" aria-label="Filter catalogue by semester">
-                  {SEMESTER_OPTIONS.map((sem) => (
+                  {SEMESTER_FILTER_OPTIONS.map((sem) => (
                     <button
                       key={sem.value}
                       type="button"
@@ -360,7 +402,7 @@ export function CoursesPage() {
                         browseSemester === sem.value ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                       }`}
                     >
-                      {sem.value === 'first' ? '1st Sem' : '2nd Sem'}
+                      {sem.label}
                     </button>
                   ))}
                 </div>
@@ -386,16 +428,14 @@ export function CoursesPage() {
               <span>Unable to load course catalogue: {catalogError}</span>
               <button
                 type="button"
-                onClick={() => setReloadTick((t) => t + 1)}
+                onClick={() => setCatalogReloadTick((t) => t + 1)}
                 className="text-wine font-semibold underline cursor-pointer"
               >
                 Retry
               </button>
             </div>
           ) : catalogLoading ? (
-            <div className="p-6 rounded-2xl bg-white border border-divider/60 text-center text-xs text-slateWarm">
-              Loading {browseLevel} ({browseSemester} semester) courses...
-            </div>
+            <CatalogOfferingsSkeleton count={3} />
           ) : availableToAdd.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {availableToAdd.map((c) => {
@@ -409,7 +449,8 @@ export function CoursesPage() {
                       <span className="font-mono text-xs font-bold text-wine">{c.courseCode}</span>
                       <p className="text-sm font-semibold text-ink truncate">{c.title}</p>
                       <p className="text-xs text-slateWarm">
-                        {c.academicLevel} · {c.units} {c.units === 1 ? 'Unit' : 'Units'}
+                        {c.academicLevel} · {c.semester === 'second' ? '2nd Sem' : '1st Sem'} ·{' '}
+                        {c.units} {c.units === 1 ? 'Unit' : 'Units'}
                       </p>
                     </div>
                     <button
@@ -427,15 +468,19 @@ export function CoursesPage() {
           ) : (
             <div className="p-5 rounded-2xl bg-white border border-divider/60 text-center text-xs text-slateWarm">
               {catalogOfferings.length > 0
-                ? `You are already enrolled in all available ${browseLevel} (${browseSemester} semester) courses.`
-                : `No catalogue courses published for ${browseLevel} (${browseSemester} semester) yet.`}
+                ? `You are already enrolled in all available ${browseLevel}${
+                    browseSemester !== 'all' ? ` (${browseSemester} semester)` : ''
+                  } courses.`
+                : `No catalogue courses published for ${browseLevel}${
+                    browseSemester !== 'all' ? ` (${browseSemester} semester)` : ''
+                  } yet.`}
             </div>
           )}
         </div>
       </section>
 
-      {/* Live Exam Timetable Section */}
-      <section className="card-float p-6 sm:p-7 space-y-5">
+      {/* Live Exam Timetable Section with Per-Entry Edit & Delete */}
+      <section id="exam-timetable" className="card-float p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-wine">
@@ -443,15 +488,15 @@ export function CoursesPage() {
             </span>
             <h2 className="mt-1 font-serif text-2xl font-semibold text-ink">Exam Timetable</h2>
             <p className="text-xs text-slateWarm mt-0.5">
-              No timetable yet in week one? Study normally above, then add exam dates whenever your department publishes them.
+              Add your exam dates when released, or edit and delete individual entries anytime.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setModalOpen(true)}
+            onClick={handleOpenAddExam}
             className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
           >
-            {exams.length > 0 ? 'Manage Exam Dates' : '+ Add Exam Dates'}
+            + Add Exam Date
           </button>
         </div>
 
@@ -460,34 +505,94 @@ export function CoursesPage() {
             <span>Unable to load exam timetable: {examsError}</span>
             <button
               type="button"
-              onClick={() => setReloadTick((t) => t + 1)}
+              onClick={() => void refreshExams()}
               className="underline font-semibold cursor-pointer"
             >
               Retry
             </button>
           </div>
-        ) : examsLoading ? (
-          <div className="p-5 rounded-2xl bg-body text-center text-xs text-slateWarm">
-            Loading exam timetable...
-          </div>
-        ) : exams.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {exams.map((ex, i) => (
-              <div key={ex.id} className="p-4 rounded-2xl bg-body flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <span className="font-bold text-wine">
-                    {ex.isPast ? 'Past' : `Priority ${i + 1}`} · {ex.courseCode}
-                  </span>
-                  <p className="text-ink font-medium truncate mt-0.5">{ex.courseTitle}</p>
-                  <p className="text-slateWarm mt-0.5">
-                    {ex.examDate} ({ex.examTime})
-                  </p>
+        ) : examsLoading && !examsLoaded ? (
+          <ExamTimetableSkeleton variant="cards" />
+        ) : liveExams.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {liveExams.map((ex, i) => {
+              const confirmingDelete = confirmDeleteExamId === ex.id;
+              const isBusy = busyExamId === ex.id;
+
+              return (
+                <div
+                  key={ex.id}
+                  className="p-4 rounded-2xl bg-body flex flex-col justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-bold text-wine">
+                        {ex.isPast ? 'Past' : `Priority ${i + 1}`} · {ex.courseCode}
+                      </span>
+                      <p className="text-ink font-semibold truncate mt-0.5">{ex.courseTitle}</p>
+                      <p className="text-slateWarm mt-0.5">
+                        {ex.examDate} · {ex.examTime}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-mono font-bold shrink-0">
+                      {formatExamCountdownBadge(ex)}
+                    </span>
+                  </div>
+
+                  {confirmingDelete ? (
+                    <div
+                      role="alert"
+                      className="p-2.5 rounded-xl bg-wineSoft/75 border border-wine/30 space-y-2"
+                    >
+                      <p className="text-ink font-medium">
+                        Delete <strong>{ex.courseCode}</strong> exam?
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteExamId(null)}
+                          className="flex-1 py-1 rounded-full bg-white text-ink font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleConfirmDeleteExam(ex)}
+                          className="flex-1 py-1 rounded-full bg-oxblood hover:bg-wine text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {isBusy ? 'Deleting...' : 'Confirm'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 pt-1 border-t border-divider/50">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleOpenEditExam(ex.id)}
+                        aria-label={`Edit ${ex.courseCode} exam`}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oat text-ink font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Pencil size={12} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setConfirmDeleteExamId(ex.id)}
+                        aria-label={`Delete ${ex.courseCode} exam`}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 size={12} />
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <span className="font-mono font-bold text-ink shrink-0">
-                  {formatExamCountdownLabel(ex)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="p-5 rounded-2xl bg-body text-center space-y-1.5">
@@ -499,10 +604,22 @@ export function CoursesPage() {
         )}
       </section>
 
+      <DropCourseConfirmDialog
+        course={dropCandidate}
+        submitting={Boolean(dropCandidate && busyOfferingId === dropCandidate.courseOfferingId)}
+        error={dropError}
+        onCancel={handleCancelDrop}
+        onConfirm={(course) => void handleConfirmDrop(course)}
+      />
+
       <ExamTimetableModal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onChanged={(nextItems) => setExams(nextItems)}
+        onClose={() => {
+          setModalOpen(false);
+          setModalEditExamId(null);
+        }}
+        initialEditExamId={modalEditExamId}
+        onChanged={syncLiveExams}
       />
     </div>
   );

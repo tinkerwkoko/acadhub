@@ -1,105 +1,144 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Calendar } from 'lucide-react';
+import {
+  ArrowRight,
+  Award,
+  Calendar,
+  Clock,
+  Flame,
+  RefreshCw,
+  Timer as TimerIcon
+} from 'lucide-react';
+import { AnalyticsWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
+import {
+  apiClient,
+  isApiConfigured,
+  type StudyAnalyticsApiResponse,
+  type StudyAnalyticsRangeApi,
+  type StudySessionApiResponse
+} from '../../lib/apiClient';
+import { formatApiErrorForUi } from '../onboarding/onboardingController';
+import {
+  formatDurationReadable,
+  formatHoursOneDecimal,
+  getWatTodayIso,
+  shiftIsoDateLocal,
+  validateCustomDateRange
+} from '../timer/studyController';
 
-type RangePreset = 'yesterday' | '7d' | '30d' | 'custom';
-
-interface ChartPoint {
-  label: string;
-  hours: number;
-}
-
-function isoDateOffset(daysAgo: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
-}
+const HISTORY_PAGE_SIZE = 10;
 
 export function AnalyticsPage() {
-  const { profile, studyLogs, showToast } = useSession();
-  const [preset, setPreset] = useState<RangePreset>('7d');
-  const [fromDate, setFromDate] = useState(isoDateOffset(7));
-  const [toDate, setToDate] = useState(isoDateOffset(0));
-  const [appliedFrom, setAppliedFrom] = useState(isoDateOffset(7));
-  const [appliedTo, setAppliedTo] = useState(isoDateOffset(0));
+  const { profile, liveStudyAnalytics, syncLiveStudyAnalytics, showToast } = useSession();
 
-  const filteredLogs = useMemo(() => {
-    const yesterdayStr = isoDateOffset(1);
-    const sevenAgoStr = isoDateOffset(6);
-    const thirtyAgoStr = isoDateOffset(29);
+  const todayWat = useMemo(() => getWatTodayIso(), []);
+  const [preset, setPreset] = useState<StudyAnalyticsRangeApi>('7d');
+  const [fromDate, setFromDate] = useState(() => shiftIsoDateLocal(todayWat, -6));
+  const [toDate, setToDate] = useState(() => todayWat);
+  const [appliedFrom, setAppliedFrom] = useState(() => shiftIsoDateLocal(todayWat, -6));
+  const [appliedTo, setAppliedTo] = useState(() => todayWat);
+  const [rangeError, setRangeError] = useState<string | null>(null);
 
-    return studyLogs.filter((log) => {
-      const day = log.recordedAtIso.slice(0, 10);
-      if (preset === 'yesterday') return day === yesterdayStr;
-      if (preset === '7d') return day >= sevenAgoStr;
-      if (preset === '30d') return day >= thirtyAgoStr;
-      return day >= appliedFrom && day <= appliedTo;
-    });
-  }, [studyLogs, preset, appliedFrom, appliedTo]);
+  const [analytics, setAnalytics] = useState<StudyAnalyticsApiResponse | null>(
+    liveStudyAnalytics
+  );
+  const [loading, setLoading] = useState(!liveStudyAnalytics);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const points: ChartPoint[] = useMemo(() => {
-    if (preset === 'yesterday') {
-      const buckets = ['08:00', '11:00', '14:00', '17:00', '20:00'];
-      const sums = [0, 0, 0, 0, 0];
-      for (const log of filteredLogs) {
-        const hr = new Date(log.recordedAtIso).getHours();
-        const idx = hr < 10 ? 0 : hr < 13 ? 1 : hr < 16 ? 2 : hr < 19 ? 3 : 4;
-        sums[idx]! += log.durationSeconds / 3600;
+  // Paginated study session history
+  const [historyItems, setHistoryItems] = useState<StudySessionApiResponse[]>(
+    liveStudyAnalytics?.recentSessions ?? []
+  );
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+
+  const loadAnalytics = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured) {
+        setLoading(false);
+        return;
       }
-      return buckets.map((label, i) => ({ label, hours: +sums[i]!.toFixed(2) }));
-    }
-
-    if (preset === '7d') {
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const out: ChartPoint[] = [];
-      for (let i = 6; i >= 0; i--) {
-        const iso = isoDateOffset(i);
-        const dt = new Date(`${iso}T12:00:00`);
-        const secs = filteredLogs
-          .filter((l) => l.recordedAtIso.slice(0, 10) === iso)
-          .reduce((a, b) => a + b.durationSeconds, 0);
-        out.push({ label: dayNames[dt.getDay()] ?? iso.slice(5), hours: +(secs / 3600).toFixed(2) });
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const query =
+          preset === 'custom'
+            ? { range: 'custom' as const, from: appliedFrom, to: appliedTo }
+            : { range: preset };
+        const [analyticsRes, historyRes] = await Promise.all([
+          apiClient.fetchStudyAnalytics(query, signal),
+          apiClient.fetchStudySessions({ limit: HISTORY_PAGE_SIZE, offset: 0 }, signal)
+        ]);
+        if (signal?.aborted) return;
+        setAnalytics(analyticsRes);
+        if (preset === '7d') {
+          syncLiveStudyAnalytics(analyticsRes);
+        }
+        setHistoryItems(historyRes.items);
+        setHistoryTotal(historyRes.totalCount);
+        setHistoryHasMore(historyRes.hasMore);
+      } catch (err) {
+        if (signal?.aborted) return;
+        setLoadError(formatApiErrorForUi(err).error);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-      return out;
-    }
-
-    if (preset === '30d') {
-      const buckets = ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'];
-      const sums = [0, 0, 0, 0];
-      const now = Date.now();
-      for (const log of filteredLogs) {
-        const diffDays = Math.floor((now - new Date(log.recordedAtIso).getTime()) / 86_400_000);
-        const bucketIdx = Math.max(0, Math.min(3, 3 - Math.floor(diffDays / 7)));
-        sums[bucketIdx]! += log.durationSeconds / 3600;
-      }
-      return buckets.map((label, i) => ({ label, hours: +sums[i]!.toFixed(2) }));
-    }
-
-    // Custom calendar range grouped by unique dates (at least start & end ticks)
-    const map = new Map<string, number>();
-    map.set(appliedFrom, 0);
-    map.set(appliedTo, 0);
-    for (const log of filteredLogs) {
-      const d = log.recordedAtIso.slice(0, 10);
-      map.set(d, (map.get(d) ?? 0) + log.durationSeconds / 3600);
-    }
-    return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([d, hrs]) => ({ label: d.slice(5), hours: +hrs.toFixed(2) }));
-  }, [filteredLogs, preset, appliedFrom, appliedTo]);
-
-  const totalHours = useMemo(
-    () => +(filteredLogs.reduce((sum, l) => sum + l.durationSeconds, 0) / 3600).toFixed(1),
-    [filteredLogs]
+    },
+    [preset, appliedFrom, appliedTo, syncLiveStudyAnalytics]
   );
 
-  const activeDaysCount = useMemo(
-    () => new Set(filteredLogs.map((l) => l.recordedAtIso.slice(0, 10))).size,
-    [filteredLogs]
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAnalytics(controller.signal);
+    return () => controller.abort();
+  }, [loadAnalytics, reloadTick]);
 
-  const windowDaysLabel = preset === 'yesterday' ? 1 : preset === '30d' ? 30 : 7;
+  const handleLoadMoreHistory = async () => {
+    if (historyLoadingMore || !historyHasMore) return;
+    setHistoryLoadingMore(true);
+    try {
+      const next = await apiClient.fetchStudySessions({
+        limit: HISTORY_PAGE_SIZE,
+        offset: historyItems.length
+      });
+      setHistoryItems((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const merged = [...prev];
+        for (const item of next.items) {
+          if (!seen.has(item.id)) merged.push(item);
+        }
+        return merged;
+      });
+      setHistoryTotal(next.totalCount);
+      setHistoryHasMore(next.hasMore);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setHistoryLoadingMore(false);
+    }
+  };
+
+  const applyCustomRange = (e: React.FormEvent) => {
+    e.preventDefault();
+    const validation = validateCustomDateRange(fromDate, toDate);
+    if (!validation.ok) {
+      setRangeError(validation.error);
+      return;
+    }
+    setRangeError(null);
+    setAppliedFrom(fromDate);
+    setAppliedTo(toDate);
+    setPreset('custom');
+  };
+
+  const points = useMemo(() => analytics?.selectedRange.series ?? [], [analytics]);
+  const courseBreakdown = useMemo(() => analytics?.selectedRange.courseBreakdown ?? [], [analytics]);
+  const maxCourseHours = Math.max(...courseBreakdown.map((c) => c.hours), 0.1);
 
   const maxVal = useMemo(() => {
     const peak = Math.max(...points.map((p) => p.hours), 1);
@@ -143,51 +182,49 @@ export function AnalyticsPage() {
     return { coords, linePath, areaPath, gridTicks, baselineY: padT + h };
   }, [points, maxVal]);
 
-  const courseBreakdown = useMemo(() => {
-    const byCourse = new Map<string, number>();
-    for (const log of filteredLogs) {
-      byCourse.set(log.courseCode, (byCourse.get(log.courseCode) ?? 0) + log.durationSeconds / 3600);
-    }
-    return Array.from(byCourse.entries())
-      .map(([code, hrs]) => ({ code, hours: +hrs.toFixed(2) }))
-      .sort((a, b) => b.hours - a.hours);
-  }, [filteredLogs]);
-
-  const maxCourseHours = Math.max(...courseBreakdown.map((c) => c.hours), 0.1);
-
-  const applyCustomRange = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fromDate || !toDate || fromDate > toDate) {
-      showToast('Pick a valid From and To date range');
-      return;
-    }
-    setAppliedFrom(fromDate);
-    setAppliedTo(toDate);
-    setPreset('custom');
-    showToast(`Showing study activity from ${fromDate} to ${toDate}`);
-  };
+  const totalRangeHours = formatHoursOneDecimal(analytics?.selectedRange.totalSeconds ?? 0);
+  const todayHours = formatHoursOneDecimal(analytics?.overview.todaySeconds ?? 0);
+  const weekHours = formatHoursOneDecimal(analytics?.overview.currentWeekSeconds ?? 0);
+  const tierInfo = analytics?.tier ?? null;
+  const activeTier = tierInfo?.currentTier ?? profile.tier;
+  const currentStreak = analytics?.streaks.currentStreakDays ?? 0;
+  const longestStreak = analytics?.streaks.longestStreakDays ?? 0;
 
   return (
     <div className="space-y-8">
       {/* Clean Header + Range Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-ink tracking-tight">
-          Study Analytics
-        </h1>
+        <div>
+          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-ink tracking-tight">
+            Study Analytics
+          </h1>
+          <p className="text-xs sm:text-sm text-slateWarm mt-1">
+            Verified from your persisted Study Timer and Open Stopwatch sessions (Africa/Lagos WAT).
+          </p>
+        </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-oat text-xs font-semibold">
+        <div
+          role="tablist"
+          aria-label="Analytics time range"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-oat text-xs font-semibold"
+        >
           {(
             [
               { key: 'yesterday', label: 'Yesterday' },
               { key: '7d', label: '7 Days' },
               { key: '30d', label: '30 Days' },
-              { key: 'custom', label: 'Custom Calendar' }
+              { key: 'custom', label: 'Custom Range' }
             ] as const
           ).map((item) => (
             <button
               key={item.key}
               type="button"
-              onClick={() => setPreset(item.key)}
+              role="tab"
+              aria-selected={preset === item.key}
+              onClick={() => {
+                setRangeError(null);
+                setPreset(item.key);
+              }}
               className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                 preset === item.key ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
               }`}
@@ -200,97 +237,155 @@ export function AnalyticsPage() {
 
       {/* Custom Self-Select Date Range Bar */}
       {preset === 'custom' ? (
-        <form onSubmit={applyCustomRange} className="card-float p-4 flex flex-wrap items-end gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-wine mr-2 pb-2">
-            <Calendar size={15} />
-            Select Date Range
+        <form onSubmit={applyCustomRange} className="card-float p-4 space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-wine mr-2 pb-2">
+              <Calendar size={15} aria-hidden="true" />
+              <span>Select WAT Date Range</span>
+            </div>
+            <div>
+              <label htmlFor="analytics-from-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                From
+              </label>
+              <input
+                id="analytics-from-date"
+                name="fromDate"
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+              />
+            </div>
+            <div>
+              <label htmlFor="analytics-to-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                To
+              </label>
+              <input
+                id="analytics-to-date"
+                name="toDate"
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            >
+              Apply Range
+            </button>
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slateWarm mb-1">From</label>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slateWarm mb-1">To</label>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-5 py-2 rounded-xl bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
-          >
-            Apply Range
-          </button>
+          {rangeError ? (
+            <p role="alert" className="text-xs text-wine font-medium">
+              {rangeError}
+            </p>
+          ) : null}
         </form>
       ) : null}
 
-      {/* 3 Real KPI Summary Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <div className="card-float p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-stoneWarm">
-            Total Study Time
-          </p>
-          <p className="font-serif text-3xl font-semibold text-ink mt-2">
-            {totalHours.toFixed(1)} hrs
-          </p>
-          <p className="text-xs text-slateWarm mt-1">
-            {filteredLogs.length === 0
-              ? 'No timer sessions logged in this range yet'
-              : `From ${filteredLogs.length} logged ${filteredLogs.length === 1 ? 'session' : 'sessions'}`}
-          </p>
+      {loadError ? (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3"
+        >
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((v) => v + 1)}
+            className="inline-flex items-center gap-1.5 font-semibold text-wine underline cursor-pointer shrink-0"
+          >
+            <RefreshCw size={12} aria-hidden="true" />
+            Retry
+          </button>
         </div>
+      ) : null}
 
-        <div className="card-float p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-stoneWarm">
-            Active Study Days
-          </p>
-          <p className="font-serif text-3xl font-semibold text-ink mt-2">
-            {activeDaysCount} / {windowDaysLabel}
-          </p>
-          <p className="text-xs text-slateWarm mt-1">
-            Minimum 20 mins per active day counts toward rhythm
-          </p>
-        </div>
+      {/* 4 Restrained KPI Summary Cards */}
+      {loading && !analytics ? (
+        <AnalyticsWorkspaceSkeleton />
+      ) : (
+        <>
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="card-float p-6">
+            <div className="flex items-center justify-between text-stoneWarm">
+              <p className="text-xs font-semibold uppercase tracking-wider">Study Time</p>
+              <Clock size={15} aria-hidden="true" />
+            </div>
+            <p className="font-serif text-3xl font-semibold text-ink mt-2">
+              {totalRangeHours} hrs
+            </p>
+            <p className="text-xs text-slateWarm mt-1">
+              Today: {todayHours}h · This week: {weekHours}h
+            </p>
+          </div>
 
-        <div className="rounded-2xl bg-wineSoft p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-wine">
-            Study Tier
-          </p>
-          <p className="font-serif text-3xl font-semibold text-wineSoftInk mt-2">
-            {profile.tier} Tier
-          </p>
-          <p className="text-xs text-slateWarm mt-1">
-            Private to you. Zero public rankings or pressure.
-          </p>
-        </div>
-      </section>
+          <div className="card-float p-6">
+            <div className="flex items-center justify-between text-stoneWarm">
+              <p className="text-xs font-semibold uppercase tracking-wider">Active Study Days</p>
+              <Calendar size={15} aria-hidden="true" />
+            </div>
+            <p className="font-serif text-3xl font-semibold text-ink mt-2">
+              {analytics?.selectedRange.activeQualifyingDays ?? 0} /{' '}
+              {analytics?.selectedRange.windowDays ?? 7}
+            </p>
+            <p className="text-xs text-slateWarm mt-1">
+              Days with {analytics?.streaks.qualifyingDayThresholdMinutes ?? 20}+ min logged in WAT
+            </p>
+          </div>
 
-      {/* Rich 12-Col Chart + Course Breakdown */}
+          <div className="card-float p-6">
+            <div className="flex items-center justify-between text-stoneWarm">
+              <p className="text-xs font-semibold uppercase tracking-wider">Study Streak</p>
+              <Flame size={15} aria-hidden="true" />
+            </div>
+            <p className="font-serif text-3xl font-semibold text-ink mt-2">
+              {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
+            </p>
+            <p className="text-xs text-slateWarm mt-1">
+              Longest streak: {longestStreak} {longestStreak === 1 ? 'day' : 'days'}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-wineSoft p-6">
+            <div className="flex items-center justify-between text-wine">
+              <p className="text-xs font-semibold uppercase tracking-wider">Study Tier</p>
+              <Award size={15} aria-hidden="true" />
+            </div>
+            <p className="font-serif text-3xl font-semibold text-wineSoftInk mt-2">
+              {activeTier} Tier
+            </p>
+            <p className="text-xs text-slateWarm mt-1">
+              {tierInfo
+                ? tierInfo.currentTier === 'New'
+                  ? `Day ${tierInfo.accountAgeDays + 1} of ${tierInfo.newUserGraceDays}-day starter window · ${tierInfo.rollingFourWeekQualifyingDays} active days`
+                  : tierInfo.nextTier
+                    ? `${tierInfo.rollingFourWeekQualifyingDays} active days in 28d · ${tierInfo.qualifyingDaysToNextTier} more for ${tierInfo.nextTier}`
+                    : `${tierInfo.rollingFourWeekQualifyingDays} active days in last 28d · Top consistency tier`
+                : 'Private to you. Calculated from verified sessions.'}
+            </p>
+          </div>
+        </section>
+
+      {/* 12-Col Study Hours Chart + Course Breakdown */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-8 card-float p-6 sm:p-7 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="font-serif text-xl font-semibold text-ink">Study Hours Over Time</h2>
               <p className="text-xs text-slateWarm mt-0.5">
                 {preset === 'yesterday'
-                  ? 'Hourly breakdown from yesterday'
+                  ? `Time-of-day breakdown for ${analytics?.fromDateWat ?? 'yesterday'} (WAT)`
                   : preset === '7d'
-                  ? 'Daily focus rhythm across the last 7 days'
-                  : preset === '30d'
-                  ? 'Weekly totals across the last 30 days'
-                  : `Custom window: ${appliedFrom} to ${appliedTo}`}
+                    ? 'Daily focus rhythm across the last 7 days'
+                    : preset === '30d'
+                      ? 'Weekly totals across the last 30 days'
+                      : `Custom window: ${analytics?.fromDateWat ?? appliedFrom} to ${analytics?.toDateWat ?? appliedTo}`}
               </p>
             </div>
             <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-xs font-bold">
-              {totalHours.toFixed(1)} hrs total
+              {totalRangeHours} hrs · {analytics?.selectedRange.sessionCount ?? 0}{' '}
+              {(analytics?.selectedRange.sessionCount ?? 0) === 1 ? 'session' : 'sessions'}
             </span>
           </div>
 
@@ -325,17 +420,21 @@ export function AnalyticsPage() {
                 </g>
               ))}
 
-              <path d={chartGeom.areaPath} fill="url(#wineAreaGrad)" />
-              <path
-                d={chartGeom.linePath}
-                fill="none"
-                stroke="#8E2D3E"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
+              {chartGeom.areaPath ? (
+                <path d={chartGeom.areaPath} fill="url(#wineAreaGrad)" />
+              ) : null}
+              {chartGeom.linePath ? (
+                <path
+                  d={chartGeom.linePath}
+                  fill="none"
+                  stroke="#8E2D3E"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              ) : null}
 
               {chartGeom.coords.map((pt) => (
-                <g key={pt.label}>
+                <g key={pt.key}>
                   <circle cx={pt.x} cy={pt.y} r="5" fill="#FCF9EF" stroke="#8E2D3E" strokeWidth="2.5" />
                   {pt.hours > 0 ? (
                     <text
@@ -365,7 +464,7 @@ export function AnalyticsPage() {
           <div>
             <h2 className="font-serif text-xl font-semibold text-ink">Time by Course</h2>
             <p className="text-xs text-slateWarm mt-0.5">
-              Distribution from your real Study Timer sessions
+              Aggregated from your completed sessions in this window
             </p>
           </div>
 
@@ -374,13 +473,15 @@ export function AnalyticsPage() {
               {courseBreakdown.map((course) => {
                 const pct = Math.max(8, Math.round((course.hours / maxCourseHours) * 100));
                 return (
-                  <div key={course.code} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-ink">
-                        {course.code === 'OPEN' ? 'Open Stopwatch' : course.code}
+                  <div key={course.courseCode} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-semibold text-ink truncate">
+                        {course.courseCode === 'OPEN'
+                          ? 'Open Stopwatch'
+                          : `${course.courseCode} · ${course.courseTitle}`}
                       </span>
-                      <span className="font-mono font-bold text-wine shrink-0 ml-2">
-                        {course.hours}h
+                      <span className="font-mono font-bold text-wine shrink-0">
+                        {formatDurationReadable(course.totalSeconds)}
                       </span>
                     </div>
                     <div className="w-full h-2.5 rounded-full bg-oat overflow-hidden">
@@ -396,22 +497,134 @@ export function AnalyticsPage() {
           ) : (
             <div className="p-5 rounded-2xl bg-body text-center space-y-2.5">
               <p className="text-xs text-slateWarm leading-relaxed">
-                Complete your first study block in the Study Timer to see your real time breakdown by course here.
+                Complete a study block in the Study Timer to see your real time breakdown by course here.
               </p>
               <Link
                 to="/app/timer"
-                className="inline-flex px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
-                Open Study Timer
+                <span>Open Study Timer</span>
+                <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>
           )}
 
-          <div className="p-4 rounded-xl bg-body text-xs text-slateWarm leading-relaxed">
-            Your consistency tier updates automatically from active study days, not marathons. Steady 30-minute blocks keep your rhythm healthy.
-          </div>
+          {/* Most & Least Studied Enrolled Course Highlights */}
+          {analytics &&
+          (analytics.selectedRange.mostStudiedCourse ||
+            analytics.selectedRange.leastStudiedEnrolledCourse) ? (
+            <div className="p-4 rounded-xl bg-body space-y-2 text-xs">
+              {analytics.selectedRange.mostStudiedCourse ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stoneWarm">Most studied</span>
+                  <span className="font-semibold text-ink">
+                    {analytics.selectedRange.mostStudiedCourse.courseCode === 'OPEN'
+                      ? 'Open Stopwatch'
+                      : analytics.selectedRange.mostStudiedCourse.courseCode}{' '}
+                    ({formatDurationReadable(analytics.selectedRange.mostStudiedCourse.totalSeconds)})
+                  </span>
+                </div>
+              ) : null}
+              {analytics.selectedRange.leastStudiedEnrolledCourse ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stoneWarm">Needs attention</span>
+                  <span className="font-semibold text-wine">
+                    {analytics.selectedRange.leastStudiedEnrolledCourse.courseCode} (
+                    {formatDurationReadable(
+                      analytics.selectedRange.leastStudiedEnrolledCourse.totalSeconds
+                    )}
+                    )
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-body text-xs text-slateWarm leading-relaxed">
+              Your Study Tier updates automatically from active 20+ minute days across the last 28 days — rewarding steady rhythm over marathons.
+            </div>
+          )}
         </div>
       </section>
+
+      {/* Paginated Recent Study Sessions History */}
+      <section className="card-float p-6 sm:p-7 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">Recent Study Sessions</h2>
+            <p className="text-xs text-slateWarm mt-0.5">
+              {historyTotal > 0
+                ? `Showing ${historyItems.length} of ${historyTotal} completed ${historyTotal === 1 ? 'session' : 'sessions'}`
+                : 'Completed study sessions appear here automatically'}
+            </p>
+          </div>
+          <Link
+            to="/app/timer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-wine hover:underline"
+          >
+            <span>Start a Study Session</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        </div>
+
+        {historyItems.length > 0 ? (
+          <>
+            <div className="divide-y divide-divider/60">
+              {historyItems.map((session) => (
+                <div
+                  key={session.id}
+                  className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
+                      <TimerIcon size={16} aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-wine">
+                          {session.courseCode === 'OPEN' ? 'OPEN' : session.courseCode}
+                        </span>
+                        <span className="text-xs font-semibold text-ink truncate">
+                          {session.courseTitle}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slateWarm mt-0.5">
+                        {session.studyDateWat} ·{' '}
+                        {session.mode === 'course_timer' ? 'Course Timer' : 'Open Stopwatch'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="px-3 py-1 rounded-full bg-body font-mono text-xs font-bold text-ink shrink-0">
+                    {formatDurationReadable(session.durationSeconds)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {historyHasMore ? (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  disabled={historyLoadingMore}
+                  onClick={() => void handleLoadMoreHistory()}
+                  className="px-5 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {historyLoadingMore ? 'Loading older sessions...' : 'Load older sessions'}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="p-6 rounded-2xl bg-body text-center space-y-2">
+            <p className="text-sm font-semibold text-ink">No completed study sessions yet</p>
+            <p className="text-xs text-slateWarm max-w-md mx-auto">
+              Finish a Course Timer or Open Stopwatch block to log your first verified session.
+            </p>
+          </div>
+        )}
+      </section>
+        </>
+      )}
     </div>
   );
 }

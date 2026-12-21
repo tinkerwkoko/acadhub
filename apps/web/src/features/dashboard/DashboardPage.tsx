@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { Calendar, ArrowRight, Check } from 'lucide-react';
+import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import { DashboardWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
+import { isApiConfigured } from '../../lib/apiClient';
+import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
 import {
-  apiClient,
-  isApiConfigured,
-  type CoursePodSummary,
-  type EnrolledCourseWithProgress,
-  type ExamEntryApiResponse
-} from '../../lib/apiClient';
-import { formatExamCountdownLabel, sortExamEntries } from '../courses/coursesController';
+  filterUpcomingExams,
+  formatExamCountdownBadge,
+  formatExamCountdownLabel,
+  sliceDashboardCourses
+} from '../courses/coursesController';
+import { formatFlipParts, formatMinutesReadable } from '../timer/studyController';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const MAX_DASHBOARD_COURSES = 4;
 
 export function formatDashboardAcademicContext(profile: {
   institutionShortName: string | null;
@@ -44,65 +49,57 @@ export function formatDashboardAcademicContext(profile: {
 
 export function DashboardPage() {
   const {
+    isAuthenticated,
+    isFirstTimeOnboardingHandoff,
+    consumeFirstTimeOnboardingHandoff,
     profile,
+    profileLoading,
     profileError,
-    refreshProfile,
-    timers,
+    enrolledCoursesWithProgress,
+    coursesLoaded,
+    coursesLoading,
+    coursesError,
+    liveExams,
+    examsLoaded,
+    examsLoading,
+    examsError,
+    livePods,
+    podsLoaded,
+    liveStudyTimers,
+    liveStudyAnalytics,
+    refreshWorkspaceData,
+    syncLiveExams,
     partners,
-    studyLogs,
     savedFiles,
     completeMatchingOnboarding,
     togglePartnerRequest
   } = useSession();
 
-  const [liveEnrolledCourses, setLiveEnrolledCourses] = useState<EnrolledCourseWithProgress[] | null>(
-    null
-  );
-  const [livePods, setLivePods] = useState<CoursePodSummary[]>([]);
-  const [liveExams, setLiveExams] = useState<ExamEntryApiResponse[]>([]);
   const [examModalOpen, setExamModalOpen] = useState(false);
 
+  const loadingMode = resolveDashboardLoadingMode({
+    isApiConfigured,
+    isAuthenticated,
+    isFirstTimeOnboardingHandoff,
+    profileBackendHydrated: profile.backendHydrated,
+    profileLoading,
+    profileError,
+    coursesLoaded,
+    coursesLoading,
+    coursesError
+  });
+
+  // Consume the one-shot first-time onboarding handoff flag as soon as Dashboard is ready
+  // so subsequent navigation, refreshes, or sign-out/sign-in never replay personalization.
   useEffect(() => {
-    if (!isApiConfigured) return;
-    const controller = new AbortController();
+    if (isFirstTimeOnboardingHandoff && loadingMode === 'none') {
+      consumeFirstTimeOnboardingHandoff();
+    }
+  }, [isFirstTimeOnboardingHandoff, loadingMode, consumeFirstTimeOnboardingHandoff]);
 
-    apiClient
-      .fetchEnrolledCourses(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) setLiveEnrolledCourses(items);
-      })
-      .catch(() => {
-        // Profile enrolledCourses remains fallback display when enrollments refresh fails transiently
-      });
-
-    apiClient
-      .fetchPods({ scope: 'mine', signal: controller.signal })
-      .then((items) => {
-        if (!controller.signal.aborted) {
-          setLivePods(items.filter((pod) => pod.status === 'active'));
-        }
-      })
-      .catch(() => {
-        // Keep existing empty pods state on transient error
-      });
-
-    apiClient
-      .fetchExams(controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setLiveExams(sortExamEntries(res.items));
-        }
-      })
-      .catch(() => {
-        // Keep empty exams state on transient error
-      });
-
-    return () => controller.abort();
-  }, [profile.id, profile.enrolledCourses.length]);
-
-  const enrolledCourses = useMemo(() => {
-    if (liveEnrolledCourses !== null) {
-      return liveEnrolledCourses.map((c) => ({
+  const enrolledCourses = useMemo(
+    () =>
+      enrolledCoursesWithProgress.map((c) => ({
         id: c.courseOfferingId,
         code: c.courseCode,
         slug: c.slug,
@@ -113,64 +110,158 @@ export function DashboardPage() {
         totalTopics: c.totalTopics,
         completedTopics: c.completedTopics,
         progressPercent: c.progressPercent
-      }));
-    }
-    if (profile.enrolledCourses.length > 0) {
-      return profile.enrolledCourses.map((c) => ({
-        id: c.courseOfferingId,
-        code: c.courseCode,
-        slug: c.slug,
-        title: c.title,
-        units: c.units,
-        academicLevel: c.academicLevel,
-        semester: c.semester,
-        totalTopics: 0,
-        completedTopics: 0,
-        progressPercent: 0
-      }));
-    }
-    return [];
-  }, [liveEnrolledCourses, profile.enrolledCourses]);
-
-  const examsByCode = useMemo(
-    () => new Map(liveExams.map((ex) => [ex.courseCode.toUpperCase(), ex])),
-    [liveExams]
+      })),
+    [enrolledCoursesWithProgress]
   );
 
-  const upcomingExams = useMemo(
-    () => liveExams.filter((ex) => !ex.isPast),
-    [liveExams]
+  const courseSlice = useMemo(
+    () => sliceDashboardCourses(enrolledCourses, MAX_DASHBOARD_COURSES),
+    [enrolledCourses]
+  );
+
+  const enrolledSlugByCode = useMemo(
+    () => new Map(enrolledCourses.map((c) => [c.code.toUpperCase(), c.slug])),
+    [enrolledCourses]
+  );
+
+  const upcomingExams = useMemo(() => filterUpcomingExams(liveExams), [liveExams]);
+
+  const examsByCode = useMemo(
+    () => new Map(upcomingExams.map((ex) => [ex.courseCode.toUpperCase(), ex])),
+    [upcomingExams]
   );
 
   const totalHours = useMemo(() => {
-    const secs = studyLogs.reduce((acc, log) => acc + log.durationSeconds, 0);
+    const secs = liveStudyAnalytics?.overview.totalAllTimeSeconds ?? 0;
     return +(secs / 3600).toFixed(1);
-  }, [studyLogs]);
+  }, [liveStudyAnalytics]);
+
+  const todayHours = useMemo(() => {
+    const secs = liveStudyAnalytics?.overview.todaySeconds ?? 0;
+    return +(secs / 3600).toFixed(1);
+  }, [liveStudyAnalytics]);
+
+  const weekHours = useMemo(() => {
+    const secs = liveStudyAnalytics?.overview.currentWeekSeconds ?? 0;
+    return +(secs / 3600).toFixed(1);
+  }, [liveStudyAnalytics]);
 
   const activeWeekdaySet = useMemo(() => {
-    const set = new Set<string>();
-    const map = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    for (const log of studyLogs) {
-      const idx = new Date(log.recordedAtIso).getDay();
-      const label = map[idx];
-      if (label) set.add(label);
-    }
-    return set;
-  }, [studyLogs]);
+    return new Set<string>(liveStudyAnalytics?.overview.currentWeekActiveWeekdays ?? []);
+  }, [liveStudyAnalytics]);
 
-  const nextTimer = timers[0] ?? null;
+  const weekQualifyingDays = liveStudyAnalytics?.overview.currentWeekQualifyingDays ?? 0;
+  const weekTargetDays = liveStudyAnalytics?.overview.currentWeekTargetDays ?? 3;
+  const currentStreakDays = liveStudyAnalytics?.streaks.currentStreakDays ?? 0;
+  const verifiedTier = liveStudyAnalytics?.tier.currentTier ?? profile.tier;
+  const totalSessionsCount = liveStudyAnalytics?.overview.totalAllTimeSessions ?? 0;
+
+  if (loadingMode === 'first_time_personalization') {
+    const greetingName = profile.firstName && profile.firstName !== 'Student' ? profile.firstName : null;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="dashboard-personalized-loading"
+        className="max-w-xl mx-auto py-12"
+      >
+        <div className="card-float p-8 sm:p-11 text-center space-y-6">
+          <div className="flex justify-center">
+            <BrandLogo />
+          </div>
+          <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
+          <div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
+              {greetingName
+                ? `Personalizing your dashboard, ${greetingName}...`
+                : 'Personalizing your dashboard...'}
+            </h1>
+            <p className="mt-1.5 text-sm text-slateWarm">
+              Setting up your courses, syllabus progress, and upcoming exam timetable.
+            </p>
+          </div>
+          <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
+            <div
+              className={`p-3 rounded-xl transition-colors ${
+                profile.backendHydrated
+                  ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                  : 'bg-body text-slateWarm'
+              }`}
+            >
+              {profile.backendHydrated ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Academic track &amp; profile synced</span>
+                </span>
+              ) : (
+                'Syncing your academic profile...'
+              )}
+            </div>
+            <div
+              className={`p-3 rounded-xl transition-colors ${
+                coursesLoaded
+                  ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                  : 'bg-body text-slateWarm'
+              }`}
+            >
+              {coursesLoaded ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Enrolled courses &amp; topic progress ready</span>
+                </span>
+              ) : (
+                'Loading your enrolled courses & progress...'
+              )}
+            </div>
+            <div
+              className={`p-3 rounded-xl transition-colors ${
+                examsLoaded && podsLoaded
+                  ? 'bg-wineSoft text-wineSoftInk font-semibold'
+                  : 'bg-body text-slateWarm'
+              }`}
+            >
+              {examsLoaded && podsLoaded ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Exam timetable &amp; Course Pods ready</span>
+                </span>
+              ) : (
+                'Checking upcoming exams & Course Pods...'
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadingMode === 'workspace') {
+    return <DashboardWorkspaceSkeleton />;
+  }
+
+  const nextTimer =
+    liveStudyTimers.find((t) => t.status === 'running') ??
+    liveStudyTimers.find((t) => t.status === 'paused') ??
+    liveStudyTimers.find((t) => t.status === 'idle') ??
+    liveStudyTimers.find((t) => t.status !== 'abandoned') ??
+    null;
+  const nextTimerFlip = nextTimer
+    ? formatFlipParts(
+        nextTimer.timerMode === 'stopwatch' ? nextTimer.elapsedSeconds : nextTimer.remainingSeconds
+      )
+    : null;
   const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
   const onbPct = Math.min(
     100,
     Math.round((profile.onboardingCompletedSteps / safeTotalSteps) * 100)
   );
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
-  const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || livePods.length > 0;
+  const hasActivity = enrolledCourses.length > 0 || totalSessionsCount > 0 || livePods.length > 0;
   const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
   const academicContextLabel = formatDashboardAcademicContext(profile);
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-11">
       {/* Chapter 1: Greeting + Optional Complete Onboarding Progress + 3 Real Metrics */}
       <section className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -185,16 +276,20 @@ export function DashboardPage() {
                   {' · '}
                 </span>
               ) : null}
-              {enrolledCourses.length > 0
+              {coursesLoaded && enrolledCourses.length > 0
                 ? `${enrolledCourses.length} ${enrolledCourses.length === 1 ? 'course' : 'courses'} on your shelf · ${livePods.length} ${livePods.length === 1 ? 'Course Pod' : 'Course Pods'} · ${totalHours.toFixed(1)} hrs logged.`
-                : 'Pick your courses, track syllabus topics, and start your first study block whenever you are ready.'}
+                : coursesError
+                  ? 'Some saved course data could not be loaded right now.'
+                  : 'Pick your courses, track syllabus topics, and start your first study block whenever you are ready.'}
             </p>
-            {profileError ? (
-              <div className="mt-2 inline-flex items-center gap-2 text-xs text-wine">
-                <span>Could not refresh your saved profile ({profileError}).</span>
+            {profileError || coursesError ? (
+              <div role="alert" className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs text-wine">
+                <span>
+                  Could not refresh all saved data ({profileError ?? coursesError}).
+                </span>
                 <button
                   type="button"
-                  onClick={() => void refreshProfile()}
+                  onClick={() => void refreshWorkspaceData()}
                   className="underline font-semibold cursor-pointer"
                 >
                   Retry
@@ -248,13 +343,20 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (!profile.matchingOptIn) completeMatchingOnboarding();
+                    if (!profile.matchingOptIn) void completeMatchingOnboarding();
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
                     profile.matchingOptIn ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
                   }`}
                 >
-                  {profile.matchingOptIn ? 'Done ✓' : 'Set up'}
+                  {profile.matchingOptIn ? (
+                    <>
+                      <span>Done</span>
+                      <Check size={12} aria-hidden="true" />
+                    </>
+                  ) : (
+                    'Set up'
+                  )}
                 </button>
               </div>
               <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
@@ -275,12 +377,113 @@ export function DashboardPage() {
           </div>
         ) : null}
 
+        {/* Dedicated Upcoming Exams Banner (Africa/Lagos WAT countdowns) */}
+        <div
+          data-testid="dashboard-upcoming-exams-banner"
+          className="card-float p-5 sm:p-6 border border-wineMuted/40 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
+                <Calendar size={16} />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-ink">Upcoming Exams</h2>
+                <p className="text-xs text-slateWarm">
+                  {examsError
+                    ? 'Unable to load your exam schedule right now.'
+                    : upcomingExams.length > 0
+                      ? `${upcomingExams.length} upcoming ${upcomingExams.length === 1 ? 'exam' : 'exams'} · Africa/Lagos countdown`
+                      : 'No upcoming exams scheduled yet. Add dates whenever your timetable drops.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {upcomingExams.length > 0 ? (
+                <Link
+                  to="/app/courses#exam-timetable"
+                  className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                >
+                  Full Timetable
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setExamModalOpen(true)}
+                className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer transition-colors"
+              >
+                {liveExams.length > 0 ? 'Manage Exams' : '+ Add Exam Date'}
+              </button>
+            </div>
+          </div>
+
+          {examsError ? (
+            <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3">
+              <span>{examsError}</span>
+              <button
+                type="button"
+                onClick={() => void refreshWorkspaceData()}
+                className="text-wine font-semibold underline cursor-pointer shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          ) : examsLoading && !examsLoaded ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[1, 2, 3].map((idx) => (
+                <div key={idx} className="h-16 rounded-2xl bg-body animate-pulse motion-reduce:animate-none" />
+              ))}
+            </div>
+          ) : upcomingExams.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {upcomingExams.slice(0, 6).map((ex) => {
+                const matchedSlug = enrolledSlugByCode.get(ex.courseCode.toUpperCase());
+                const targetTo = matchedSlug
+                  ? `/app/courses/${matchedSlug}`
+                  : '/app/courses#exam-timetable';
+                return (
+                  <Link
+                    key={ex.id}
+                    to={targetTo}
+                    className="p-3.5 rounded-2xl bg-body hover:bg-oatSoft transition-colors flex items-center justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-wine">
+                          {ex.courseCode}
+                        </span>
+                        {ex.isExamWeek ? (
+                          <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-bold">
+                            Exam Week
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-xs font-semibold text-ink truncate mt-0.5">
+                        {ex.courseTitle}
+                      </p>
+                      <p className="text-[11px] text-slateWarm mt-0.5">
+                        {ex.examDate} · {ex.examTime}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-wineSoft text-wineSoftInk font-mono text-xs font-bold shrink-0 group-hover:bg-wine group-hover:text-white transition-colors">
+                      {formatExamCountdownBadge(ex)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
         {/* 3 Real Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="card-soft-wine p-6 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {profile.tier}</span>
-              <span className="text-xs font-semibold text-wineSoftInk">{activeWeekdaySet.size} of 3 days</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {verifiedTier}</span>
+              <span className="text-xs font-semibold text-wineSoftInk">
+                {weekQualifyingDays} of {weekTargetDays} days
+                {currentStreakDays > 0 ? ` · ${currentStreakDays}d streak` : ''}
+              </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {WEEK_DAYS.map((day) => {
@@ -288,12 +491,12 @@ export function DashboardPage() {
                 return (
                   <span
                     key={day}
-                    className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
                       done ? 'bg-wine text-white' : 'bg-white text-slateWarm'
                     }`}
                   >
-                    {day}
-                    {done ? ' ✓' : ''}
+                    <span>{day}</span>
+                    {done ? <Check size={11} aria-hidden="true" /> : null}
                   </span>
                 );
               })}
@@ -324,40 +527,64 @@ export function DashboardPage() {
                 Analytics
               </Link>
             </div>
-            <p className="mt-2 font-serif text-3xl font-semibold text-ink">{totalHours.toFixed(1)} hrs</p>
+            <p className="mt-2 font-serif text-3xl font-semibold text-ink">{weekHours.toFixed(1)} hrs</p>
             <p className="mt-1 text-xs text-slateWarm">
-              {studyLogs.length > 0 ? 'Logged from your real study timer sessions' : 'Start a Study Timer to log your first block'}
+              {totalSessionsCount > 0
+                ? `This week · Today ${todayHours.toFixed(1)}h · All-time ${totalHours.toFixed(1)}h`
+                : 'Start a Study Timer to log your first verified block'}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Chapter 2: Continue Studying */}
+      {/* Chapter 2: Your Courses (Up to 4 Overview Cards + Manage All Courses) */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-ink">Your Courses</h2>
             <p className="text-sm text-slateWarm mt-0.5">
-              Open past papers, topic checklists, or practice quizzes from week one.
+              {courseSlice.hiddenCount > 0
+                ? `Showing ${courseSlice.visible.length} of ${courseSlice.totalCount} enrolled courses. Open Manage All Courses to view every course.`
+                : 'Open past papers, topic checklists, or practice quizzes from week one.'}
             </p>
           </div>
-          <Link to="/app/courses" className="text-xs font-bold text-wine hover:underline">
-            Manage courses →
+          <Link
+            to="/app/courses"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold transition-colors"
+          >
+            {courseSlice.hiddenCount > 0
+              ? `View All Courses (${courseSlice.totalCount})`
+              : 'Manage All Courses'}
+            <ArrowRight size={13} />
           </Link>
         </div>
 
-        {enrolledCourses.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {enrolledCourses.map((c) => {
+        {coursesError && !coursesLoaded ? (
+          <div role="alert" className="card-float p-7 text-center space-y-3">
+            <h3 className="font-serif text-xl font-semibold text-ink">Unable to load your courses</h3>
+            <p className="text-xs text-slateWarm max-w-md mx-auto">
+              {coursesError} Your saved enrollments and topic progress are safe on the server.
+            </p>
+            <button
+              type="button"
+              onClick={() => void refreshWorkspaceData()}
+              className="inline-flex px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            >
+              Retry loading courses
+            </button>
+          </div>
+        ) : courseSlice.visible.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {courseSlice.visible.map((c) => {
               const savedCount = savedFiles.filter((f) => f.courseCode === c.code).length;
               const matchExam = examsByCode.get(c.code.toUpperCase());
               return (
-                <div key={c.id} className="card-float card-float-hover p-6 flex flex-col justify-between">
+                <div key={c.id} className="card-float card-float-hover p-5 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
                       {matchExam && !matchExam.isPast ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
                           Exam {formatExamCountdownLabel(matchExam).toLowerCase()}
                         </span>
                       ) : (
@@ -367,7 +594,7 @@ export function DashboardPage() {
                         </span>
                       )}
                     </div>
-                    <h3 className="text-base font-bold text-ink">{c.title}</h3>
+                    <h3 className="text-sm font-bold text-ink leading-snug">{c.title}</h3>
                     <p className="mt-1 text-[11px] text-stoneWarm">
                       {c.academicLevel} · {c.semester === 'second' ? 'Second Semester' : 'First Semester'}
                     </p>
@@ -383,18 +610,12 @@ export function DashboardPage() {
                         : 'No syllabus topics published yet'}
                     </p>
                   </div>
-                  <div className="mt-6 flex gap-2">
+                  <div className="mt-5 flex gap-2">
                     <Link
                       to={`/app/courses/${c.slug}`}
-                      className="flex-1 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
+                      className="flex-1 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
                     >
                       Open Course
-                    </Link>
-                    <Link
-                      to="/app/courses"
-                      className="flex-1 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
-                    >
-                      All Courses
                     </Link>
                   </div>
                 </div>
@@ -417,52 +638,18 @@ export function DashboardPage() {
             </div>
           </div>
         )}
-        {/* Upcoming Exam Timetable Strip */}
-        <div className="card-float p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-ink">Upcoming Exams</h3>
-              <p className="text-xs text-slateWarm mt-0.5">
-                {upcomingExams.length > 0
-                  ? `${upcomingExams.length} upcoming ${upcomingExams.length === 1 ? 'exam' : 'exams'} scheduled.`
-                  : 'Optional: add your exam dates whenever your timetable is released.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setExamModalOpen(true)}
-              className="px-4 py-2 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold cursor-pointer transition-colors"
-            >
-              {liveExams.length > 0 ? 'Manage Exam Dates' : '+ Add Exam Dates'}
-            </button>
-          </div>
-          {upcomingExams.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {upcomingExams.slice(0, 3).map((ex) => (
-                <div key={ex.id} className="p-3.5 rounded-2xl bg-body flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <span className="font-mono font-bold text-wine">{ex.courseCode}</span>
-                    <p className="text-ink font-semibold truncate">{ex.courseTitle}</p>
-                    <p className="text-slateWarm mt-0.5">
-                      {ex.examDate} · {ex.examTime}
-                    </p>
-                  </div>
-                  <span className="font-mono font-bold text-ink shrink-0">
-                    {formatExamCountdownLabel(ex)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
       </section>
 
       {/* Chapter 3: Pods & 1-to-1 Study Partners */}
       <section className="space-y-5">
         <div className="flex items-end justify-between">
           <h2 className="font-serif text-2xl font-semibold text-ink">Course Pods &amp; Study Partners</h2>
-          <Link to="/app/messages" className="text-xs font-bold text-wine hover:underline">
-            Open Messages Inbox →
+          <Link
+            to="/app/messages"
+            className="inline-flex items-center gap-1 text-xs font-bold text-wine hover:underline"
+          >
+            <span>Open Messages Inbox</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
 
@@ -542,11 +729,18 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={() => togglePartnerRequest(suggestedPartner.id)}
-                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer ${
+                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                   suggestedPartner.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
                 }`}
               >
-                {suggestedPartner.requested ? 'Request Sent ✓' : 'Send 1-to-1 Request'}
+                {suggestedPartner.requested ? (
+                  <>
+                    <span>Request Sent</span>
+                    <Check size={13} aria-hidden="true" />
+                  </>
+                ) : (
+                  'Send 1-to-1 Request'
+                )}
               </button>
             ) : (
               <Link
@@ -564,28 +758,44 @@ export function DashboardPage() {
       <section className="space-y-5">
         <div className="flex items-end justify-between">
           <h2 className="font-serif text-2xl font-semibold text-ink">Flip Study Timer</h2>
-          <Link to="/app/timer" className="text-xs font-bold text-wine hover:underline">
-            Open Study Timer →
+          <Link
+            to="/app/timer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-wine hover:underline"
+          >
+            <span>Open Study Timer</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
         <div className="card-float p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
             <div className="flip-tile px-5 py-3.5 shrink-0">
               <span className="font-mono text-2xl font-bold">
-                {nextTimer ? `${String(nextTimer.targetMin).padStart(2, '0')} : 00` : '00 : 00'}
+                {nextTimerFlip
+                  ? `${nextTimerFlip.hh} : ${nextTimerFlip.mm} : ${nextTimerFlip.ss}`
+                  : '00 : 00 : 00'}
               </span>
             </div>
             <div>
               <span className="font-mono text-xs font-bold text-wine">
-                {nextTimer ? `${nextTimer.code} · ALLOCATED GOAL` : 'READY WHEN YOU ARE'}
+                {nextTimer
+                  ? `${nextTimer.courseCode} · ${
+                      nextTimer.status === 'running'
+                        ? 'RUNNING NOW'
+                        : nextTimer.status === 'paused'
+                          ? 'PAUSED'
+                          : nextTimer.scheduledStartTime && nextTimer.scheduledEndTime
+                            ? `${nextTimer.scheduledStartTime} – ${nextTimer.scheduledEndTime}`
+                            : 'SCHEDULED BLOCK'
+                    }`
+                  : 'READY WHEN YOU ARE'}
               </span>
               <h3 className="text-base font-bold text-ink mt-0.5">
                 {nextTimer
-                  ? `${nextTimer.title} (${nextTimer.targetMin} min planned)`
-                  : 'Create up to 5 course timers or run an Open Stopwatch'}
+                  ? `${nextTimer.name ?? nextTimer.courseTitle} (${formatMinutesReadable(nextTimer.allocatedMinutes)} allocated)`
+                  : 'Schedule a study block with 12-hour start & end times or run a stopwatch'}
               </h3>
               <p className="text-xs text-slateWarm mt-0.5">
-                {timers.length} of 5 course timers set up. Every finished block updates your Analytics automatically.
+                {liveStudyTimers.filter((t) => t.status !== 'abandoned').length} of 5 study blocks set up. Every logged segment updates your Analytics and Study Tier automatically.
               </p>
             </div>
           </div>
@@ -594,7 +804,13 @@ export function DashboardPage() {
               to="/app/timer"
               className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
             >
-              {nextTimer ? `Start ${nextTimer.code}` : 'Set Up Course Timer'}
+              {nextTimer
+                ? nextTimer.status === 'running'
+                  ? `Open ${nextTimer.courseCode}`
+                  : nextTimer.status === 'paused'
+                    ? `Continue ${nextTimer.courseCode}`
+                    : `Start ${nextTimer.courseCode}`
+                : 'Schedule Study Block'}
             </Link>
             <Link
               to="/app/timer?mode=stopwatch"
@@ -609,7 +825,7 @@ export function DashboardPage() {
       <ExamTimetableModal
         open={examModalOpen}
         onClose={() => setExamModalOpen(false)}
-        onChanged={(nextItems) => setLiveExams(nextItems)}
+        onChanged={syncLiveExams}
       />
     </div>
   );

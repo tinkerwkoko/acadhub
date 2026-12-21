@@ -205,7 +205,8 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
 
     const afterSem = clearOnLevelOrSemesterChange(initial, { activeSemester: 'second' });
     expect(afterSem.activeSemester).toBe('second');
-    expect(afterSem.selectedOfferingIds).toEqual([]);
+    // Switching semester within the same level preserves selected courses
+    expect(afterSem.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
   });
 
   it('builds valid UUID onboarding payloads, omits courseOfferingIds when empty, and rejects incomplete tracks', () => {
@@ -718,29 +719,66 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
     expect(backTo300L.academicLevel).toBe('300L');
     expect(backTo300L.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
 
-    // Switch to 300L second semester, pick a different offering, then toggle back to first semester
+    // Switch to 300L second semester: previously selected 300L courses remain preserved
     const atSecondSem = clearOnLevelOrSemesterChange(backTo300L, { activeSemester: 'second' });
-    expect(atSecondSem.selectedOfferingIds).toEqual([]);
-    const secondSemEdited: OnboardingSelectionState = {
-      ...atSecondSem,
-      selectedOfferingIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']
-    };
+    expect(atSecondSem.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
 
-    const backToFirstSem = clearOnLevelOrSemesterChange(secondSemEdited, {
+    // Adding a second-semester course keeps all 300L courses together across semester switches
+    const withThirdCourse: OnboardingSelectionState = {
+      ...atSecondSem,
+      selectedOfferingIds: [OFF_1, OFF_2, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']
+    };
+    const backToFirstSem = clearOnLevelOrSemesterChange(withThirdCourse, {
       activeSemester: 'first'
     });
-    expect(backToFirstSem.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
-
-    // Toggling back to second semester restores the unsaved second-semester draft too
-    const backToSecondSem = clearOnLevelOrSemesterChange(backToFirstSem, {
-      activeSemester: 'second'
-    });
-    expect(backToSecondSem.selectedOfferingIds).toEqual(['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']);
+    expect(backToFirstSem.selectedOfferingIds).toEqual([
+      OFF_1,
+      OFF_2,
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    ]);
 
     // Switching programme stashes FT draft and restores it when returning to FT
     const switchedToPt = clearOnProgrammeChange(backToFirstSem, PROG_PT_ID);
     expect(switchedToPt.selectedOfferingIds).toEqual([]);
     const returnedToFt = clearOnProgrammeChange(switchedToPt, PROG_FT_ID);
-    expect(returnedToFt.selectedOfferingIds).toEqual([OFF_1, OFF_2]);
+    expect(returnedToFt.selectedOfferingIds).toEqual([
+      OFF_1,
+      OFF_2,
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    ]);
+  });
+
+  it('never fabricates a 300L Full-Time label for an un-onboarded backend profile with null academic fields', () => {
+    const base = makeBaseProfile();
+    const unOnboardedApiProfile: StudentProfileApiResponse = {
+      id: 'user-fresh-1',
+      role: 'student',
+      fullName: 'QA Fresh Student',
+      firstName: 'QA',
+      institution: null,
+      department: null,
+      programme: null,
+      academicLevel: null,
+      activeSemester: null,
+      studyStyle: null,
+      preferredSlot: null,
+      optInMatching: false,
+      contactHandle: null,
+      studyTier: 'New',
+      onboardingCompletedSteps: 0,
+      onboardingTotalSteps: 6,
+      ndpaAnalyticsConsent: true,
+      quietHoursStart: '22:00:00',
+      quietHoursEnd: '06:00:00',
+      enrolledCourses: [],
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T00:00:00.000Z'
+    };
+
+    const hydrated = mapApiProfileToStudentProfile(unOnboardedApiProfile, base);
+    expect(hydrated.backendHydrated).toBe(true);
+    expect(hydrated.programmeLabel).toBe('Setup incomplete');
+    expect(hydrated.programmeLabel).not.toContain('300L');
+    expect(hydrated.programmeLabel).not.toContain('Full-Time');
   });
 });

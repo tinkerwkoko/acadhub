@@ -94,6 +94,10 @@ export function mapApiProfileToStudentProfile(
     Math.min(totalSteps, apiProfile.onboardingCompletedSteps ?? 0)
   );
 
+  const hasAcademicSelection = Boolean(
+    apiProfile.academicLevel || apiProfile.programme || apiProfile.institution
+  );
+
   return {
     ...prev,
     id: apiProfile.id,
@@ -109,11 +113,13 @@ export function mapApiProfileToStudentProfile(
     programmeName: apiProfile.programme?.name ?? null,
     level,
     programme: programmeType,
-    programmeLabel: formatProgrammeLabel(
-      apiProfile.academicLevel ?? level,
-      programmeType,
-      apiProfile.institution?.shortName ?? null
-    ),
+    programmeLabel: hasAcademicSelection
+      ? formatProgrammeLabel(
+          apiProfile.academicLevel ?? level,
+          programmeType,
+          apiProfile.institution?.shortName ?? null
+        )
+      : 'Setup incomplete',
     activeSemester,
     tier: apiProfile.studyTier,
     enrolledCourses,
@@ -147,9 +153,12 @@ export interface OnboardingSelectionState {
 export function buildOnboardingTrackKey(selection: {
   programmeId: string;
   academicLevel: AcademicLevel;
-  activeSemester: AcademicSemester;
+  activeSemester?: AcademicSemester;
 }): string {
-  return `${selection.programmeId}:${selection.academicLevel}:${selection.activeSemester}`;
+  // Keyed by programme + academic level so switching semesters within the same level
+  // preserves selected courses while switching levels (e.g. 300L -> 500L -> 300L)
+  // cleanly stashes and restores each level's draft.
+  return `${selection.programmeId}:${selection.academicLevel}`;
 }
 
 export interface OnboardingDirtySections {
@@ -292,8 +301,7 @@ export function applyBackendProfileToOnboardingSelection(params: {
   if (!dirty.courses) {
     const trackMatchesBackend =
       (!profile.programmeId || next.programmeId === profile.programmeId) &&
-      toAcademicLevel(profile.level) === next.academicLevel &&
-      profile.activeSemester === next.activeSemester;
+      toAcademicLevel(profile.level) === next.academicLevel;
 
     if (trackMatchesBackend) {
       const hydratedIds = profile.enrolledCourses.map((c) => c.courseOfferingId);
@@ -380,6 +388,20 @@ export function clearOnLevelOrSemesterChange(
   if (nextLevel === prev.academicLevel && nextSemester === prev.activeSemester) {
     return prev;
   }
+
+  // Switching semester within the same programme & level preserves selected courses.
+  if (nextLevel === prev.academicLevel) {
+    const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
+    if (prev.programmeId) {
+      nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
+    }
+    return {
+      ...prev,
+      activeSemester: nextSemester,
+      draftCoursesByTrack: nextDrafts
+    };
+  }
+
   const nextDrafts = { ...(prev.draftCoursesByTrack ?? {}) };
   if (prev.programmeId) {
     nextDrafts[buildOnboardingTrackKey(prev)] = [...prev.selectedOfferingIds];
@@ -387,8 +409,7 @@ export function clearOnLevelOrSemesterChange(
   const nextKey = prev.programmeId
     ? buildOnboardingTrackKey({
         programmeId: prev.programmeId,
-        academicLevel: nextLevel,
-        activeSemester: nextSemester
+        academicLevel: nextLevel
       })
     : '';
   return {
@@ -448,13 +469,39 @@ export function formatApiErrorForUi(err: unknown): {
   unauthorized: boolean;
 } {
   if (err instanceof ApiClientError) {
+    const firstMsg = (err.messages[0] ?? err.message ?? '').trim();
+
+    if (err.isUnauthorized || err.statusCode === 401) {
+      const msg = 'Your session expired. Please sign in again to continue.';
+      return { error: msg, messages: [msg], unauthorized: true };
+    }
+    if (err.statusCode === 429) {
+      const msg = 'Too many requests in a short time. Please wait a moment and try again.';
+      return { error: msg, messages: [msg], unauthorized: false };
+    }
+    if (err.statusCode === 413) {
+      const msg =
+        firstMsg && !/^payload too large/i.test(firstMsg)
+          ? firstMsg
+          : 'This file is too large to upload. Please choose a smaller file and retry.';
+      return { error: msg, messages: [msg], unauthorized: false };
+    }
+    if (err.statusCode === 500 || /^internal server error\.?$/i.test(firstMsg)) {
+      const msg = 'Something went wrong on our side while completing that action. Please try again.';
+      return { error: msg, messages: [msg], unauthorized: false };
+    }
+    if (err.statusCode === 504) {
+      const msg = 'The request took too long to complete. Please try again.';
+      return { error: msg, messages: [msg], unauthorized: false };
+    }
     return {
-      error: err.messages[0] ?? err.message,
-      messages: err.messages,
-      unauthorized: err.isUnauthorized
+      error: firstMsg || 'Unable to complete that request. Please try again.',
+      messages: err.messages.length > 0 ? err.messages : [firstMsg || 'Request failed.'],
+      unauthorized: false
     };
   }
-  const fallback = err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.';
+  const fallback =
+    err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.';
   return {
     error: fallback,
     messages: [fallback],

@@ -1,3 +1,11 @@
+import { Link } from 'react-router';
+
+/**
+ * Canonical public landing page route for the AcadHub brand logo and write-up.
+ * Always navigates to `/` regardless of authentication state without signing the user out.
+ */
+export const BRAND_HOME_PATH = '/';
+
 interface BrandLogoProps {
   size?: 'sm' | 'md';
   onDark?: boolean;
@@ -29,5 +37,31 @@ export function BrandLogo({ size = 'md', onDark = false, showWordmark = true }: 
         </span>
       ) : null}
     </span>
+  );
+}
+
+interface BrandLinkProps extends BrandLogoProps {
+  tagline?: string;
+  className?: string;
+  ariaLabel?: string;
+}
+
+export function BrandLink({
+  size = 'md',
+  onDark = false,
+  showWordmark = true,
+  tagline,
+  className = '',
+  ariaLabel = 'acadhub home'
+}: BrandLinkProps) {
+  return (
+    <Link
+      to={BRAND_HOME_PATH}
+      aria-label={ariaLabel}
+      className={`inline-flex items-center gap-3 hover:opacity-90 transition-opacity ${className}`.trim()}
+    >
+      <BrandLogo size={size} onDark={onDark} showWordmark={showWordmark} />
+      {tagline ? <span className="text-xs text-slateWarm">{tagline}</span> : null}
+    </Link>
   );
 }

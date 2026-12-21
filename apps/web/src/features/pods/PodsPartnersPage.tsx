@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Plus, X } from 'lucide-react';
+import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { useSession } from '../../context/SessionContext';
+import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
   apiClient,
   isApiConfigured,
@@ -34,14 +36,25 @@ export function PodsPartnersPage() {
   } = useSession();
 
   const enrolledCourses = profile.enrolledCourses;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'mine' | 'discover'>(
+    searchParams.get('tab') === 'discover' ? 'discover' : 'mine'
+  );
 
-  const [tab, setTab] = useState<'mine' | 'discover'>('mine');
+  const handleSwitchTab = useCallback(
+    (nextTab: 'mine' | 'discover') => {
+      setTab(nextTab);
+      setSearchParams(nextTab === 'discover' ? { tab: 'discover' } : {}, { replace: true });
+    },
+    [setSearchParams]
+  );
   const [courseFilter, setCourseFilter] = useState('');
   const [search, setSearch] = useState('');
 
   // Live Course Pods data from NestJS API
   const [myPods, setMyPods] = useState<CoursePodSummary[]>([]);
   const [discoverPods, setDiscoverPods] = useState<CoursePodSummary[]>([]);
+  const [podsLoaded, setPodsLoaded] = useState(false);
   const [podsLoading, setPodsLoading] = useState<boolean>(isApiConfigured);
   const [podsError, setPodsError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -74,8 +87,10 @@ export function PodsPartnersPage() {
   });
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Per-card quick action busy state (join/leave)
+  // Per-card quick action busy state (join/leave) and leave confirmation dialog
   const [busyPodId, setBusyPodId] = useState<string | null>(null);
+  const [leaveCandidate, setLeaveCandidate] = useState<LeavePodTarget | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // Keep default createCourseId synced to first enrolled course when available
   useEffect(() => {
@@ -94,7 +109,7 @@ export function PodsPartnersPage() {
   useEffect(() => {
     if (!isApiConfigured) {
       setPodsLoading(false);
-      setPodsError('API base URL (VITE_API_BASE_URL) is not configured.');
+      setPodsError('Course Pods are temporarily unavailable right now.');
       return;
     }
 
@@ -110,6 +125,7 @@ export function PodsPartnersPage() {
         if (controller.signal.aborted) return;
         setMyPods(mine);
         setDiscoverPods(discover);
+        setPodsLoaded(true);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -223,13 +239,28 @@ export function PodsPartnersPage() {
     setBusyPodId(podId);
     setDetailActionBusy('join');
     setDetailError(null);
+    setPodsError(null);
     try {
       const joined = await apiClient.joinPod(podId);
       if (activePodId === podId) {
         setPodDetail(joined);
       }
-      setTab('mine');
-      refreshPods();
+      // Keep the student on their current view (Discover Pods stays on Discover)
+      // and update both Discover and My Pods cleanly without losing existing memberships.
+      setDiscoverPods((prev) =>
+        prev.map((pod) =>
+          pod.id === podId
+            ? {
+                ...pod,
+                memberCount: joined.memberCount,
+                isFull: joined.isFull,
+                isMember: true,
+                myRole: joined.myRole
+              }
+            : pod
+        )
+      );
+      setMyPods((prev) => [joined, ...prev.filter((pod) => pod.id !== joined.id)]);
       showToast(`Joined ${joined.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
@@ -245,10 +276,27 @@ export function PodsPartnersPage() {
     }
   };
 
-  const handleLeavePod = async (pod: CoursePodSummary) => {
+  const handleRequestLeavePod = (pod: CoursePodSummary) => {
+    if (busyPodId || detailActionBusy) return;
+    setLeaveError(null);
+    setLeaveCandidate({
+      id: pod.id,
+      name: pod.name,
+      courseCode: pod.course.courseCode
+    });
+  };
+
+  const handleCancelLeavePod = () => {
+    if (busyPodId || detailActionBusy === 'leave') return;
+    setLeaveCandidate(null);
+    setLeaveError(null);
+  };
+
+  const handleConfirmLeavePod = async (pod: LeavePodTarget) => {
     if (busyPodId || detailActionBusy) return;
     setBusyPodId(pod.id);
     setDetailActionBusy('leave');
+    setLeaveError(null);
     setDetailError(null);
     try {
       await apiClient.leavePod(pod.id);
@@ -256,15 +304,26 @@ export function PodsPartnersPage() {
         setActivePodId(null);
         setPodDetail(null);
       }
+      setMyPods((prev) => prev.filter((item) => item.id !== pod.id));
+      setDiscoverPods((prev) =>
+        prev.map((item) =>
+          item.id === pod.id
+            ? {
+                ...item,
+                isMember: false,
+                myRole: null,
+                memberCount: Math.max(1, item.memberCount - 1),
+                isFull: false
+              }
+            : item
+        )
+      );
+      setLeaveCandidate(null);
       refreshPods();
       showToast(`Left ${pod.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
-      if (activePodId === pod.id) {
-        setDetailError(msg);
-      } else {
-        setPodsError(msg);
-      }
+      setLeaveError(msg);
       showToast(msg);
     } finally {
       setBusyPodId(null);
@@ -344,32 +403,33 @@ export function PodsPartnersPage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === 'mine'}
-                onClick={() => setTab('mine')}
+                onClick={() => handleSwitchTab('mine')}
                 className={`px-4 py-1.5 rounded-full font-semibold cursor-pointer ${
                   tab === 'mine' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                 }`}
               >
-                My Pods ({myPods.length})
+                My Pods{podsLoaded ? ` (${myPods.length})` : ''}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === 'discover'}
-                onClick={() => setTab('discover')}
+                onClick={() => handleSwitchTab('discover')}
                 className={`px-4 py-1.5 rounded-full font-semibold cursor-pointer ${
                   tab === 'discover' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                 }`}
               >
-                Discover Pods ({discoverPods.length})
+                Discover Pods{podsLoaded ? ` (${discoverPods.length})` : ''}
               </button>
             </div>
             <button
               type="button"
               onClick={openCreateModal}
               disabled={enrolledCourses.length === 0}
-              className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
             >
-              + Create Pod
+              <Plus size={14} aria-hidden="true" />
+              <span>Create Pod</span>
             </button>
           </div>
         </div>
@@ -401,17 +461,15 @@ export function PodsPartnersPage() {
             <div className="pt-1">
               <Link
                 to="/onboarding"
-                className="inline-block px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
-                Select Your Courses →
+                <span>Select Your Courses</span>
+                <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
           </div>
-        ) : podsLoading ? (
-          <div className="card-float p-10 text-center space-y-3">
-            <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-            <p className="text-xs text-slateWarm">Loading Course Pods for your enrolled courses...</p>
-          </div>
+        ) : podsLoading && !podsLoaded ? (
+          <PodsGridSkeleton count={4} />
         ) : tab === 'mine' ? (
           <div className="space-y-5">
             {enrolledCourses.length > 1 && myPods.length > 0 ? (
@@ -460,8 +518,7 @@ export function PodsPartnersPage() {
                           ) : null}
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
-                          {pod.memberCount}/{pod.maxMembers}{' '}
-                          {pod.memberCount === 1 ? 'member' : 'members'}
+                          {pod.memberCount}/{pod.maxMembers} members
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-ink">{pod.name}</h3>
@@ -476,12 +533,12 @@ export function PodsPartnersPage() {
                       <span className="text-[11px] text-stoneWarm">
                         {getJoinPolicyLabel(pod.joinPolicy)}
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {canLeavePod(pod) ? (
                           <button
                             type="button"
                             disabled={busyPodId === pod.id}
-                            onClick={() => void handleLeavePod(pod)}
+                            onClick={() => handleRequestLeavePod(pod)}
                             className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             {busyPodId === pod.id ? 'Leaving...' : 'Leave'}
@@ -490,10 +547,18 @@ export function PodsPartnersPage() {
                         <button
                           type="button"
                           onClick={() => setActivePodId(pod.id)}
-                          className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                          className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer"
                         >
-                          {pod.isCreator ? 'Manage Pod' : 'View Details'}
+                          {pod.isCreator ? 'Quick Edit' : 'Details'}
                         </button>
+                        <Link
+                          to={`/app/pods/${pod.id}`}
+                          state={{ fromTab: 'mine' }}
+                          className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                        >
+                          <span>Open Pod</span>
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -511,13 +576,14 @@ export function PodsPartnersPage() {
                   <button
                     type="button"
                     onClick={openCreateModal}
-                    className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                   >
-                    + Create Your First Pod
+                    <Plus size={14} aria-hidden="true" />
+                    <span>Create Your First Pod</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('discover')}
+                    onClick={() => handleSwitchTab('discover')}
                     className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
                   >
                     Discover Pods
@@ -531,6 +597,8 @@ export function PodsPartnersPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                 <input
+                  id="discover-pods-search"
+                  name="podSearch"
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -540,6 +608,8 @@ export function PodsPartnersPage() {
                 />
                 {enrolledCourses.length > 1 ? (
                   <select
+                    id="discover-pods-course-filter"
+                    name="podCourseFilter"
                     aria-label="Filter pods by enrolled course"
                     value={courseFilter}
                     onChange={(e) => setCourseFilter(e.target.value)}
@@ -573,9 +643,7 @@ export function PodsPartnersPage() {
                         >
                           {pod.isFull
                             ? `Full (${pod.memberCount}/${pod.maxMembers})`
-                            : `${pod.memberCount}/${pod.maxMembers} ${
-                                pod.memberCount === 1 ? 'member' : 'members'
-                              }`}
+                            : `${pod.memberCount}/${pod.maxMembers} members`}
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-ink">{pod.name}</h3>
@@ -587,7 +655,7 @@ export function PodsPartnersPage() {
                         {getJoinPolicyLabel(pod.joinPolicy)}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-divider/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-divider/60">
                       <button
                         type="button"
                         onClick={() => setActivePodId(pod.id)}
@@ -595,7 +663,22 @@ export function PodsPartnersPage() {
                       >
                         View Details
                       </button>
-                      {pod.isFull ? (
+                      {pod.isMember ? (
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                            <CheckCircle2 size={12} aria-hidden="true" />
+                            <span>Joined</span>
+                          </span>
+                          <Link
+                            to={`/app/pods/${pod.id}`}
+                            state={{ fromTab: 'discover' }}
+                            className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                          >
+                            <span>Open Pod</span>
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ) : pod.isFull ? (
                         <button
                           type="button"
                           disabled
@@ -632,9 +715,10 @@ export function PodsPartnersPage() {
                 <button
                   type="button"
                   onClick={openCreateModal}
-                  className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                 >
-                  + Create the First Pod
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Create the First Pod</span>
                 </button>
               </div>
             )}
@@ -642,7 +726,7 @@ export function PodsPartnersPage() {
         )}
       </section>
 
-      {/* 1-to-1 Study Partners (Deferred to dedicated Matching module; unchanged) */}
+      {/* 1-to-1 Study Partners */}
       <section className="space-y-5">
         <div>
           <h2 className="font-serif text-2xl font-semibold text-ink">1-to-1 Study Partners</h2>
@@ -677,19 +761,27 @@ export function PodsPartnersPage() {
                 {p.accepted && p.dmThreadId ? (
                   <Link
                     to={`/app/messages?thread=${p.dmThreadId}`}
-                    className="mt-5 w-full py-2.5 rounded-full bg-wineSoft hover:bg-wineMuted/40 text-wineSoftInk text-xs font-semibold text-center"
+                    className="mt-5 w-full py-2.5 rounded-full bg-wineSoft hover:bg-wineMuted/40 text-wineSoftInk text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                   >
-                    Message {p.name.split(' ')[0]} →
+                    <span>Message {p.name.split(' ')[0]}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
                   </Link>
                 ) : (
                   <button
                     type="button"
                     onClick={() => togglePartnerRequest(p.id)}
-                    className={`mt-5 w-full py-2.5 rounded-full text-xs font-semibold cursor-pointer ${
+                    className={`mt-5 w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       p.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
                     }`}
                   >
-                    {p.requested ? 'Request Sent ✓' : 'Send 1-to-1 Request'}
+                    {p.requested ? (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        <span>Request Sent</span>
+                      </>
+                    ) : (
+                      <span>Send 1-to-1 Request</span>
+                    )}
                   </button>
                 )}
               </div>
@@ -747,7 +839,7 @@ export function PodsPartnersPage() {
             </div>
 
             {createError ? (
-              <div role="alert" className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+              <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                 {createError}
               </div>
             ) : null}
@@ -893,18 +985,15 @@ export function PodsPartnersPage() {
             </div>
 
             {detailLoading ? (
-              <div className="py-8 text-center space-y-3">
-                <div className="w-7 h-7 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-                <p className="text-xs text-slateWarm">Loading pod details and members...</p>
-              </div>
+              <PodDetailSkeleton />
             ) : detailError && !podDetail ? (
-              <div role="alert" className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink">
+              <div role="alert" className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                 {detailError}
               </div>
             ) : podDetail ? (
               <>
                 {detailError ? (
-                  <div role="alert" className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+                  <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                     {detailError}
                   </div>
                 ) : null}
@@ -913,8 +1002,7 @@ export function PodsPartnersPage() {
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-semibold">
-                        {podDetail.memberCount}/{podDetail.maxMembers}{' '}
-                        {podDetail.memberCount === 1 ? 'member' : 'members'}
+                        {podDetail.memberCount}/{podDetail.maxMembers} members
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink font-semibold">
                         {podDetail.status === 'active' ? 'Active' : 'Archived'}
@@ -1005,6 +1093,15 @@ export function PodsPartnersPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-divider/60">
+                      <Link
+                        to={`/app/pods/${podDetail.id}`}
+                        state={{ fromTab: tab }}
+                        onClick={() => setActivePodId(null)}
+                        className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                      >
+                        <span>Open Pod Workspace</span>
+                        <ArrowUpRight size={13} aria-hidden="true" />
+                      </Link>
                       {canJoinPod(podDetail) ? (
                         <button
                           type="button"
@@ -1019,7 +1116,7 @@ export function PodsPartnersPage() {
                         <button
                           type="button"
                           disabled={detailActionBusy === 'leave'}
-                          onClick={() => void handleLeavePod(podDetail)}
+                          onClick={() => handleRequestLeavePod(podDetail)}
                           className="px-5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           {detailActionBusy === 'leave' ? 'Leaving...' : 'Leave Pod'}
@@ -1169,6 +1266,14 @@ export function PodsPartnersPage() {
           </div>
         </div>
       ) : null}
+
+      <LeavePodConfirmDialog
+        pod={leaveCandidate}
+        submitting={detailActionBusy === 'leave'}
+        error={leaveError}
+        onCancel={handleCancelLeavePod}
+        onConfirm={(target) => void handleConfirmLeavePod(target)}
+      />
     </div>
   );
 }

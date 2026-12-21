@@ -51,6 +51,130 @@ export function formatExamCountdownLabel(exam: Pick<ExamEntryApiResponse, 'daysU
   return `In ${exam.daysUntilExam}d`;
 }
 
+export function formatExamCountdownBadge(exam: Pick<ExamEntryApiResponse, 'daysUntilExam' | 'isPast'>): string {
+  if (exam.isPast) {
+    return 'Past';
+  }
+  if (exam.daysUntilExam === 0) {
+    return 'Today';
+  }
+  if (exam.daysUntilExam === 1) {
+    return 'Tomorrow';
+  }
+  return `${exam.daysUntilExam}d`;
+}
+
+export function filterUpcomingExams(items: readonly ExamEntryApiResponse[]): ExamEntryApiResponse[] {
+  return sortExamEntries(items.filter((item) => !item.isPast));
+}
+
+export function sliceDashboardCourses<T>(
+  courses: readonly T[],
+  maxVisible = 4
+): { visible: T[]; hiddenCount: number; totalCount: number } {
+  const safeMax = Math.max(1, maxVisible);
+  const visible = courses.slice(0, safeMax);
+  return {
+    visible,
+    hiddenCount: Math.max(0, courses.length - visible.length),
+    totalCount: courses.length
+  };
+}
+
+export interface ExamCourseOption {
+  key: string;
+  courseOfferingId: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: 'first' | 'second';
+  isEnrolled: boolean;
+}
+
+export function buildExamCourseOptions(params: {
+  enrolledCourses: ReadonlyArray<{
+    courseOfferingId: string;
+    courseCode: string;
+    title: string;
+    academicLevel: string;
+    semester: 'first' | 'second';
+  }>;
+  catalogueOfferings: ReadonlyArray<AcademicCourseOffering>;
+  searchQuery?: string;
+}): {
+  enrolled: ExamCourseOption[];
+  catalogue: ExamCourseOption[];
+} {
+  const query = (params.searchQuery ?? '').trim().toLowerCase();
+  const matches = (code: string, title: string, level: string) => {
+    if (!query) return true;
+    return (
+      code.toLowerCase().includes(query) ||
+      title.toLowerCase().includes(query) ||
+      level.toLowerCase().includes(query)
+    );
+  };
+
+  const enrolledIds = new Set<string>();
+  const enrolledCodes = new Set<string>();
+  const enrolled: ExamCourseOption[] = [];
+
+  for (const c of params.enrolledCourses) {
+    enrolledIds.add(c.courseOfferingId);
+    enrolledCodes.add(c.courseCode.trim().toUpperCase());
+    if (matches(c.courseCode, c.title, c.academicLevel)) {
+      enrolled.push({
+        key: `enrolled:${c.courseOfferingId}`,
+        courseOfferingId: c.courseOfferingId,
+        courseCode: c.courseCode,
+        title: c.title,
+        academicLevel: c.academicLevel,
+        semester: c.semester,
+        isEnrolled: true
+      });
+    }
+  }
+
+  const catalogue: ExamCourseOption[] = [];
+  for (const off of params.catalogueOfferings) {
+    if (enrolledIds.has(off.id) || enrolledCodes.has(off.courseCode.trim().toUpperCase())) {
+      continue;
+    }
+    if (matches(off.courseCode, off.title, off.academicLevel)) {
+      catalogue.push({
+        key: `catalogue:${off.id}`,
+        courseOfferingId: off.id,
+        courseCode: off.courseCode,
+        title: off.title,
+        academicLevel: off.academicLevel,
+        semester: off.semester,
+        isEnrolled: false
+      });
+    }
+  }
+
+  enrolled.sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+  catalogue.sort((a, b) => {
+    const levelCmp = a.academicLevel.localeCompare(b.academicLevel);
+    if (levelCmp !== 0) return levelCmp;
+    return a.courseCode.localeCompare(b.courseCode);
+  });
+
+  return { enrolled, catalogue };
+}
+
+export function sortOnboardingOfferings(
+  offerings: readonly AcademicCourseOffering[],
+  activeSemester: 'first' | 'second'
+): AcademicCourseOffering[] {
+  return [...offerings].sort((a, b) => {
+    const aActive = a.semester === activeSemester ? 0 : 1;
+    const bActive = b.semester === activeSemester ? 0 : 1;
+    if (aActive !== bActive) return aActive - bActive;
+    return a.courseCode.localeCompare(b.courseCode);
+  });
+}
+
 export function sortExamEntries(items: readonly ExamEntryApiResponse[]): ExamEntryApiResponse[] {
   return [...items].sort((a, b) => {
     if (a.isPast !== b.isPast) {

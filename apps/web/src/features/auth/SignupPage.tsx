@@ -10,6 +10,7 @@ import {
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
 
 export function SignupPage() {
@@ -22,13 +23,11 @@ export function SignupPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next');
-  const nextUrl = rawNext || '/app';
+  const nextUrl = resolvePostOnboardingDestination(rawNext);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [nameUnlocked, setNameUnlocked] = useState(false);
-  const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [unverifiedNotice, setUnverifiedNotice] = useState(false);
@@ -54,8 +53,9 @@ export function SignupPage() {
         JSON.stringify({ email: cleanEmail, fullName: knownName })
       );
       showToast(`Fresh verification code sent to ${cleanEmail}`);
+      const nextQuery = nextUrl === '/app' ? '' : `&next=${encodeURIComponent(nextUrl)}`;
       navigate(
-        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}&next=${encodeURIComponent(nextUrl)}`
+        `/auth/verify?email=${encodeURIComponent(cleanEmail)}&name=${encodeURIComponent(knownName)}${nextQuery}`
       );
     } finally {
       setSubmitting(false);
@@ -131,8 +131,9 @@ export function SignupPage() {
         JSON.stringify({ email: parsed.data.email, fullName: parsed.data.fullName })
       );
 
+      const nextQuery = nextUrl === '/app' ? '' : `&next=${encodeURIComponent(nextUrl)}`;
       navigate(
-        `/auth/verify?email=${encodeURIComponent(parsed.data.email)}&name=${encodeURIComponent(parsed.data.fullName)}&next=${encodeURIComponent(nextUrl)}`
+        `/auth/verify?email=${encodeURIComponent(parsed.data.email)}&name=${encodeURIComponent(parsed.data.fullName)}${nextQuery}`
       );
     } finally {
       setSubmitting(false);
@@ -148,16 +149,7 @@ export function SignupPage() {
         </p>
       </div>
 
-      <GoogleSignInButton
-        mode="signup"
-        onSuccess={({ isNewUser }) => {
-          showToast('Signed in with Google');
-          navigate(
-            isNewUser ? `/onboarding?next=${encodeURIComponent(nextUrl)}` : nextUrl,
-            { replace: true }
-          );
-        }}
-      />
+      <GoogleSignInButton mode="signup" nextPath={nextUrl} />
 
       <div className="flex items-center gap-3 text-xs text-stoneWarm">
         <div className="h-px bg-divider flex-1" />
@@ -172,11 +164,9 @@ export function SignupPage() {
           </label>
           <input
             id="signup-name"
+            name="name"
             type="text"
             required
-            readOnly={!nameUnlocked}
-            onFocus={() => setNameUnlocked(true)}
-            onPointerDown={() => setNameUnlocked(true)}
             autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -191,11 +181,10 @@ export function SignupPage() {
           </label>
           <input
             id="signup-email"
+            name="email"
             type="email"
+            inputMode="email"
             required
-            readOnly={!emailUnlocked}
-            onFocus={() => setEmailUnlocked(true)}
-            onPointerDown={() => setEmailUnlocked(true)}
             autoComplete="email"
             value={email}
             onChange={(e) => {

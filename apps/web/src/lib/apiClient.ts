@@ -296,6 +296,367 @@ export interface DeleteExamApiResponse {
   id: string;
 }
 
+export interface LibraryBookmarkItem {
+  topicId: string;
+  topicTitle: string;
+  topicSortOrder: number;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  createdAt: string;
+}
+
+export interface LibraryNoteItem {
+  id: string;
+  topicId: string;
+  topicTitle: string;
+  topicSortOrder: number;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryMaterialItem {
+  id: string;
+  canonicalCourseId: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  mimeType: string;
+  fileSizeBytes: number;
+  offlineTtlDays: number;
+  downloadAvailable: boolean;
+  createdAt: string;
+}
+
+export interface LibraryOverviewSummary {
+  bookmarkedTopicCount: number;
+  personalNoteCount: number;
+  availableMaterialCount: number;
+  enrolledCourseCount: number;
+}
+
+export interface LibraryOverviewResponse {
+  summary: LibraryOverviewSummary;
+  offlineStorageConfigured?: boolean;
+  bookmarks: LibraryBookmarkItem[];
+  notes: LibraryNoteItem[];
+  materials: LibraryMaterialItem[];
+}
+
+export interface LibraryMaterialAccessResponse {
+  materialId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+}
+
+export interface DeleteLibraryItemResponse {
+  id: string;
+  removed: boolean;
+}
+
+export interface PodAuthorSummary {
+  id: string;
+  fullName: string;
+  firstName: string;
+  studyTier: StudyTierApi;
+}
+
+export interface PodSharedLinkItem {
+  id: string;
+  podId: string;
+  title: string;
+  url: string;
+  description: string | null;
+  sharedBy: PodAuthorSummary;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PodSharedNoteItem {
+  id: string;
+  podId: string;
+  title: string;
+  content: string;
+  author: PodAuthorSummary;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PodSharedMaterialItem {
+  id: string;
+  podId: string;
+  materialId: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  mimeType: string;
+  fileSizeBytes: number;
+  offlineTtlDays: number;
+  downloadAvailable: boolean;
+  topicId: string | null;
+  topicTitle: string | null;
+  note: string | null;
+  sharedBy: PodAuthorSummary;
+  canRemove: boolean;
+  createdAt: string;
+}
+
+export interface PodAvailableCourseMaterial {
+  id: string;
+  title: string;
+  kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  academicSession: string | null;
+  fileSizeBytes: number;
+  downloadAvailable: boolean;
+  alreadyShared: boolean;
+}
+
+export interface ListPodMaterialsResponse {
+  items: PodSharedMaterialItem[];
+  availableCourseMaterials: PodAvailableCourseMaterial[];
+}
+
+export interface PodMessageReplySummary {
+  id: string;
+  senderName: string;
+  bodyPreview: string;
+  unavailable?: boolean;
+}
+
+export interface PodMessageItem {
+  id: string;
+  podId: string;
+  threadId: string;
+  kind: 'text' | 'voice_note';
+  body: string;
+  sender: PodAuthorSummary;
+  isMine: boolean;
+  replyTo: PodMessageReplySummary | null;
+  createdAt: string;
+}
+
+export interface ListPodMessagesResponse {
+  threadId: string;
+  items: PodMessageItem[];
+  hasMoreOlder: boolean;
+  nextBeforeCursor: {
+    createdAt: string;
+    id: string;
+  } | null;
+}
+
+export interface PodSharedFileItem {
+  id: string;
+  podId: string;
+  title: string;
+  originalFilename: string;
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'text/plain';
+  fileSizeBytes: number;
+  description: string | null;
+  uploadedBy: PodAuthorSummary;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface ListPodFilesResponse {
+  items: PodSharedFileItem[];
+  uploadConfigured: boolean;
+  maxFileSizeBytes: number;
+  allowedExtensions: string[];
+}
+
+export interface PodFileAccessResponse {
+  fileId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+}
+
+export type StudyTimerStatusApi = 'idle' | 'running' | 'paused' | 'completed' | 'abandoned';
+export type StudyTimerModeApi = 'countdown' | 'stopwatch';
+export type StudySessionModeApi = 'course_timer' | 'open_stopwatch';
+export type StudyAnalyticsRangeApi = 'yesterday' | '7d' | '30d' | 'custom';
+
+export interface StudyTimerApiResponse {
+  id: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  name: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  timerMode: StudyTimerModeApi;
+  allocatedMinutes: number;
+  allocatedSeconds: number;
+  status: StudyTimerStatusApi;
+  loggedSeconds: number;
+  accumulatedSeconds: number;
+  unloggedElapsedSeconds: number;
+  elapsedSeconds: number;
+  remainingSeconds: number;
+  completedSegmentsCount: number;
+  startedAt: string | null;
+  pausedAt: string | null;
+  completedAt: string | null;
+  abandonedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListStudyTimersResponse {
+  items: StudyTimerApiResponse[];
+  maxTimers: number;
+  serverNowIso: string;
+}
+
+export interface DeleteStudyTimerResponse {
+  deleted: true;
+  timerId: string;
+}
+
+export interface StudySessionApiResponse {
+  id: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  timerId: string | null;
+  mode: StudySessionModeApi;
+  status: 'completed';
+  startedAt: string;
+  endedAt: string;
+  durationSeconds: number;
+  studyDateWat: string;
+  createdAt: string;
+}
+
+export interface ListStudySessionsResponse {
+  items: StudySessionApiResponse[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface StudyTierProgressApiResponse {
+  currentTier: StudyTierApi;
+  accountAgeDays: number;
+  newUserGraceDays: number;
+  rollingFourWeekQualifyingDays: number;
+  nextTier: StudyTierApi | null;
+  qualifyingDaysToNextTier: number;
+  thresholds: {
+    qualifyingMinutesPerDay: number;
+    weeklyTargetDays: number;
+    silverRolling28dDays: number;
+    goldRolling28dDays: number;
+    newUserGraceDays: number;
+  };
+}
+
+export interface LogStudyTimerSegmentResponse {
+  timer: StudyTimerApiResponse;
+  session: StudySessionApiResponse;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+  blockCompleted: boolean;
+}
+
+export interface CompleteStudyTimerResponse {
+  timer: StudyTimerApiResponse;
+  session: StudySessionApiResponse | null;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+}
+
+export interface CreateStudySessionPayload {
+  mode: StudySessionModeApi;
+  courseOfferingId?: string | null;
+  startedAt: string;
+  endedAt: string;
+  idempotencyKey?: string;
+}
+
+export interface CreateStudySessionResponse {
+  session: StudySessionApiResponse;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+}
+
+export interface StudyAnalyticsSeriesPoint {
+  key: string;
+  label: string;
+  seconds: number;
+  hours: number;
+  sessions: number;
+}
+
+export interface StudyCourseBreakdownItem {
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  totalSeconds: number;
+  hours: number;
+  sessionCount: number;
+  sharePercent: number;
+}
+
+export interface StudyAnalyticsApiResponse {
+  range: StudyAnalyticsRangeApi;
+  fromDateWat: string;
+  toDateWat: string;
+  todayDateWat: string;
+  timeZone: 'Africa/Lagos';
+  overview: {
+    totalAllTimeSeconds: number;
+    totalAllTimeSessions: number;
+    todaySeconds: number;
+    todaySessions: number;
+    currentWeekSeconds: number;
+    currentWeekQualifyingDays: number;
+    currentWeekTargetDays: number;
+    currentWeekActiveWeekdays: string[];
+    last7DaysSeconds: number;
+    last30DaysSeconds: number;
+  };
+  streaks: {
+    currentStreakDays: number;
+    longestStreakDays: number;
+    qualifyingDayThresholdMinutes: number;
+  };
+  tier: StudyTierProgressApiResponse;
+  selectedRange: {
+    totalSeconds: number;
+    sessionCount: number;
+    activeQualifyingDays: number;
+    windowDays: number;
+    series: StudyAnalyticsSeriesPoint[];
+    courseBreakdown: StudyCourseBreakdownItem[];
+    mostStudiedCourse: StudyCourseBreakdownItem | null;
+    leastStudiedEnrolledCourse: StudyCourseBreakdownItem | null;
+  };
+  recentSessions: StudySessionApiResponse[];
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -477,8 +838,8 @@ export function createApiClient(deps: ApiClientDeps) {
     if (!baseUrl) {
       throw new ApiClientError({
         statusCode: 0,
-        error: 'Configuration Error',
-        messages: ['API base URL (VITE_API_BASE_URL) is not configured.'],
+        error: 'Service Unavailable',
+        messages: ['Unable to reach the AcadHub server right now. Please refresh or try again shortly.'],
         isNetworkError: true
       });
     }
@@ -829,6 +1190,609 @@ export function createApiClient(deps: ApiClientDeps) {
       return request<DeleteExamApiResponse>(`/api/v1/exams/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         auth: true
+      });
+    },
+
+    // --- Library: Bookmarks, Personal Topic Notes & Published Materials ---
+
+    fetchLibraryOverview(signal?: AbortSignal): Promise<LibraryOverviewResponse> {
+      return request<LibraryOverviewResponse>('/api/v1/library/overview', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    getLibraryMaterialAccessUrl(
+      materialId: string,
+      download = true
+    ): Promise<LibraryMaterialAccessResponse> {
+      return request<LibraryMaterialAccessResponse>(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/access`,
+        {
+          method: 'GET',
+          auth: true,
+          query: { download: download ? '1' : '0' }
+        }
+      );
+    },
+
+    addTopicBookmark(topicId: string): Promise<LibraryBookmarkItem> {
+      return request<LibraryBookmarkItem>('/api/v1/library/bookmarks', {
+        method: 'POST',
+        auth: true,
+        body: { topicId }
+      });
+    },
+
+    removeTopicBookmark(topicId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/library/bookmarks/${encodeURIComponent(topicId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async listTopicNotes(params?: {
+      topicId?: string;
+      courseSlug?: string;
+      signal?: AbortSignal;
+    }): Promise<LibraryNoteItem[]> {
+      const res = await request<{ items: LibraryNoteItem[] }>('/api/v1/library/notes', {
+        method: 'GET',
+        auth: true,
+        query: {
+          topicId: params?.topicId,
+          courseSlug: params?.courseSlug
+        },
+        signal: params?.signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createTopicNote(payload: {
+      topicId: string;
+      title: string;
+      content: string;
+    }): Promise<LibraryNoteItem> {
+      return request<LibraryNoteItem>('/api/v1/library/notes', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updateTopicNote(
+      noteId: string,
+      payload: { title?: string; content?: string }
+    ): Promise<LibraryNoteItem> {
+      return request<LibraryNoteItem>(`/api/v1/library/notes/${encodeURIComponent(noteId)}`, {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    deleteTopicNote(noteId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/library/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    // --- Course Pod Workspace: Materials, Links, Notes & Paginated Messaging ---
+
+    fetchPodMaterials(podId: string, signal?: AbortSignal): Promise<ListPodMaterialsResponse> {
+      return request<ListPodMaterialsResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    sharePodMaterial(
+      podId: string,
+      payload: { materialId: string; topicId?: string | null; note?: string | null }
+    ): Promise<PodSharedMaterialItem> {
+      return request<PodSharedMaterialItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    removePodSharedMaterial(
+      podId: string,
+      sharedMaterialId: string
+    ): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/materials/${encodeURIComponent(sharedMaterialId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPodLinks(podId: string, signal?: AbortSignal): Promise<PodSharedLinkItem[]> {
+      const res = await request<{ items: PodSharedLinkItem[] }>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createPodLink(
+      podId: string,
+      payload: { title: string; url: string; description?: string | null }
+    ): Promise<PodSharedLinkItem> {
+      return request<PodSharedLinkItem>(`/api/v1/pods/${encodeURIComponent(podId)}/links`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updatePodLink(
+      podId: string,
+      linkId: string,
+      payload: { title?: string; url?: string; description?: string | null }
+    ): Promise<PodSharedLinkItem> {
+      return request<PodSharedLinkItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links/${encodeURIComponent(linkId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodLink(podId: string, linkId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/links/${encodeURIComponent(linkId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPodNotes(podId: string, signal?: AbortSignal): Promise<PodSharedNoteItem[]> {
+      const res = await request<{ items: PodSharedNoteItem[] }>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    createPodNote(
+      podId: string,
+      payload: { title: string; content: string }
+    ): Promise<PodSharedNoteItem> {
+      return request<PodSharedNoteItem>(`/api/v1/pods/${encodeURIComponent(podId)}/notes`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updatePodNote(
+      podId: string,
+      noteId: string,
+      payload: { title?: string; content?: string }
+    ): Promise<PodSharedNoteItem> {
+      return request<PodSharedNoteItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodNote(podId: string, noteId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/notes/${encodeURIComponent(noteId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchPodMessages(
+      podId: string,
+      params?: {
+        limit?: number;
+        beforeCreatedAt?: string;
+        beforeId?: string;
+        afterCreatedAt?: string;
+        aroundMessageId?: string;
+        signal?: AbortSignal;
+      }
+    ): Promise<ListPodMessagesResponse> {
+      return request<ListPodMessagesResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages`,
+        {
+          method: 'GET',
+          auth: true,
+          query: {
+            limit: params?.limit,
+            beforeCreatedAt: params?.beforeCreatedAt,
+            beforeId: params?.beforeId,
+            afterCreatedAt: params?.afterCreatedAt,
+            aroundMessageId: params?.aroundMessageId
+          },
+          signal: params?.signal
+        }
+      );
+    },
+
+    sendPodMessage(
+      podId: string,
+      payload: { body: string; replyToMessageId?: string | null }
+    ): Promise<PodMessageItem> {
+      return request<PodMessageItem>(`/api/v1/pods/${encodeURIComponent(podId)}/messages`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchPodFiles(podId: string, signal?: AbortSignal): Promise<ListPodFilesResponse> {
+      return request<ListPodFilesResponse>(`/api/v1/pods/${encodeURIComponent(podId)}/files`, {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    async uploadPodFile(
+      podId: string,
+      payload: {
+        file: File;
+        title?: string;
+        description?: string;
+        onProgress?: (percent: number) => void;
+      }
+    ): Promise<PodSharedFileItem> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+
+      const url = `${baseUrl}/api/v1/pods/${encodeURIComponent(podId)}/files`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+        'X-AcadHub-Filename': encodeURIComponent(payload.file.name)
+      };
+      if (payload.title?.trim()) {
+        headers['X-AcadHub-Title'] = encodeURIComponent(payload.title.trim());
+      }
+      if (payload.description?.trim()) {
+        headers['X-AcadHub-Description'] = encodeURIComponent(payload.description.trim());
+      }
+
+      if (typeof XMLHttpRequest !== 'undefined') {
+        return new Promise<PodSharedFileItem>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', url, true);
+          for (const [k, v] of Object.entries(headers)) {
+            xhr.setRequestHeader(k, v);
+          }
+
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+              payload.onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 0,
+                error: 'Network Error',
+                messages: ['Upload interrupted. Check your connection and try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.ontimeout = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 504,
+                error: 'Timeout',
+                messages: ['Upload timed out. Please try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.onload = () => {
+            let parsed: unknown = null;
+            try {
+              parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+            } catch {
+              parsed = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              payload.onProgress?.(100);
+              resolve(parsed as PodSharedFileItem);
+            } else {
+              const body = parsed as { error?: unknown; message?: unknown } | null;
+              const errorLabel =
+                typeof body?.error === 'string' && body.error
+                  ? body.error
+                  : xhr.statusText || (xhr.status >= 500 ? 'Server Error' : 'Request Error');
+              const messages = Array.isArray(body?.message)
+                ? body.message.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+                : typeof body?.message === 'string' && body.message.trim().length > 0
+                  ? [body.message.trim()]
+                  : [`Request failed with status ${xhr.status}.`];
+              reject(
+                new ApiClientError({
+                  statusCode: xhr.status || 500,
+                  error: errorLabel,
+                  messages: messages.length > 0 ? messages : [errorLabel]
+                })
+              );
+            }
+          };
+
+          xhr.timeout = 120_000;
+          xhr.send(payload.file);
+        });
+      }
+
+      // Node/test fallback using fetchImpl
+      const response = await executeFetch(
+        url,
+        {
+          method: 'POST',
+          headers,
+          body: payload.file
+        },
+        120_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      const parsed = await response.json();
+      payload.onProgress?.(100);
+      return parsed as PodSharedFileItem;
+    },
+
+    getPodFileAccessUrl(
+      podId: string,
+      fileId: string,
+      download = true
+    ): Promise<PodFileAccessResponse> {
+      return request<PodFileAccessResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/access`,
+        {
+          method: 'GET',
+          auth: true,
+          query: { download: download ? '1' : '0' }
+        }
+      );
+    },
+
+    deletePodFile(podId: string, fileId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    // --- Study Timers, Sessions & Analytics (Module 2) ---
+
+    fetchStudyTimers(signal?: AbortSignal): Promise<ListStudyTimersResponse> {
+      return request<ListStudyTimersResponse>('/api/v1/study/timers', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createStudyTimer(payload: {
+      courseOfferingId: string;
+      name?: string;
+      scheduledStartTime?: string;
+      scheduledEndTime?: string;
+      timerMode?: StudyTimerModeApi;
+      allocatedMinutes?: number;
+    }): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>('/api/v1/study/timers', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updateStudyTimer(
+      timerId: string,
+      payload: {
+        name?: string | null;
+        scheduledStartTime?: string | null;
+        scheduledEndTime?: string | null;
+        timerMode?: StudyTimerModeApi;
+        allocatedMinutes?: number;
+      }
+    ): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    startStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/start`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    pauseStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/pause`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    resumeStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/resume`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    resetStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/reset`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    abandonStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/abandon`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    logStudyTimerSegment(
+      timerId: string,
+      idempotencyKey?: string
+    ): Promise<LogStudyTimerSegmentResponse> {
+      return request<LogStudyTimerSegmentResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/segments`,
+        {
+          method: 'POST',
+          auth: true,
+          body: idempotencyKey ? { idempotencyKey } : {}
+        }
+      );
+    },
+
+    completeStudyTimer(
+      timerId: string,
+      idempotencyKey?: string
+    ): Promise<CompleteStudyTimerResponse> {
+      return request<CompleteStudyTimerResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/complete`,
+        {
+          method: 'POST',
+          auth: true,
+          body: idempotencyKey ? { idempotencyKey } : {}
+        }
+      );
+    },
+
+    deleteStudyTimer(timerId: string): Promise<DeleteStudyTimerResponse> {
+      return request<DeleteStudyTimerResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchStudySessions(
+      query?: { limit?: number; offset?: number; courseCode?: string },
+      signal?: AbortSignal
+    ): Promise<ListStudySessionsResponse> {
+      return request<ListStudySessionsResponse>('/api/v1/study/sessions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          limit: query?.limit,
+          offset: query?.offset,
+          courseCode: query?.courseCode
+        },
+        signal
+      });
+    },
+
+    createStudySession(payload: CreateStudySessionPayload): Promise<CreateStudySessionResponse> {
+      return request<CreateStudySessionResponse>('/api/v1/study/sessions', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchStudyAnalytics(
+      query: { range?: StudyAnalyticsRangeApi; from?: string; to?: string } = {},
+      signal?: AbortSignal
+    ): Promise<StudyAnalyticsApiResponse> {
+      return request<StudyAnalyticsApiResponse>('/api/v1/study/analytics', {
+        method: 'GET',
+        auth: true,
+        query: {
+          range: query.range ?? '7d',
+          from: query.from,
+          to: query.to
+        },
+        signal
       });
     }
   };

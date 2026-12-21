@@ -8,6 +8,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "verify:runtime": "node scripts/verify-compiled-runtime.mjs",
     "verify:dev-seed": "node scripts/verify-dev-catalog-seed.cjs"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Calendar, CreditCard, HardDrive, LogOut, ShieldAlert, Trash2 } from 'lucide-react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
+import { SettingsProfileSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import { describeSignOutOutcome } from '../../lib/authLifecycle';
 import { offlineDb } from '../../lib/offlineDb';
@@ -11,7 +12,11 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const {
     profile,
-    exams,
+    profileLoading,
+    liveExams,
+    examsLoaded,
+    examsLoading,
+    syncLiveExams,
     signOut,
     deleteAccount,
     clearSavedFiles,
@@ -72,30 +77,34 @@ export function SettingsPage() {
       </div>
 
       {/* Profile Summary */}
-      <section className="card-float p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full bg-wine text-white font-bold text-lg flex items-center justify-center">
-            {profile.initials}
+      {profileLoading && !profile.backendHydrated ? (
+        <SettingsProfileSkeleton />
+      ) : (
+        <section className="card-float p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-wine text-white font-bold text-lg flex items-center justify-center">
+              {profile.initials}
+            </div>
+            <div>
+              <h2 className="font-serif text-xl font-semibold text-ink">{profile.fullName}</h2>
+              <p className="text-xs text-slateWarm">
+                {profile.email} · {profile.programmeLabel}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-serif text-xl font-semibold text-ink">{profile.fullName}</h2>
-            <p className="text-xs text-slateWarm">
-              {profile.email} · {profile.programmeLabel}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setSignOutError(null);
-            setSignOutModalOpen(true);
-          }}
-          className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <LogOut size={14} />
-          Sign out
-        </button>
-      </section>
+          <button
+            type="button"
+            onClick={() => {
+              setSignOutError(null);
+              setSignOutModalOpen(true);
+            }}
+            className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <LogOut size={14} />
+            Sign out
+          </button>
+        </section>
+      )}
 
       {/* Billing & Subscription */}
       <section className="card-float p-6 sm:p-7 space-y-5">
@@ -110,16 +119,16 @@ export function SettingsPage() {
               Active Now
             </span>
             <p className="font-semibold text-sm text-ink mt-1.5">
-              Opening Pilot · ₦0 / month
+              Student Free Access · ₦0 / month
             </p>
-            <p className="text-xs text-slateWarm mt-0.5">
-              Post-pilot Student Plus is ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly} / month via Paystack. Core study tools and 3 courses stay free forever.
+            <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+              Student Plus will be ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly} / month via Paystack when paid plans launch. Core study tools and 3 courses stay free forever.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => showToast('Pilot access is currently free. No payment needed yet.')}
-            className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            onClick={() => showToast('All core study tools are currently free. No payment is required.')}
+            className="min-h-[40px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
           >
             Manage Plan
           </button>
@@ -127,19 +136,21 @@ export function SettingsPage() {
 
         <label className="flex items-start justify-between gap-4 cursor-pointer">
           <div>
-            <p className="text-sm font-semibold text-ink">Flexible monthly auto-renew (post-pilot)</p>
-            <p className="text-xs text-slateWarm mt-0.5">
-              Turn on to renew ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly}/month automatically, or leave off to pay one month at a time whenever you need it.
+            <p className="text-sm font-semibold text-ink">Flexible monthly auto-renew</p>
+            <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+              Turn on to renew ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly}/month automatically when Student Plus opens, or leave off to pay one month at a time.
             </p>
           </div>
           <input
+            id="settings-auto-renew"
+            name="autoRenew"
             type="checkbox"
             checked={autoRenew}
             onChange={(e) => {
               setAutoRenew(e.target.checked);
               showToast(
                 e.target.checked
-                  ? 'Auto-renew preference enabled for post-pilot billing'
+                  ? 'Auto-renew preference saved for Student Plus'
                   : 'Switched to pay-one-month-at-a-time preference'
               );
             }}
@@ -156,7 +167,9 @@ export function SettingsPage() {
             <h2 className="font-serif text-xl font-semibold text-ink">Exam Timetable</h2>
           </div>
           <p className="text-xs text-slateWarm leading-relaxed">
-            {exams.length} exam dates saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.
+            {examsLoading && !examsLoaded
+              ? 'Loading your saved exam schedule...'
+              : `${liveExams.length} exam ${liveExams.length === 1 ? 'date' : 'dates'} saved. AcadHub uses your timetable to sort revision priority and activate Exam Week reminders automatically.`}
           </p>
           <button
             type="button"
@@ -257,28 +270,36 @@ export function SettingsPage() {
         </label>
       </section>
 
-      {/* Danger Zone */}
-      <section className="rounded-2xl border border-wine/30 bg-white p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <ShieldAlert size={18} className="text-wine mt-0.5 shrink-0" />
+      {/* Account Deletion */}
+      <section className="card-float p-6 sm:p-7 space-y-5">
+        <div className="flex items-center gap-2 text-wine">
+          <ShieldAlert size={18} />
+          <h2 className="font-serif text-xl font-semibold text-ink">Delete Account</h2>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-ink">Delete Account</h2>
+            <p className="text-sm font-semibold text-ink">Permanently delete your account</p>
             <p className="text-xs text-slateWarm mt-0.5">
               Permanently remove your profile, study logs, and private messages under NDPA self-serve rights.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setDeleteModalOpen(true)}
+            className="px-4 py-2 rounded-full bg-oxblood hover:bg-wine text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Trash2 size={14} />
+            Delete Account
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setDeleteModalOpen(true)}
-          className="px-4 py-2 rounded-full bg-oxblood text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Trash2 size={14} />
-          Delete Account
-        </button>
       </section>
 
-      <ExamTimetableModal open={timetableOpen} onClose={() => setTimetableOpen(false)} />
+      <ExamTimetableModal
+        open={timetableOpen}
+        onClose={() => setTimetableOpen(false)}
+        onChanged={syncLiveExams}
+      />
 
       {signOutModalOpen ? (
         <div className="fixed inset-0 z-50 bg-ink/45 flex items-center justify-center p-4">

@@ -11,29 +11,53 @@ import {
 } from './academic';
 import {
   academicSemesterEnum,
+  materialKindEnum,
   programmeTypeEnum,
   studyStyleEnum,
   studyTierEnum,
   userRoleEnum
 } from './enums';
-import { coursePodMembers, coursePods } from './pods';
+import { courseMaterials, studentTopicBookmarks, studentTopicNotes } from './library';
+import {
+  chatMessages,
+  chatThreads,
+  coursePodMembers,
+  coursePods,
+  podSharedFiles,
+  podSharedLinks,
+  podSharedMaterials,
+  podSharedNotes
+} from './pods';
 import { profiles } from './profiles';
+import { courseTimers, studySessions } from './study';
 
 export {
   academicSemesterEnum,
   canonicalCourses,
+  chatMessages,
+  chatThreads,
+  courseMaterials,
   courseOfferings,
   coursePodMembers,
   coursePods,
+  courseTimers,
   courseTopics,
   departments,
   examTimetableEntries,
   institutions,
+  materialKindEnum,
+  podSharedFiles,
+  podSharedLinks,
+  podSharedMaterials,
+  podSharedNotes,
   profiles,
   programmes,
   programmeTypeEnum,
   studentCourses,
+  studentTopicBookmarks,
+  studentTopicNotes,
   studentTopicProgress,
+  studySessions,
   studyStyleEnum,
   studyTierEnum,
   userRoleEnum
@@ -46,12 +70,23 @@ export const databaseSchema = {
   canonicalCourses,
   courseOfferings,
   courseTopics,
+  courseMaterials,
   profiles,
   studentCourses,
   studentTopicProgress,
+  studentTopicBookmarks,
+  studentTopicNotes,
   examTimetableEntries,
   coursePods,
-  coursePodMembers
+  coursePodMembers,
+  chatThreads,
+  chatMessages,
+  podSharedFiles,
+  podSharedLinks,
+  podSharedNotes,
+  podSharedMaterials,
+  courseTimers,
+  studySessions
 };
 
 export type DatabaseSchema = typeof databaseSchema;

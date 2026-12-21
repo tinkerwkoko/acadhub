@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useSession } from './context/SessionContext';
+import { shouldPreserveNextOnUnauthenticated } from './lib/navigationGuards';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -18,6 +19,7 @@ import { TermsPage } from './features/landing/TermsPage';
 
 // Auth & Onboarding pages
 import { LoginPage } from './features/auth/LoginPage';
+import { OAuthCallbackPage } from './features/auth/OAuthCallbackPage';
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
 import { SignupPage } from './features/auth/SignupPage';
 import { VerifyOtpPage } from './features/auth/VerifyOtpPage';
@@ -31,6 +33,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 import { LibraryPage } from './features/library/LibraryPage';
 import { MessagesPage } from './features/messages/MessagesPage';
 import { PodsPartnersPage } from './features/pods/PodsPartnersPage';
+import { PodWorkspacePage } from './features/pods/PodWorkspacePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { StudyTimerPage } from './features/timer/StudyTimerPage';
 
@@ -65,7 +68,7 @@ function RecoveryRouteGuard() {
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, authLoading } = useSession();
+  const { isAuthenticated, authLoading, suppressNextRedirect } = useSession();
   const location = useLocation();
 
   if (authLoading) {
@@ -80,6 +83,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) {
+    if (
+      !shouldPreserveNextOnUnauthenticated({
+        pathname: location.pathname,
+        intentionalSignOut: suppressNextRedirect
+      })
+    ) {
+      return <Navigate to="/" replace />;
+    }
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/auth/login?next=${next}`} replace />;
   }
@@ -111,6 +122,7 @@ export function App() {
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
           <Route path="verify" element={<VerifyOtpPage />} />
+          <Route path="callback" element={<OAuthCallbackPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
         </Route>
 
@@ -140,6 +152,7 @@ export function App() {
           <Route path="courses/:courseSlug" element={<CourseDetailPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="pods-partners" element={<PodsPartnersPage />} />
+          <Route path="pods/:podId" element={<PodWorkspacePage />} />
           <Route path="messages" element={<MessagesPage />} />
           <Route path="timer" element={<StudyTimerPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />

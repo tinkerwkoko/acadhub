@@ -1,4 +1,4 @@
-import { ACADHUB_CONFIG, type StudyTier } from './constants';
+import { ACADHUB_CONFIG, type StudyTier } from './constants.js';
 
 export interface PasswordStrengthResult {
   score: 0 | 1 | 2 | 3 | 4;
