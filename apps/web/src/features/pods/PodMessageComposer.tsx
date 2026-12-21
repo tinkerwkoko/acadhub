@@ -133,27 +133,35 @@ export function PodMessageComposer({
   const [voiceDraft, setVoiceDraft] = useState<RecordedVoiceDraft | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
 
-  // Sync draft when entering/exiting edit mode
+  // Sync draft when entering edit mode or focus textarea when replying
   useEffect(() => {
     if (editingMessage) {
       setDraft(editingMessage.body);
       setComposerError(null);
       window.requestAnimationFrame(() => {
-        textareaRef.current?.focus();
+        textareaRef.current?.focus({ preventScroll: true });
       });
     }
   }, [editingMessage]);
 
-  // Auto-resize textarea naturally between 1 line and ~120px
+  useEffect(() => {
+    if (replyTarget && !isRecording && !voiceDraft) {
+      window.requestAnimationFrame(() => {
+        textareaRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [replyTarget, isRecording, voiceDraft]);
+
+  // Auto-resize textarea naturally between 1 line (36px) and 112px without pushing composer off-screen
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    const nextHeight = Math.min(120, Math.max(38, el.scrollHeight));
+    const nextHeight = Math.min(112, Math.max(36, el.scrollHeight));
     el.style.height = `${nextHeight}px`;
   }, [draft]);
 
-  // Cleanup active mic streams, intervals, and object URLs on unmount or pod change
+  // Cleanup active mic streams and intervals on unmount or pod change
   useEffect(() => {
     return () => {
       if (recordingIntervalRef.current !== null) {
@@ -220,6 +228,19 @@ export function PodMessageComposer({
     }
   };
 
+  const handleOpenImagePicker = () => {
+    setComposerError(null);
+    if (!mediaUploadConfigured) {
+      setComposerError('Image uploads are temporarily unavailable right now. Please try again shortly.');
+      return;
+    }
+    if (voiceDraft || isRecording) {
+      setComposerError('Send or discard your voice note before attaching images.');
+      return;
+    }
+    imageInputRef.current?.click();
+  };
+
   const handleSelectImages = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
     e.target.value = '';
@@ -275,6 +296,10 @@ export function PodMessageComposer({
 
   const handleStartRecording = async () => {
     setComposerError(null);
+    if (!mediaUploadConfigured) {
+      setComposerError('Voice notes are temporarily unavailable right now. Please try again shortly.');
+      return;
+    }
     if (pendingImages.length > 0) {
       setComposerError('Send or remove selected images before recording a voice note.');
       return;
@@ -522,17 +547,17 @@ export function PodMessageComposer({
 
   if (!canPostToPod) {
     return (
-      <div className="px-4 py-3 border-t border-divider/60 bg-body/60 text-xs text-stoneWarm text-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="px-4 py-3 border-t border-divider/60 bg-body/60 text-xs text-stoneWarm text-center pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
         This Course Pod is archived. Reopen it to send new messages.
       </div>
     );
   }
 
   return (
-    <div className="px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-divider/60 bg-white space-y-2 shrink-0">
+    <div className="px-2.5 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-divider/60 bg-white space-y-2 shrink-0 min-w-0">
       {/* Edit Mode Banner */}
       {editingMessage ? (
-        <div className="px-3 py-2 rounded-2xl bg-oatSoft border border-divider/60 flex items-center justify-between gap-2 text-xs">
+        <div className="px-3 py-2 rounded-2xl bg-oatSoft border border-divider/60 flex items-center justify-between gap-2 text-xs min-w-0">
           <div className="min-w-0 flex items-center gap-2">
             <Pencil size={12} className="text-wine shrink-0" aria-hidden="true" />
             <span className="font-semibold text-ink shrink-0">Editing message</span>
@@ -551,16 +576,14 @@ export function PodMessageComposer({
           </button>
         </div>
       ) : replyTarget ? (
-        <div className="px-3 py-2 rounded-2xl bg-body border border-divider/60 flex items-center justify-between gap-2 text-xs">
+        <div className="px-3 py-2 rounded-2xl bg-body border border-divider/60 flex items-center justify-between gap-2 text-xs min-w-0">
           <div className="min-w-0 flex items-center gap-2">
             <Reply size={12} className="text-wine shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
+            <div className="min-w-0 truncate">
               <span className="font-semibold text-wine">
                 Replying to {replyTarget.sender.firstName}:{' '}
               </span>
-              <span className="text-slateWarm truncate">
-                {formatReplyTargetSnippet(replyTarget)}
-              </span>
+              <span className="text-slateWarm">{formatReplyTargetSnippet(replyTarget)}</span>
             </div>
           </div>
           <button
@@ -580,7 +603,7 @@ export function PodMessageComposer({
           role="alert"
           className="px-3 py-2 rounded-2xl bg-wineSoft/80 text-xs text-ink flex items-center justify-between gap-2"
         >
-          <span className="leading-snug">{composerError}</span>
+          <span className="leading-snug min-w-0 break-words">{composerError}</span>
           <button
             type="button"
             onClick={() => setComposerError(null)}
@@ -641,11 +664,11 @@ export function PodMessageComposer({
         <div
           role="status"
           aria-live="polite"
-          className="px-3.5 py-2.5 rounded-[22px] bg-wineSoft/75 border border-wine/20 flex flex-wrap items-center justify-between gap-2"
+          className="px-3 py-2 rounded-[22px] bg-wineSoft/75 border border-wine/20 flex flex-wrap items-center justify-between gap-2"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-wine animate-pulse motion-reduce:animate-none shrink-0" />
-            <span className="text-xs font-semibold text-ink">Recording voice note</span>
+            <span className="text-xs font-semibold text-ink">Recording</span>
             <span className="font-mono text-xs font-bold text-wine">
               {formatVoiceDuration(recordingSec)}
             </span>
@@ -670,7 +693,7 @@ export function PodMessageComposer({
           </div>
         </div>
       ) : voiceDraft ? (
-        <div className="px-3.5 py-2.5 rounded-[22px] bg-oatSoft border border-divider/70 space-y-2">
+        <div className="px-3 py-2.5 rounded-[22px] bg-oatSoft border border-divider/70 space-y-2">
           <audio
             ref={previewAudioRef}
             src={voiceDraft.previewUrl}
@@ -740,12 +763,12 @@ export function PodMessageComposer({
           ) : null}
         </div>
       ) : (
-        /* Main Compact AcadHub Message Composer */
+        /* Main Compact AcadHub Message Composer — Image & Voice Controls Always Accessible */
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="flex items-end gap-1.5 sm:gap-2 rounded-[24px] bg-body border border-divider/80 focus-within:border-wine/50 focus-within:bg-white px-2 py-1.5 transition-colors"
+          className="flex items-end gap-1 sm:gap-1.5 rounded-[24px] bg-body border border-divider/80 focus-within:border-wine/50 focus-within:bg-white px-1.5 sm:px-2 py-1.5 transition-colors min-w-0"
         >
-          {!editingMessage && mediaUploadConfigured ? (
+          {!editingMessage ? (
             <>
               <input
                 ref={imageInputRef}
@@ -759,12 +782,22 @@ export function PodMessageComposer({
               <button
                 type="button"
                 disabled={!isOnline || sending || pendingImages.length >= maxImagesPerMessage}
-                onClick={() => imageInputRef.current?.click()}
+                onClick={handleOpenImagePicker}
                 aria-label="Attach image"
                 title="Attach images (PNG, JPEG, WebP up to 5 MB)"
                 className="w-9 h-9 rounded-full inline-flex items-center justify-center text-slateWarm hover:text-wine hover:bg-oat/80 transition-colors cursor-pointer disabled:opacity-45 shrink-0"
               >
                 <ImagePlus size={18} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!isOnline || sending || pendingImages.length > 0}
+                onClick={() => void handleStartRecording()}
+                aria-label="Record voice note"
+                title="Record a voice note"
+                className="w-9 h-9 rounded-full inline-flex items-center justify-center text-slateWarm hover:text-wine hover:bg-oat/80 transition-colors cursor-pointer disabled:opacity-45 shrink-0"
+              >
+                <Mic size={18} aria-hidden="true" />
               </button>
             </>
           ) : null}
@@ -798,31 +831,15 @@ export function PodMessageComposer({
                     : `Message ${podName}...`
               }
               maxLength={MAX_POD_MESSAGE_LENGTH}
-              className="w-full py-2 px-1.5 bg-transparent text-xs sm:text-sm text-ink placeholder:text-stoneWarm focus:outline-none resize-none leading-snug max-h-[120px] overflow-y-auto"
+              className="w-full py-2 px-1.5 bg-transparent text-xs sm:text-sm text-ink placeholder:text-stoneWarm focus:outline-none resize-none leading-snug max-h-[112px] overflow-y-auto"
             />
           </div>
-
-          {!editingMessage &&
-          mediaUploadConfigured &&
-          draft.trim().length === 0 &&
-          pendingImages.length === 0 ? (
-            <button
-              type="button"
-              disabled={!isOnline || sending}
-              onClick={() => void handleStartRecording()}
-              aria-label="Record voice note"
-              title="Record a voice note"
-              className="w-9 h-9 rounded-full inline-flex items-center justify-center text-slateWarm hover:text-wine hover:bg-oat/80 transition-colors cursor-pointer disabled:opacity-45 shrink-0"
-            >
-              <Mic size={18} aria-hidden="true" />
-            </button>
-          ) : null}
 
           <button
             type="submit"
             disabled={!canSubmit}
             aria-label={editingMessage ? 'Save edited message' : 'Send message'}
-            className="min-h-[36px] min-w-[36px] px-3.5 sm:px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+            className="min-h-[36px] min-w-[36px] px-3 sm:px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
           >
             {sending ? (
               <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />

@@ -77,6 +77,37 @@ export function formatMessageDateLabel(iso: string, now: Date = new Date()): str
   });
 }
 
+export function formatInboxTimestamp(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const targetKey = toLocalDayKey(date);
+  if (targetKey === toLocalDayKey(now)) {
+    return formatMessageTimestamp(iso);
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (targetKey === toLocalDayKey(yesterday)) {
+    return 'Yesterday';
+  }
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+export function sortPodsForInbox<
+  T extends {
+    status: 'active' | 'inactive';
+    lastActivityAt: string;
+    latestMessage?: { createdAt: string } | null;
+  }
+>(pods: T[]): T[] {
+  return [...pods].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+    const aTime = Date.parse(a.latestMessage?.createdAt ?? a.lastActivityAt) || 0;
+    const bTime = Date.parse(b.latestMessage?.createdAt ?? b.lastActivityAt) || 0;
+    return bTime - aTime;
+  });
+}
+
 /**
  * Builds chronological chat entries with date separators and consecutive-sender
  * grouping (within 5 minutes on the same calendar day).
