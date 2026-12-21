@@ -21,6 +21,7 @@ import {
   podSharedNotes
 } from '../../database/schema';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { isVerifiedMaterialOwner } from '../library/library.service';
 import {
   ALLOWED_POD_FILE_EXTENSIONS,
   inspectAndValidatePodFileBuffer,
@@ -134,7 +135,7 @@ export class PodWorkspaceService {
       const uploadConfigured = this.podFilesStorage.isConfigured();
       return {
         items: rows.map((row) => {
-          const isOwner = row.uploadedBy === user.id;
+          const isOwner = isVerifiedMaterialOwner(row.uploadedBy, user.id);
           return {
             id: row.id,
             podId: row.podId,
@@ -281,7 +282,7 @@ export class PodWorkspaceService {
         throw new NotFoundException('Shared file not found in this pod.');
       }
 
-      if (options.requireOwner && fileRow.uploadedBy !== user.id) {
+      if (options.requireOwner && !isVerifiedMaterialOwner(fileRow.uploadedBy, user.id)) {
         throw new ForbiddenException(
           'Only the member who uploaded this file can download the original copy.'
         );
@@ -469,7 +470,7 @@ export class PodWorkspaceService {
           !row.r2ObjectKey.includes('..') &&
           !row.r2ObjectKey.startsWith('/');
         const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
-        const isOwner = row.uploadedBy !== null && row.uploadedBy === user.id;
+        const isOwner = isVerifiedMaterialOwner(row.uploadedBy, user.id);
         const streamablePdf = storageConfigured && hasValidKey && isPdf;
         const canDownloadOriginal = isOwner && streamablePdf;
         return {
@@ -632,7 +633,7 @@ export class PodWorkspaceService {
         !material.r2ObjectKey.includes('..') &&
         !material.r2ObjectKey.startsWith('/');
       const isPdf = material.mimeType.toLowerCase().includes('application/pdf');
-      const isOwner = material.uploadedBy !== null && material.uploadedBy === user.id;
+      const isOwner = isVerifiedMaterialOwner(material.uploadedBy, user.id);
       const streamablePdf = storageConfigured && hasValidKey && isPdf;
       const canDownloadOriginal = isOwner && streamablePdf;
       return {
