@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Plus, X } from 'lucide-react';
+import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { useSession } from '../../context/SessionContext';
 import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
@@ -86,8 +87,10 @@ export function PodsPartnersPage() {
   });
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Per-card quick action busy state (join/leave)
+  // Per-card quick action busy state (join/leave) and leave confirmation dialog
   const [busyPodId, setBusyPodId] = useState<string | null>(null);
+  const [leaveCandidate, setLeaveCandidate] = useState<LeavePodTarget | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // Keep default createCourseId synced to first enrolled course when available
   useEffect(() => {
@@ -106,7 +109,7 @@ export function PodsPartnersPage() {
   useEffect(() => {
     if (!isApiConfigured) {
       setPodsLoading(false);
-      setPodsError('API base URL (VITE_API_BASE_URL) is not configured.');
+      setPodsError('Course Pods are temporarily unavailable right now.');
       return;
     }
 
@@ -273,10 +276,27 @@ export function PodsPartnersPage() {
     }
   };
 
-  const handleLeavePod = async (pod: CoursePodSummary) => {
+  const handleRequestLeavePod = (pod: CoursePodSummary) => {
+    if (busyPodId || detailActionBusy) return;
+    setLeaveError(null);
+    setLeaveCandidate({
+      id: pod.id,
+      name: pod.name,
+      courseCode: pod.course.courseCode
+    });
+  };
+
+  const handleCancelLeavePod = () => {
+    if (busyPodId || detailActionBusy === 'leave') return;
+    setLeaveCandidate(null);
+    setLeaveError(null);
+  };
+
+  const handleConfirmLeavePod = async (pod: LeavePodTarget) => {
     if (busyPodId || detailActionBusy) return;
     setBusyPodId(pod.id);
     setDetailActionBusy('leave');
+    setLeaveError(null);
     setDetailError(null);
     try {
       await apiClient.leavePod(pod.id);
@@ -284,15 +304,26 @@ export function PodsPartnersPage() {
         setActivePodId(null);
         setPodDetail(null);
       }
+      setMyPods((prev) => prev.filter((item) => item.id !== pod.id));
+      setDiscoverPods((prev) =>
+        prev.map((item) =>
+          item.id === pod.id
+            ? {
+                ...item,
+                isMember: false,
+                myRole: null,
+                memberCount: Math.max(1, item.memberCount - 1),
+                isFull: false
+              }
+            : item
+        )
+      );
+      setLeaveCandidate(null);
       refreshPods();
       showToast(`Left ${pod.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
-      if (activePodId === pod.id) {
-        setDetailError(msg);
-      } else {
-        setPodsError(msg);
-      }
+      setLeaveError(msg);
       showToast(msg);
     } finally {
       setBusyPodId(null);
@@ -487,8 +518,7 @@ export function PodsPartnersPage() {
                           ) : null}
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
-                          {pod.memberCount}/{pod.maxMembers}{' '}
-                          {pod.memberCount === 1 ? 'member' : 'members'}
+                          {pod.memberCount}/{pod.maxMembers} members
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-ink">{pod.name}</h3>
@@ -508,7 +538,7 @@ export function PodsPartnersPage() {
                           <button
                             type="button"
                             disabled={busyPodId === pod.id}
-                            onClick={() => void handleLeavePod(pod)}
+                            onClick={() => handleRequestLeavePod(pod)}
                             className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             {busyPodId === pod.id ? 'Leaving...' : 'Leave'}
@@ -613,9 +643,7 @@ export function PodsPartnersPage() {
                         >
                           {pod.isFull
                             ? `Full (${pod.memberCount}/${pod.maxMembers})`
-                            : `${pod.memberCount}/${pod.maxMembers} ${
-                                pod.memberCount === 1 ? 'member' : 'members'
-                              }`}
+                            : `${pod.memberCount}/${pod.maxMembers} members`}
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-ink">{pod.name}</h3>
@@ -811,7 +839,7 @@ export function PodsPartnersPage() {
             </div>
 
             {createError ? (
-              <div role="alert" className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+              <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                 {createError}
               </div>
             ) : null}
@@ -959,13 +987,13 @@ export function PodsPartnersPage() {
             {detailLoading ? (
               <PodDetailSkeleton />
             ) : detailError && !podDetail ? (
-              <div role="alert" className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink">
+              <div role="alert" className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                 {detailError}
               </div>
             ) : podDetail ? (
               <>
                 {detailError ? (
-                  <div role="alert" className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+                  <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                     {detailError}
                   </div>
                 ) : null}
@@ -974,8 +1002,7 @@ export function PodsPartnersPage() {
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-semibold">
-                        {podDetail.memberCount}/{podDetail.maxMembers}{' '}
-                        {podDetail.memberCount === 1 ? 'member' : 'members'}
+                        {podDetail.memberCount}/{podDetail.maxMembers} members
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink font-semibold">
                         {podDetail.status === 'active' ? 'Active' : 'Archived'}
@@ -1089,7 +1116,7 @@ export function PodsPartnersPage() {
                         <button
                           type="button"
                           disabled={detailActionBusy === 'leave'}
-                          onClick={() => void handleLeavePod(podDetail)}
+                          onClick={() => handleRequestLeavePod(podDetail)}
                           className="px-5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           {detailActionBusy === 'leave' ? 'Leaving...' : 'Leave Pod'}
@@ -1239,6 +1266,14 @@ export function PodsPartnersPage() {
           </div>
         </div>
       ) : null}
+
+      <LeavePodConfirmDialog
+        pod={leaveCandidate}
+        submitting={detailActionBusy === 'leave'}
+        error={leaveError}
+        onCancel={handleCancelLeavePod}
+        onConfirm={(target) => void handleConfirmLeavePod(target)}
+      />
     </div>
   );
 }
