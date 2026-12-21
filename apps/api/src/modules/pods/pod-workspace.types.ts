@@ -228,6 +228,35 @@ export interface DeleteWorkspaceResourceResponse {
   removed: boolean;
 }
 
+export interface PodSharedFileItem {
+  id: string;
+  podId: string;
+  title: string;
+  originalFilename: string;
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'text/plain';
+  fileSizeBytes: number;
+  description: string | null;
+  uploadedBy: PodAuthorSummary;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface ListPodFilesResponse {
+  items: PodSharedFileItem[];
+  uploadConfigured: boolean;
+  maxFileSizeBytes: number;
+  allowedExtensions: readonly string[];
+}
+
+export interface PodFileAccessResponse {
+  fileId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+}
+
 export class CreatePodLinkRequestDto {
   @ApiProperty({ example: 'MIT 6.006 Recurrence Notes' })
   title!: string;

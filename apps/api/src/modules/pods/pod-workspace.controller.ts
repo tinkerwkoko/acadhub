@@ -1,16 +1,20 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
   Query,
+  Req,
   UseGuards
 } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -52,10 +56,13 @@ import {
   type CreatePodLinkInput,
   type CreatePodNoteInput,
   type DeleteWorkspaceResourceResponse,
+  type ListPodFilesResponse,
   type ListPodMaterialsResponse,
   type ListPodMessagesQuery,
   type ListPodMessagesResponse,
+  type PodFileAccessResponse,
   type PodMessageItem,
+  type PodSharedFileItem,
   type PodSharedLinkItem,
   type PodSharedMaterialItem,
   type PodSharedNoteItem,
@@ -72,6 +79,95 @@ import { podIdParamSchema } from './pods.types';
 @Controller('pods/:podId')
 export class PodWorkspaceController {
   constructor(private readonly workspaceService: PodWorkspaceService) {}
+
+  // --- Pod-Restricted File Uploads & Sharing (Current Members Only) ---
+
+  @Get('files')
+  @ApiOperation({
+    summary: 'List private files uploaded into a Course Pod (members only)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Pod shared files and upload policy.' })
+  listFiles(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string
+  ): Promise<ListPodFilesResponse> {
+    return this.workspaceService.listFiles(user, podId);
+  }
+
+  @Post('files')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Upload a private study file into a Course Pod (active members only, max 10 MB)',
+    description:
+      'Accepts binary application/octet-stream with X-AcadHub-Filename header (URI-encoded). Validates magic bytes server-side (PDF, PNG, JPEG, WebP, plain text) and stores privately per pod.'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiCreatedResponse({ description: 'Uploaded pod file metadata.' })
+  uploadFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Req() request: FastifyRequest,
+    @Headers('x-acadhub-filename') rawFilenameHeader?: string,
+    @Headers('x-acadhub-title') rawTitleHeader?: string,
+    @Headers('x-acadhub-description') rawDescHeader?: string
+  ): Promise<PodSharedFileItem> {
+    const rawBody = request.body;
+    if (!Buffer.isBuffer(rawBody)) {
+      throw new BadRequestException(
+        'Send the file as binary application/octet-stream with an X-AcadHub-Filename header.'
+      );
+    }
+
+    const safeDecode = (val: string | undefined): string | undefined => {
+      if (!val) return undefined;
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    };
+
+    return this.workspaceService.uploadFile(user, podId, {
+      buffer: rawBody,
+      rawFilename: safeDecode(rawFilenameHeader),
+      rawTitle: safeDecode(rawTitleHeader),
+      rawDescription: safeDecode(rawDescHeader)
+    });
+  }
+
+  @Get('files/:fileId/access')
+  @ApiOperation({
+    summary: 'Issue a short-lived signed download URL for a pod file (current members only)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'fileId', format: 'uuid' })
+  @ApiQuery({ name: 'download', required: false, type: String })
+  @ApiOkResponse({ description: 'Short-lived signed file access URL.' })
+  getFileAccessUrl(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('fileId', new ZodValidationPipe(workspaceResourceIdParamSchema)) fileId: string,
+    @Query('download') download?: string
+  ): Promise<PodFileAccessResponse> {
+    return this.workspaceService.getFileAccessUrl(user, podId, fileId, download !== '0');
+  }
+
+  @Delete('files/:fileId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete an uploaded pod file (uploader or pod leader only)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'fileId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Pod file removed.' })
+  deleteFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('fileId', new ZodValidationPipe(workspaceResourceIdParamSchema)) fileId: string
+  ): Promise<DeleteWorkspaceResourceResponse> {
+    return this.workspaceService.deleteFile(user, podId, fileId);
+  }
 
   // --- Shared Materials ---
 
