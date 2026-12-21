@@ -331,6 +331,7 @@ export class PodWorkspaceService {
           title: courseMaterials.title,
           kind: courseMaterials.kind,
           academicSession: courseMaterials.academicSession,
+          r2ObjectKey: courseMaterials.r2ObjectKey,
           mimeType: courseMaterials.mimeType,
           fileSizeBytes: courseMaterials.fileSizeBytes,
           offlineTtlDays: courseMaterials.offlineTtlDays,
@@ -350,24 +351,34 @@ export class PodWorkspaceService {
         sharedRows.map((row) => row.sharedBy)
       );
 
-      const items: PodSharedMaterialItem[] = sharedRows.map((row) => ({
-        id: row.id,
-        podId: row.podId,
-        materialId: row.materialId,
-        title: row.title,
-        kind: row.kind,
-        academicSession: row.academicSession,
-        mimeType: row.mimeType,
-        fileSizeBytes: Number(row.fileSizeBytes),
-        offlineTtlDays: row.offlineTtlDays,
-        downloadAvailable: false,
-        topicId: row.topicId,
-        topicTitle: row.topicTitle ?? null,
-        note: row.note,
-        sharedBy: authorMap.get(row.sharedBy) ?? fallbackAuthor(row.sharedBy),
-        canRemove: row.sharedBy === user.id || access.isCreator,
-        createdAt: toIsoString(row.createdAt)
-      }));
+      const storageConfigured = this.podFilesStorage.isConfigured();
+      const items: PodSharedMaterialItem[] = sharedRows.map((row) => {
+        const hasValidKey =
+          Boolean(row.r2ObjectKey?.trim()) &&
+          !row.r2ObjectKey.includes('..') &&
+          !row.r2ObjectKey.startsWith('/');
+        return {
+          id: row.id,
+          podId: row.podId,
+          materialId: row.materialId,
+          title: row.title,
+          kind: row.kind,
+          academicSession: row.academicSession,
+          mimeType: row.mimeType,
+          fileSizeBytes: Number(row.fileSizeBytes),
+          offlineTtlDays: row.offlineTtlDays,
+          downloadAvailable:
+            storageConfigured &&
+            hasValidKey &&
+            row.mimeType.toLowerCase().includes('application/pdf'),
+          topicId: row.topicId,
+          topicTitle: row.topicTitle ?? null,
+          note: row.note,
+          sharedBy: authorMap.get(row.sharedBy) ?? fallbackAuthor(row.sharedBy),
+          canRemove: row.sharedBy === user.id || access.isCreator,
+          createdAt: toIsoString(row.createdAt)
+        };
+      });
 
       const sharedMaterialIds = new Set(items.map((item) => item.materialId));
       const courseMaterialRows = await tx

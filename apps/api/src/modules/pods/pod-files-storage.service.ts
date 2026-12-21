@@ -11,7 +11,8 @@ import { API_ERROR_CODES } from '../../common/api-errors';
 import { API_ENV_CONFIG, type ApiEnvConfig } from '../../config/env';
 
 export const MAX_POD_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
-export const POD_FILE_SIGNED_URL_TTL_SECONDS = 300; // 5 minutes
+export const POD_FILE_SIGNED_URL_TTL_SECONDS = 300; // 5 minutes for explicit downloads & offline saves
+export const POD_FILE_INLINE_VIEW_TTL_SECONDS = 90; // 90 seconds for immediate in-app preview fetches
 export const ALLOWED_POD_FILE_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt'] as const;
 
 export type VerifiedPodFileMimeType =
@@ -182,7 +183,19 @@ export function inspectAndValidatePodFileBuffer(
 export class PodFilesStorageService {
   private readonly logger = new Logger(PodFilesStorageService.name);
 
-  constructor(@Inject(API_ENV_CONFIG) private readonly config: ApiEnvConfig) {}
+  constructor(@Inject(API_ENV_CONFIG) private readonly config: ApiEnvConfig) {
+    if (this.config.nodeEnv !== 'test') {
+      if (this.isConfigured()) {
+        this.logger.log(
+          `Private R2 media storage enabled (proxy origin: ${this.config.mediaStorage!.baseUrl}).`
+        );
+      } else {
+        this.logger.warn(
+          'Private R2 media storage is not configured; pod file uploads and offline material downloads will fail closed with HTTP 503.'
+        );
+      }
+    }
+  }
 
   isConfigured(): boolean {
     return Boolean(this.config.mediaStorage?.baseUrl && this.config.mediaStorage?.signingSecret);
@@ -278,9 +291,13 @@ export class PodFilesStorageService {
     objectKey: string;
     filename: string;
     download?: boolean;
+    ttlSeconds?: number;
   }): { url: string; expiresAt: string } {
     const { baseUrl } = this.requireStorageConfig();
-    const exp = Math.floor(Date.now() / 1000) + POD_FILE_SIGNED_URL_TTL_SECONDS;
+    const ttl =
+      params.ttlSeconds ??
+      (params.download === false ? POD_FILE_INLINE_VIEW_TTL_SECONDS : POD_FILE_SIGNED_URL_TTL_SECONDS);
+    const exp = Math.floor(Date.now() / 1000) + ttl;
     const token = this.signPayload(`${params.objectKey}:${exp}`);
     const encodedKey = encodeURIComponent(params.objectKey);
     const search = new URLSearchParams({
