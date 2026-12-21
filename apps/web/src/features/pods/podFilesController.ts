@@ -37,6 +37,17 @@ export function shouldEnablePodFileUploads(params: {
   return params.canPostToPod && params.uploadConfigured;
 }
 
+export type PodViewerEscapeAction = 'exit_fullscreen' | 'close_viewer';
+
+/**
+ * Resolves the Escape-key action for the in-app pod file viewer:
+ * exits full-screen mode first while keeping the document open, or closes
+ * the viewer when already in the normal modal layout.
+ */
+export function resolvePodViewerEscapeAction(isFullScreen: boolean): PodViewerEscapeAction {
+  return isFullScreen ? 'exit_fullscreen' : 'close_viewer';
+}
+
 export function classifyPodFileViewerKind(mimeType: string): PodFileViewerKind {
   const normalized = mimeType.trim().toLowerCase();
   if (normalized === 'application/pdf' || normalized.includes('application/pdf')) {
