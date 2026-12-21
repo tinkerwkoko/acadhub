@@ -436,7 +436,7 @@ export function OnboardingPage() {
             </div>
 
             {institutionsError ? (
-              <div className="p-4 rounded-2xl bg-wineSoft/70 border border-wine/30 flex items-center justify-between gap-3">
+              <div role="alert" className="p-4 rounded-2xl bg-oatSoft border border-wine/25 flex items-center justify-between gap-3">
                 <p className="text-xs text-ink font-medium">{institutionsError}</p>
                 <button
                   type="button"
@@ -531,7 +531,7 @@ export function OnboardingPage() {
             <fieldset className="border-0 p-0 m-0 min-w-0">
               <legend className="block text-xs font-semibold text-ink mb-2">Programme</legend>
               {programmesError ? (
-                <div className="p-3 rounded-xl bg-wineSoft/70 flex items-center justify-between gap-3 text-xs">
+                <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 flex items-center justify-between gap-3 text-xs">
                   <span className="text-ink">{programmesError}</span>
                   <button
                     type="button"

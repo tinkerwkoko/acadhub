@@ -951,8 +951,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (!isApiConfigured) {
         return {
           ok: false,
-          error: 'API base URL (VITE_API_BASE_URL) is not configured.',
-          messages: ['API base URL (VITE_API_BASE_URL) is not configured.']
+          error: 'Unable to reach the AcadHub server right now. Please refresh or try again shortly.',
+          messages: ['Unable to reach the AcadHub server right now. Please refresh or try again shortly.']
         };
       }
       if (coordinator.isRecoveryActive()) {
