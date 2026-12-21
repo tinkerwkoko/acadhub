@@ -54,8 +54,8 @@ export function PublicLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
       <header className="sticky top-0 z-40 w-full bg-body/95 border-b border-divider/60 shadow-[0_2px_14px_-4px_rgba(29,25,23,0.05)]">
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 py-4 sm:py-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-8 lg:px-12 xl:px-16 py-3.5 sm:py-5 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -87,11 +87,11 @@ export function PublicLayout() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {isAuthenticated ? (
               <Link
                 to="/app"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 sm:px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 sm:px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm whitespace-nowrap"
               >
                 <span>Dashboard</span>
                 <ArrowRight size={14} aria-hidden="true" />
@@ -106,9 +106,10 @@ export function PublicLayout() {
                 </Link>
                 <Link
                   to="/auth/signup"
-                  className="inline-flex items-center min-h-[40px] px-4 sm:px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm whitespace-nowrap"
+                  className="inline-flex items-center min-h-[40px] px-3 sm:px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm whitespace-nowrap"
                 >
-                  Get started free
+                  <span className="hidden min-[360px]:inline">Get started free</span>
+                  <span className="min-[360px]:hidden">Get started</span>
                 </Link>
               </>
             )}

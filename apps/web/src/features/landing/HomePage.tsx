@@ -319,7 +319,7 @@ export function HomePage() {
                 <div>
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-lg font-bold text-ink">Student Plus</h3>
-                    <span className="px-3 py-1 rounded-full bg-oat text-slateWarm text-xs font-semibold">Post-Pilot Plan</span>
+                    <span className="px-3 py-1 rounded-full bg-oat text-slateWarm text-xs font-semibold">Monthly Plan</span>
                   </div>
                   <p className="mt-4 font-serif text-4xl font-semibold text-ink">
                     ₦500 <span className="text-sm font-sans font-normal text-slateWarm">/ month</span>
