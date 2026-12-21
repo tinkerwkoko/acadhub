@@ -12,7 +12,7 @@ Monorepo using npm workspaces (`apps/*`, `packages/*`):
 - **`apps/web`** — React + TypeScript + Vite PWA frontend deployed on Cloudflare Workers.
 - **`apps/api`** — NestJS 11 + Fastify 5 + Drizzle ORM + `pg` REST API (`/api/v1`) deployed on Render.
 - **`packages/shared`** — Shared constants, validation schemas, and utilities consumed by `web` and `api`.
-- **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0012`+) and RLS policies.
+- **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0015`+) and RLS policies.
 - **`supabase/functions/`** — Legacy Edge Functions being progressively replaced by NestJS API modules.
 - **`docs/product-roadmap.md`** — Single master product & engineering roadmap.
 - **`docs/deployment-rollback-and-recovery.md`** — Deployment, rollback, rate-limiting, and recovery runbook.
@@ -52,12 +52,12 @@ Source of truth: [docs/product-roadmap.md](docs/product-roadmap.md).
 
 - **Phase 4 & 5 Product Modules (implement in order, backend + frontend per module):**
   1. **Module 1 (COMPLETED): Courses, Topics & Exam Timetable** — Live enrolled courses, syllabus topics, topic completion progress, and WAT exam timetable CRUD.
-  2. **Module 2 (IN PROGRESS): Study Timers, Sessions & Analytics** — Persistent `course_timers` (max 5 trigger + single active running timer), idempotent `study_sessions`, WAT (`Africa/Lagos`) analytics & streaks, and server-computed `profiles.study_tier` via `public.sync_my_study_tier()` (migration `0012`).
-  3. **Module 3 (NEXT): Course Materials, Protected PDF Library & Offline Reading (R2)** — `course_materials`, short-lived signed R2 URLs, genuine IndexedDB PDF blob caching with 60-day TTL, `material_reports`, and complete pod/course offline reading.
-  4. **Module 4: Course Pod Group Messaging** — Atomic `chat_threads` (`kind = 'pod'`) creation, cursor-paginated text + quote-reply chat, member-only RLS, disable fake voice notes, Active/Archived pod filter.
+  2. **Module 2 (COMPLETED): Study Timers, Sessions & Analytics** — Persistent `course_timers` (max 5 trigger, scheduled study blocks, concurrency-safe `btree_gist` overlap exclusion constraint, stopwatch-first UI + Teams-style `StudyTimePicker` in PRs #46 & #51, migrations `0012`–`0014`), idempotent `study_sessions`, WAT (`Africa/Lagos`) analytics & streaks, and server-computed `profiles.study_tier` via `public.sync_my_study_tier()`.
+  3. **Module 3 (COMPLETED): Course Materials, Protected PDF Library & Offline Reading (R2)** — Private R2 proxy & streaming, protected in-app `<WatermarkedPdfReader>` & `<LibraryMaterialViewerModal>`, user-scoped IndexedDB offline reading with 60-day TTL & online reconciliation, pod file sharing & full-screen viewer (PRs #47–#48), and strict uploader-only original download enforcement + fail-closed non-owner UI hiding (PRs #49 & #52).
+  4. **Module 4 (IN PROGRESS): Course Pod Group Messaging** — Redesigned responsive AcadHub composer, text messaging with pagination & idempotency (`client_mutation_id`), private R2 voice notes & image attachments (`chat_message_attachments`, migration `0015`), cross-window quoted-message jump (`aroundMessageId`), owner-only edit/delete with soft-delete tombstones, live `MessagesPage` Pod inbox (removing simulated voice notes), and Active/Archived `My Pods` filter. (Do not mark completed until CI and staging acceptance pass.)
   5. **Module 5: 1-to-1 Study Partner Matching & Partner DMs** — Separate from Course Pods; deterministic compatibility scoring, cohort privacy threshold (>= 4), 7-day request expiry, `user_blocks`, atomic `partner_dm` threads, retire legacy `match-partners` Edge Function.
   6. **Module 6: Shared Course Bank, Topic Notes & Practice Quizzes** — `shared_topic_notes` with citations, `shared_quiz_questions` (Study/Exam mode), `quiz_question_flags` (existing 3-flag auto-hide trigger).
-  7. **Module 7: Administration, Moderation & Account Lifecycle** — Scoped Course Rep ops (`role_assignments`, `audit_logs`), NestJS account deletion, feature-flagged post-pilot Paystack billing (`subscriptions`).
+  7. **Module 7: Administration, Moderation, Account Lifecycle & Post-Pilot Billing** — Scoped Course Rep ops (`role_assignments`, `audit_logs`), NestJS account deletion, moderated student contributions (deferred), feature-flagged post-pilot Paystack billing (`subscriptions`).
 
 ---
 
