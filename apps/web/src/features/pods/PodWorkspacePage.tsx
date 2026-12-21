@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Crown,
+  Download,
   ExternalLink,
   FileText,
   LayoutGrid,
@@ -21,10 +22,12 @@ import {
   Share2,
   StickyNote,
   Trash2,
+  Upload,
   UserMinus,
   Users,
   X
 } from 'lucide-react';
+import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { PodDetailSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
@@ -34,6 +37,7 @@ import {
   type CoursePodDetail,
   type PodAvailableCourseMaterial,
   type PodMessageItem,
+  type PodSharedFileItem,
   type PodSharedLinkItem,
   type PodSharedMaterialItem,
   type PodSharedNoteItem,
@@ -153,6 +157,8 @@ export function PodWorkspacePage() {
     null
   );
   const [membershipError, setMembershipError] = useState<string | null>(null);
+  const [leaveDialogTarget, setLeaveDialogTarget] = useState<LeavePodTarget | null>(null);
+  const [leaveDialogError, setLeaveDialogError] = useState<string | null>(null);
   const [editingPod, setEditingPod] = useState(false);
   const [editPodForm, setEditPodForm] = useState<EditPodFormState>({
     name: '',
@@ -165,10 +171,23 @@ export function PodWorkspacePage() {
   // Workspace resources (members only)
   const [resourcesLoading, setResourcesLoading] = useState(false);
   const [resourcesError, setResourcesError] = useState<string | null>(null);
+  const [podFiles, setPodFiles] = useState<PodSharedFileItem[]>([]);
+  const [fileUploadConfigured, setFileUploadConfigured] = useState(true);
+  const [maxUploadBytes, setMaxUploadBytes] = useState(10 * 1024 * 1024);
   const [sharedMaterials, setSharedMaterials] = useState<PodSharedMaterialItem[]>([]);
   const [availableMaterials, setAvailableMaterials] = useState<PodAvailableCourseMaterial[]>([]);
   const [links, setLinks] = useState<PodSharedLinkItem[]>([]);
   const [notes, setNotes] = useState<PodSharedNoteItem[]>([]);
+
+  // Pod-only file upload state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileTitle, setFileTitle] = useState('');
+  const [fileDescription, setFileDescription] = useState('');
+  const [fileUploadProgress, setFileUploadProgress] = useState<number | null>(null);
+  const [fileUploadError, setFileUploadError] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
 
   // Share material form
   const [selectedMaterialId, setSelectedMaterialId] = useState('');
@@ -261,12 +280,16 @@ export function PodWorkspacePage() {
       setResourcesLoading(true);
       setResourcesError(null);
       try {
-        const [materialsRes, linksRes, notesRes] = await Promise.all([
+        const [filesRes, materialsRes, linksRes, notesRes] = await Promise.all([
+          apiClient.fetchPodFiles(podId, signal),
           apiClient.fetchPodMaterials(podId, signal),
           apiClient.fetchPodLinks(podId, signal),
           apiClient.fetchPodNotes(podId, signal)
         ]);
         if (signal?.aborted) return;
+        setPodFiles(filesRes.items);
+        setFileUploadConfigured(filesRes.uploadConfigured);
+        setMaxUploadBytes(filesRes.maxFileSizeBytes);
         setSharedMaterials(materialsRes.items);
         setAvailableMaterials(materialsRes.availableCourseMaterials);
         setLinks(linksRes);
@@ -308,6 +331,7 @@ export function PodWorkspacePage() {
 
   useEffect(() => {
     if (!pod?.isMember || !podId) {
+      setPodFiles([]);
       setSharedMaterials([]);
       setAvailableMaterials([]);
       setLinks([]);
@@ -417,21 +441,130 @@ export function PodWorkspacePage() {
     }
   };
 
-  const handleLeaveHere = async () => {
+  const handleRequestLeaveHere = () => {
+    if (!pod || membershipBusy) return;
+    setLeaveDialogError(null);
+    setLeaveDialogTarget({
+      id: pod.id,
+      name: pod.name,
+      courseCode: pod.course.courseCode
+    });
+  };
+
+  const handleConfirmLeaveHere = async (target: LeavePodTarget) => {
     if (!pod || membershipBusy) return;
     setMembershipBusy('leave');
+    setLeaveDialogError(null);
     setMembershipError(null);
     try {
-      await apiClient.leavePod(pod.id);
+      await apiClient.leavePod(target.id);
+      setLeaveDialogTarget(null);
       void refreshPods();
-      showToast(`Left ${pod.name}`);
+      showToast(`Left ${target.name}`);
       await loadPod();
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
-      setMembershipError(msg);
+      setLeaveDialogError(msg);
       showToast(msg);
     } finally {
       setMembershipBusy(null);
+    }
+  };
+
+  // --- Pod-Only File Upload & Access Handlers ---
+
+  const handleSelectPodFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    setFileUploadError(null);
+    setFileUploadProgress(null);
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size === 0) {
+      setFileUploadError('The selected file is empty. Please choose another file.');
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > maxUploadBytes) {
+      setFileUploadError(
+        `This file exceeds the ${formatBytesReadable(maxUploadBytes)} pod upload limit.`
+      );
+      setSelectedFile(null);
+      return;
+    }
+    setSelectedFile(file);
+    if (!fileTitle.trim()) {
+      setFileTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 140));
+    }
+  };
+
+  const handleCancelSelectedFile = () => {
+    if (uploadingFile) return;
+    setSelectedFile(null);
+    setFileTitle('');
+    setFileDescription('');
+    setFileUploadError(null);
+    setFileUploadProgress(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleUploadPodFile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!podId || !selectedFile || uploadingFile) return;
+    setUploadingFile(true);
+    setFileUploadError(null);
+    setFileUploadProgress(5);
+    try {
+      const uploaded = await apiClient.uploadPodFile(podId, {
+        file: selectedFile,
+        title: fileTitle.trim() || undefined,
+        description: fileDescription.trim() || undefined,
+        onProgress: (pct) => setFileUploadProgress(pct)
+      });
+      setPodFiles((prev) => [uploaded, ...prev]);
+      setSelectedFile(null);
+      setFileTitle('');
+      setFileDescription('');
+      setFileUploadProgress(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      showToast(`Shared "${uploaded.title}" with your pod`);
+    } catch (err) {
+      setFileUploadError(formatApiErrorForUi(err).error);
+      setFileUploadProgress(null);
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
+  const handleDownloadPodFile = async (file: PodSharedFileItem) => {
+    if (!podId || downloadingFileId) return;
+    setDownloadingFileId(file.id);
+    try {
+      const access = await apiClient.getPodFileAccessUrl(podId, file.id, true);
+      window.open(access.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setDownloadingFileId(null);
+    }
+  };
+
+  const handleDeletePodFile = async (file: PodSharedFileItem) => {
+    if (!podId || busyResourceId) return;
+    setBusyResourceId(file.id);
+    try {
+      await apiClient.deletePodFile(podId, file.id);
+      setPodFiles((prev) => prev.filter((item) => item.id !== file.id));
+      showToast(`Removed "${file.title}" from pod files`);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setBusyResourceId(null);
     }
   };
 
@@ -824,8 +957,8 @@ export function PodWorkspacePage() {
                 <span className="px-3 py-1 rounded-full bg-oat text-slateWarm text-xs font-semibold">
                   {pod.course.academicLevel} · {pod.course.semester === 'second' ? 'Second' : 'First'} Semester
                 </span>
-                <span className="px-3 py-1 rounded-full bg-white border border-divider text-ink text-xs font-semibold">
-                  {pod.memberCount}/{pod.maxMembers} {pod.memberCount === 1 ? 'member' : 'members'}
+                <span className="px-3 py-1 rounded-full bg-white border border-divider/60 text-ink text-xs font-semibold">
+                  {pod.memberCount}/{pod.maxMembers} members
                 </span>
                 {pod.status === 'inactive' ? (
                   <span className="px-3 py-1 rounded-full bg-oat text-stoneWarm text-xs font-semibold">
@@ -874,8 +1007,8 @@ export function PodWorkspacePage() {
                 <button
                   type="button"
                   disabled={membershipBusy !== null}
-                  onClick={() => void handleLeaveHere()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  onClick={handleRequestLeaveHere}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   <LogOut size={13} aria-hidden="true" />
                   <span>{membershipBusy === 'leave' ? 'Leaving...' : 'Leave Pod'}</span>
@@ -906,7 +1039,7 @@ export function PodWorkspacePage() {
           </div>
 
           {membershipError ? (
-            <div role="alert" className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+            <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
               {membershipError}
             </div>
           ) : null}
@@ -922,7 +1055,7 @@ export function PodWorkspacePage() {
         {WORKSPACE_TABS.map(({ key, label, icon: Icon }) => {
           const badge =
             key === 'materials' && pod.isMember
-              ? sharedMaterials.length
+              ? podFiles.length + sharedMaterials.length
               : key === 'links' && pod.isMember
                 ? links.length
                 : key === 'notes' && pod.isMember
@@ -1121,7 +1254,7 @@ export function PodWorkspacePage() {
                     >
                       <FileText size={15} className="text-wine" aria-hidden="true" />
                       <p className="font-serif text-2xl font-semibold text-ink">
-                        {sharedMaterials.length}
+                        {podFiles.length + sharedMaterials.length}
                       </p>
                       <p className="text-xs text-slateWarm">Shared Materials</p>
                     </button>
@@ -1192,13 +1325,13 @@ export function PodWorkspacePage() {
         </div>
       ) : null}
 
-      {/* TAB 2: MATERIALS (Authorized Course Materials Only — Zero Device PDF Uploads) */}
+      {/* TAB 2: MATERIALS (Pod-Only Private File Sharing + Authorized Course Materials) */}
       {activeTab === 'materials' && pod.isMember ? (
         <div className="space-y-6">
           {resourcesError ? (
             <div
               role="alert"
-              className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
+              className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3"
             >
               <span>{resourcesError}</span>
               <button
@@ -1210,6 +1343,271 @@ export function PodWorkspacePage() {
               </button>
             </div>
           ) : null}
+
+          {/* Pod-Restricted Private File Upload */}
+          {canPostToPod ? (
+            <div className="card-float p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Upload size={15} className="text-wine" aria-hidden="true" />
+                    <h2 className="text-sm font-bold text-ink">Share a File with This Pod</h2>
+                  </div>
+                  <p className="text-xs text-slateWarm leading-relaxed">
+                    Files uploaded here are private to current members of {pod.name}. Supports PDF, PNG, JPEG, WebP, and plain text (.txt) up to {formatBytesReadable(maxUploadBytes)}.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-oat text-stoneWarm text-[11px] font-semibold">
+                  <Lock size={11} aria-hidden="true" />
+                  <span>Pod members only</span>
+                </span>
+              </div>
+
+              {!fileUploadConfigured ? (
+                <div className="p-4 rounded-xl bg-body text-xs text-slateWarm leading-relaxed">
+                  Direct pod file uploads are temporarily unavailable right now. You can still share study links, pod notes, and course materials below.
+                </div>
+              ) : (
+                <form onSubmit={(e) => void handleUploadPodFile(e)} className="space-y-4">
+                  <input
+                    ref={fileInputRef}
+                    id="pod-file-upload-input"
+                    name="podFile"
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.txt"
+                    onChange={handleSelectPodFile}
+                    className="sr-only"
+                  />
+
+                  {!selectedFile ? (
+                    <div className="p-5 rounded-2xl bg-body border border-dashed border-divider flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-ink">
+                          Choose a study file from your device
+                        </p>
+                        <p className="text-[11px] text-stoneWarm">
+                          PDF, PNG, JPEG, WebP, or TXT · Max {formatBytesReadable(maxUploadBytes)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                      >
+                        <Upload size={14} aria-hidden="true" />
+                        <span>Share File</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-body space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
+                            <FileText size={16} aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-ink truncate">
+                              {selectedFile.name}
+                            </p>
+                            <p className="text-[11px] text-stoneWarm">
+                              {formatBytesReadable(selectedFile.size)}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={uploadingFile}
+                          onClick={handleCancelSelectedFile}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <X size={12} aria-hidden="true" />
+                          <span>Cancel</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="pod-file-title"
+                            className="block text-xs font-semibold text-ink mb-1"
+                          >
+                            Display Title
+                          </label>
+                          <input
+                            id="pod-file-title"
+                            name="fileTitle"
+                            type="text"
+                            value={fileTitle}
+                            onChange={(e) => setFileTitle(e.target.value)}
+                            maxLength={140}
+                            placeholder="e.g. Week 5 Worked Solutions"
+                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="pod-file-desc"
+                            className="block text-xs font-semibold text-ink mb-1"
+                          >
+                            Short Note (Optional)
+                          </label>
+                          <input
+                            id="pod-file-desc"
+                            name="fileDescription"
+                            type="text"
+                            value={fileDescription}
+                            onChange={(e) => setFileDescription(e.target.value)}
+                            maxLength={400}
+                            placeholder="What should members focus on?"
+                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
+                          />
+                        </div>
+                      </div>
+
+                      {fileUploadProgress !== null ? (
+                        <div className="space-y-1.5" role="status" aria-live="polite">
+                          <div className="flex items-center justify-between text-[11px] text-slateWarm">
+                            <span>Uploading privately to {pod.name}...</span>
+                            <span className="font-mono font-semibold text-wine">
+                              {fileUploadProgress}%
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-oat overflow-hidden">
+                            <div
+                              className="h-full bg-wine rounded-full transition-all motion-reduce:transition-none"
+                              style={{ width: `${fileUploadProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={uploadingFile}
+                          onClick={handleCancelSelectedFile}
+                          className="min-h-[40px] px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={uploadingFile}
+                          className="inline-flex items-center gap-1.5 min-h-[40px] px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Upload size={13} aria-hidden="true" />
+                          <span>{uploadingFile ? 'Uploading...' : 'Upload to Pod'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {fileUploadError ? (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink"
+                    >
+                      {fileUploadError}
+                    </div>
+                  ) : null}
+                </form>
+              )}
+            </div>
+          ) : null}
+
+          {/* Uploaded Pod Files List */}
+          <div className="card-float p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-ink">
+                Pod Uploaded Files ({podFiles.length})
+              </h2>
+              <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+                Documents and diagrams uploaded privately by members of {pod.name}.
+              </p>
+            </div>
+
+            {resourcesLoading ? (
+              <div role="status" className="space-y-2.5">
+                {[1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-16 rounded-xl bg-body animate-pulse motion-reduce:animate-none"
+                  />
+                ))}
+              </div>
+            ) : podFiles.length > 0 ? (
+              <div className="space-y-3">
+                {podFiles.map((file) => {
+                  const isDownloading = downloadingFileId === file.id;
+                  const typeLabel =
+                    file.mimeType === 'application/pdf'
+                      ? 'PDF'
+                      : file.mimeType === 'text/plain'
+                        ? 'TXT'
+                        : 'Image';
+                  return (
+                    <div
+                      key={file.id}
+                      className="p-4 rounded-xl bg-body flex flex-wrap items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-divider/60 text-[11px] font-semibold text-slateWarm">
+                            {typeLabel}
+                          </span>
+                          <span className="text-[11px] text-stoneWarm">
+                            {formatBytesReadable(file.fileSizeBytes)}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-ink break-words">{file.title}</p>
+                        <p className="text-[11px] font-mono text-stoneWarm truncate">
+                          {file.originalFilename}
+                        </p>
+                        {file.description ? (
+                          <p className="text-xs text-slateWarm leading-relaxed">
+                            {file.description}
+                          </p>
+                        ) : null}
+                        <p className="text-[11px] text-stoneWarm">
+                          Shared by {file.uploadedBy.fullName} · {formatShortDate(file.createdAt)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isDownloading}
+                          onClick={() => void handleDownloadPodFile(file)}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Download size={12} aria-hidden="true" />
+                          <span>{isDownloading ? 'Opening...' : 'Download'}</span>
+                        </button>
+                        {file.canDelete ? (
+                          <button
+                            type="button"
+                            disabled={busyResourceId === file.id}
+                            onClick={() => void handleDeletePodFile(file)}
+                            aria-label={`Delete uploaded file ${file.title}`}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white border border-divider/60 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 size={12} aria-hidden="true" />
+                            <span>Remove</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-6 rounded-2xl bg-body text-center space-y-1.5">
+                <p className="text-sm font-bold text-ink">No files uploaded to this pod yet</p>
+                <p className="text-xs text-slateWarm max-w-md mx-auto leading-relaxed">
+                  Share worked solutions, annotated diagrams, or revision sheets with your pod above.
+                </p>
+              </div>
+            )}
+          </div>
 
           {canPostToPod && shareableMaterials.length > 0 ? (
             <form onSubmit={(e) => void handleShareMaterial(e)} className="card-float p-6 space-y-4">
@@ -2025,6 +2423,19 @@ export function PodWorkspacePage() {
           </div>
         </div>
       ) : null}
+
+      <LeavePodConfirmDialog
+        pod={leaveDialogTarget}
+        submitting={membershipBusy === 'leave'}
+        error={leaveDialogError}
+        onCancel={() => {
+          if (membershipBusy !== 'leave') {
+            setLeaveDialogTarget(null);
+            setLeaveDialogError(null);
+          }
+        }}
+        onConfirm={(target) => void handleConfirmLeaveHere(target)}
+      />
     </div>
   );
 }
