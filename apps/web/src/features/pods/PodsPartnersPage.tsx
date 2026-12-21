@@ -49,6 +49,7 @@ export function PodsPartnersPage() {
     [setSearchParams]
   );
   const [courseFilter, setCourseFilter] = useState('');
+  const [myPodStatusFilter, setMyPodStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
   const [search, setSearch] = useState('');
 
   // Live Course Pods data from NestJS API
@@ -178,10 +179,16 @@ export function PodsPartnersPage() {
     return () => controller.abort();
   }, [activePodId]);
 
-  const filteredMyPods = useMemo(
-    () => filterPodsForUi(myPods, { courseOfferingId: courseFilter }),
-    [myPods, courseFilter]
+  const archivedMyPodsCount = useMemo(
+    () => myPods.filter((p) => p.status === 'inactive').length,
+    [myPods]
   );
+
+  const filteredMyPods = useMemo(() => {
+    const byCourse = filterPodsForUi(myPods, { courseOfferingId: courseFilter });
+    if (myPodStatusFilter === 'all') return byCourse;
+    return byCourse.filter((pod) => pod.status === myPodStatusFilter);
+  }, [myPods, courseFilter, myPodStatusFilter]);
 
   const filteredDiscoverPods = useMemo(
     () => filterPodsForUi(discoverPods, { courseOfferingId: courseFilter, search }),
@@ -472,25 +479,57 @@ export function PodsPartnersPage() {
           <PodsGridSkeleton count={4} />
         ) : tab === 'mine' ? (
           <div className="space-y-5">
-            {enrolledCourses.length > 1 && myPods.length > 0 ? (
+            {myPods.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
-                    Course:
-                  </label>
-                  <select
-                    id="my-pods-course-filter"
-                    value={courseFilter}
-                    onChange={(e) => setCourseFilter(e.target.value)}
-                    className="px-3.5 py-2 rounded-full bg-white border border-divider text-xs text-ink"
-                  >
-                    <option value="">All enrolled courses</option>
-                    {enrolledCourses.map((c) => (
-                      <option key={c.courseOfferingId} value={c.courseOfferingId}>
-                        {c.courseCode} · {c.title}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {enrolledCourses.length > 1 ? (
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
+                        Course:
+                      </label>
+                      <select
+                        id="my-pods-course-filter"
+                        value={courseFilter}
+                        onChange={(e) => setCourseFilter(e.target.value)}
+                        className="px-3.5 py-2 rounded-full bg-white border border-divider text-xs text-ink"
+                      >
+                        <option value="">All enrolled courses</option>
+                        {enrolledCourses.map((c) => (
+                          <option key={c.courseOfferingId} value={c.courseOfferingId}>
+                            {c.courseCode} · {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  {archivedMyPodsCount > 0 ? (
+                    <div
+                      className="inline-flex items-center gap-1 p-1 rounded-full bg-oat text-[11px] font-semibold"
+                      role="group"
+                      aria-label="Filter My Pods by status"
+                    >
+                      {(
+                        [
+                          { key: 'active', label: 'Active' },
+                          { key: 'inactive', label: `Archived (${archivedMyPodsCount})` },
+                          { key: 'all', label: 'All' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setMyPodStatusFilter(opt.key)}
+                          className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                            myPodStatusFilter === opt.key
+                              ? 'bg-wine text-white'
+                              : 'text-slateWarm hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <span className="text-xs text-slateWarm">Max 1 active pod per course each semester</span>
               </div>
@@ -551,6 +590,13 @@ export function PodsPartnersPage() {
                         >
                           {pod.isCreator ? 'Quick Edit' : 'Details'}
                         </button>
+                        <Link
+                          to={`/app/pods/${pod.id}?tab=messages`}
+                          state={{ fromTab: 'mine' }}
+                          className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold"
+                        >
+                          Open Chat
+                        </Link>
                         <Link
                           to={`/app/pods/${pod.id}`}
                           state={{ fromTab: 'mine' }}

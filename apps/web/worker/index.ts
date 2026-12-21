@@ -7,7 +7,12 @@ const ALLOWED_POD_CONTENT_TYPES = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',
-  'text/plain'
+  'text/plain',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav'
 ]);
 
 interface R2ObjectBodyLike {
@@ -68,7 +73,12 @@ async function verifyMediaToken(
 }
 
 function isSafePodObjectKey(objectKey: string): boolean {
-  return /^pods\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|png|jpg|webp|txt)$/i.test(objectKey);
+  return (
+    /^pods\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|png|jpg|webp|txt)$/i.test(objectKey) ||
+    /^pods\/[0-9a-f-]{36}\/messages\/[0-9a-f-]{36}\.(png|jpg|webp|webm|ogg|m4a|mp3|wav)$/i.test(
+      objectKey
+    )
+  );
 }
 
 function sanitizeAttachmentFilename(raw: string | null): string {

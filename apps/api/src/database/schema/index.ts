@@ -19,6 +19,7 @@ import {
 } from './enums';
 import { courseMaterials, studentTopicBookmarks, studentTopicNotes } from './library';
 import {
+  chatMessageAttachments,
   chatMessages,
   chatThreads,
   coursePodMembers,
@@ -34,6 +35,7 @@ import { courseTimers, studySessions } from './study';
 export {
   academicSemesterEnum,
   canonicalCourses,
+  chatMessageAttachments,
   chatMessages,
   chatThreads,
   courseMaterials,
@@ -81,6 +83,7 @@ export const databaseSchema = {
   coursePodMembers,
   chatThreads,
   chatMessages,
+  chatMessageAttachments,
   podSharedFiles,
   podSharedLinks,
   podSharedNotes,

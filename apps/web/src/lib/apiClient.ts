@@ -442,10 +442,38 @@ export interface ListPodMaterialsResponse {
   availableCourseMaterials: PodAvailableCourseMaterial[];
 }
 
+export interface PodMessageAttachmentItem {
+  id: string;
+  kind: 'image' | 'voice_note';
+  mimeType:
+    | 'image/png'
+    | 'image/jpeg'
+    | 'image/webp'
+    | 'audio/webm'
+    | 'audio/ogg'
+    | 'audio/mp4'
+    | 'audio/mpeg'
+    | 'audio/wav';
+  originalFilename: string;
+  fileSizeBytes: number;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  sortOrder: number;
+}
+
+export interface UploadedPodMessageMediaResponse extends PodMessageAttachmentItem {
+  podId: string;
+  createdAt: string;
+}
+
 export interface PodMessageReplySummary {
   id: string;
   senderName: string;
+  kind?: 'text' | 'voice_note' | 'image';
+  attachmentCount?: number;
   bodyPreview: string;
+  deleted?: boolean;
   unavailable?: boolean;
 }
 
@@ -453,10 +481,16 @@ export interface PodMessageItem {
   id: string;
   podId: string;
   threadId: string;
-  kind: 'text' | 'voice_note';
+  kind: 'text' | 'voice_note' | 'image';
   body: string;
+  attachments: PodMessageAttachmentItem[];
   sender: PodAuthorSummary;
   isMine: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  editedAt: string | null;
+  deletedAt: string | null;
+  isDeleted: boolean;
   replyTo: PodMessageReplySummary | null;
   createdAt: string;
 }
@@ -465,10 +499,16 @@ export interface ListPodMessagesResponse {
   threadId: string;
   items: PodMessageItem[];
   hasMoreOlder: boolean;
+  hasMoreNewer?: boolean;
   nextBeforeCursor: {
     createdAt: string;
     id: string;
   } | null;
+  mediaUploadConfigured?: boolean;
+  maxImageSizeBytes?: number;
+  maxVoiceSizeBytes?: number;
+  maxImagesPerMessage?: number;
+  maxVoiceDurationSec?: number;
 }
 
 export interface PodSharedFileItem {
@@ -1541,13 +1581,203 @@ export function createApiClient(deps: ApiClientDeps) {
 
     sendPodMessage(
       podId: string,
-      payload: { body: string; replyToMessageId?: string | null }
+      payload: {
+        body?: string;
+        replyToMessageId?: string | null;
+        attachmentIds?: string[];
+        clientMutationId?: string | null;
+      }
     ): Promise<PodMessageItem> {
       return request<PodMessageItem>(`/api/v1/pods/${encodeURIComponent(podId)}/messages`, {
         method: 'POST',
         auth: true,
         body: payload
       });
+    },
+
+    editPodMessage(
+      podId: string,
+      messageId: string,
+      payload: { body: string }
+    ): Promise<PodMessageItem> {
+      return request<PodMessageItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodMessage(podId: string, messageId: string): Promise<PodMessageItem> {
+      return request<PodMessageItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async uploadPodMessageMedia(
+      podId: string,
+      payload: {
+        file: Blob;
+        filename: string;
+        mediaKind: 'image' | 'voice_note';
+        durationSec?: number | null;
+        width?: number | null;
+        height?: number | null;
+        onProgress?: (percent: number) => void;
+      }
+    ): Promise<UploadedPodMessageMediaResponse> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+
+      const url = `${baseUrl}/api/v1/pods/${encodeURIComponent(podId)}/messages/media`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+        'X-AcadHub-Media-Kind': payload.mediaKind,
+        'X-AcadHub-Filename': encodeURIComponent(payload.filename)
+      };
+      if (typeof payload.durationSec === 'number' && Number.isFinite(payload.durationSec)) {
+        headers['X-AcadHub-Duration-Sec'] = String(Math.max(1, Math.round(payload.durationSec)));
+      }
+      if (typeof payload.width === 'number' && Number.isFinite(payload.width) && payload.width > 0) {
+        headers['X-AcadHub-Width'] = String(Math.round(payload.width));
+      }
+      if (typeof payload.height === 'number' && Number.isFinite(payload.height) && payload.height > 0) {
+        headers['X-AcadHub-Height'] = String(Math.round(payload.height));
+      }
+
+      if (typeof XMLHttpRequest !== 'undefined') {
+        return new Promise<UploadedPodMessageMediaResponse>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', url, true);
+          for (const [k, v] of Object.entries(headers)) {
+            xhr.setRequestHeader(k, v);
+          }
+
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+              payload.onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 0,
+                error: 'Network Error',
+                messages: ['Upload interrupted. Check your connection and try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.ontimeout = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 504,
+                error: 'Timeout',
+                messages: ['Upload timed out. Please try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.onload = () => {
+            let parsed: unknown = null;
+            try {
+              parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+            } catch {
+              parsed = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              payload.onProgress?.(100);
+              resolve(parsed as UploadedPodMessageMediaResponse);
+            } else {
+              const body = parsed as { error?: unknown; message?: unknown } | null;
+              const errorLabel =
+                typeof body?.error === 'string' && body.error
+                  ? body.error
+                  : xhr.statusText || (xhr.status >= 500 ? 'Server Error' : 'Request Error');
+              const messages = Array.isArray(body?.message)
+                ? body.message.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+                : typeof body?.message === 'string' && body.message.trim().length > 0
+                  ? [body.message.trim()]
+                  : [`Request failed with status ${xhr.status}.`];
+              reject(
+                new ApiClientError({
+                  statusCode: xhr.status || 500,
+                  error: errorLabel,
+                  messages: messages.length > 0 ? messages : [errorLabel]
+                })
+              );
+            }
+          };
+
+          xhr.timeout = 120_000;
+          xhr.send(payload.file);
+        });
+      }
+
+      const response = await executeFetch(
+        url,
+        {
+          method: 'POST',
+          headers,
+          body: payload.file
+        },
+        120_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      const parsed = await response.json();
+      payload.onProgress?.(100);
+      return parsed as UploadedPodMessageMediaResponse;
+    },
+
+    discardPodMessageMedia(
+      podId: string,
+      attachmentId: string
+    ): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/media/${encodeURIComponent(attachmentId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchPodMessageMediaResponse(
+      podId: string,
+      attachmentId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/media/${encodeURIComponent(attachmentId)}/stream`,
+        { signal, timeoutMs: 60_000 }
+      );
     },
 
     fetchPodFiles(podId: string, signal?: AbortSignal): Promise<ListPodFilesResponse> {

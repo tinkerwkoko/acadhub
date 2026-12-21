@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -19,9 +19,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Reply,
   Search,
-  Send,
   Share2,
   StickyNote,
   Trash2,
@@ -36,7 +34,7 @@ import {
   type LeavePodTarget
 } from '../../components/ConfirmDialog';
 import { PodFileViewerModal } from '../../components/PodFileViewerModal';
-import { PodMessagesSkeleton, PodWorkspaceSkeleton } from '../../components/Skeletons';
+import { PodWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
   ApiClientError,
@@ -44,14 +42,13 @@ import {
   isApiConfigured,
   type CoursePodDetail,
   type PodAvailableCourseMaterial,
-  type PodMessageItem,
-  type PodMessageReplySummary,
   type PodSharedFileItem,
   type PodSharedLinkItem,
   type PodSharedMaterialItem,
   type PodSharedNoteItem,
   type PodStatus
 } from '../../lib/apiClient';
+import { PodConversationPanel } from './PodConversationPanel';
 import {
   OfflineMaterialError,
   removeOfflineMaterialForUser,
@@ -141,17 +138,6 @@ export function validatePodNoteForm(input: {
   return { ok: true, title, content };
 }
 
-function formatMessageTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
 function formatHostname(rawUrl: string): string {
   try {
     return new URL(rawUrl).hostname.replace(/^www\./, '');
@@ -163,13 +149,24 @@ function formatHostname(rawUrl: string): string {
 export function PodWorkspacePage() {
   const { podId } = useParams();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { isAuthenticated, authLoading, profile, refreshPods, showToast } = useSession();
 
   const returnState = location.state as { fromTab?: 'mine' | 'discover' } | null;
   const backPath =
     returnState?.fromTab === 'discover' ? '/app/pods-partners?tab=discover' : '/app/pods-partners';
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTabKey>('overview');
+  const initialTabParam = searchParams.get('tab');
+  const initialTab: WorkspaceTabKey =
+    initialTabParam === 'materials' ||
+    initialTabParam === 'links' ||
+    initialTabParam === 'notes' ||
+    initialTabParam === 'messages' ||
+    initialTabParam === 'members'
+      ? initialTabParam
+      : 'overview';
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTabKey>(initialTab);
   const [pod, setPod] = useState<CoursePodDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
   const [notFound, setNotFound] = useState(false);
@@ -245,29 +242,7 @@ export function PodWorkspacePage() {
   const [editNoteTitle, setEditNoteTitle] = useState('');
   const [editNoteContent, setEditNoteContent] = useState('');
   const [busyResourceId, setBusyResourceId] = useState<string | null>(null);
-
-  // Persistent paginated pod messages
-  const [messages, setMessages] = useState<PodMessageItem[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
-  const [messagesError, setMessagesError] = useState<string | null>(null);
-  const [hasMoreOlder, setHasMoreOlder] = useState(false);
-  const [nextBeforeCursor, setNextBeforeCursor] = useState<{
-    createdAt: string;
-    id: string;
-  } | null>(null);
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const [messageInput, setMessageInput] = useState('');
-  const [replyTarget, setReplyTarget] = useState<PodMessageItem | null>(null);
-  const [sendingMessage, setSendingMessage] = useState(false);
-  const [sendMessageError, setSendMessageError] = useState<string | null>(null);
-  const [lastFailedDraft, setLastFailedDraft] = useState<string | null>(null);
-  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
-  const [jumpingQuoteId, setJumpingQuoteId] = useState<string | null>(null);
-
-  const messagesListRef = useRef<HTMLDivElement | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const messageItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const highlightTimeoutRef = useRef<number | null>(null);
+  const [recentMessageCount, setRecentMessageCount] = useState(0);
 
   const loadPod = useCallback(
     async (signal?: AbortSignal) => {
@@ -327,11 +302,12 @@ export function PodWorkspacePage() {
       setPodFilesOwnerUserId(null);
       setViewingFile(null);
       try {
-        const [filesRes, materialsRes, linksRes, notesRes] = await Promise.all([
+        const [filesRes, materialsRes, linksRes, notesRes, messagesRes] = await Promise.all([
           apiClient.fetchPodFiles(podId, signal),
           apiClient.fetchPodMaterials(podId, signal),
           apiClient.fetchPodLinks(podId, signal),
-          apiClient.fetchPodNotes(podId, signal)
+          apiClient.fetchPodNotes(podId, signal),
+          apiClient.fetchPodMessages(podId, { limit: 30, signal }).catch(() => null)
         ]);
         if (signal?.aborted) return;
         setPodFiles(filesRes.items);
@@ -342,6 +318,9 @@ export function PodWorkspacePage() {
         setAvailableMaterials(materialsRes.availableCourseMaterials);
         setLinks(linksRes);
         setNotes(notesRes);
+        if (messagesRes) {
+          setRecentMessageCount(messagesRes.items.length);
+        }
       } catch (err) {
         if (signal?.aborted) return;
         setPodFiles([]);
@@ -357,29 +336,6 @@ export function PodWorkspacePage() {
     [podId, pod?.isMember, profile.id]
   );
 
-  const loadInitialMessages = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!podId || !pod?.isMember || !isApiConfigured) return;
-      setMessagesLoading(true);
-      setMessagesError(null);
-      try {
-        const page = await apiClient.fetchPodMessages(podId, { limit: 30, signal });
-        if (signal?.aborted) return;
-        setMessages(page.items);
-        setHasMoreOlder(page.hasMoreOlder);
-        setNextBeforeCursor(page.nextBeforeCursor);
-      } catch (err) {
-        if (signal?.aborted) return;
-        setMessagesError(formatApiErrorForUi(err).error);
-      } finally {
-        if (!signal?.aborted) {
-          setMessagesLoading(false);
-        }
-      }
-    },
-    [podId, pod?.isMember]
-  );
-
   useEffect(() => {
     if (!pod?.isMember || !podId || !profile.id) {
       setPodFiles([]);
@@ -389,9 +345,7 @@ export function PodWorkspacePage() {
       setAvailableMaterials([]);
       setLinks([]);
       setNotes([]);
-      setMessages([]);
-      setHasMoreOlder(false);
-      setNextBeforeCursor(null);
+      setRecentMessageCount(0);
       if (pod && !pod.isMember && podId && profile.id) {
         void removeOfflineMaterialsByPrefix({
           userId: profile.id,
@@ -402,85 +356,8 @@ export function PodWorkspacePage() {
     }
     const controller = new AbortController();
     void loadWorkspaceResources(controller.signal);
-    void loadInitialMessages(controller.signal);
     return () => controller.abort();
-  }, [pod?.id, pod?.isMember, podId, profile.id, loadWorkspaceResources, loadInitialMessages]);
-
-  // Incremental polling for new messages while Messages tab is active (no full-page reload)
-  const latestMessageTimestamp = useMemo(
-    () => (messages.length > 0 ? messages[messages.length - 1]?.createdAt : undefined),
-    [messages]
-  );
-
-  useEffect(() => {
-    if (activeTab !== 'messages' || !pod?.isMember || !podId || !isApiConfigured) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      void apiClient
-        .fetchPodMessages(podId, {
-          limit: 30,
-          ...(latestMessageTimestamp ? { afterCreatedAt: latestMessageTimestamp } : {})
-        })
-        .then((page) => {
-          if (page.items.length === 0) return;
-          setMessages((prev) => {
-            const seen = new Set(prev.map((m) => m.id));
-            const fresh = page.items.filter((m) => !seen.has(m.id));
-            if (fresh.length === 0) return prev;
-            return [...prev, ...fresh];
-          });
-        })
-        .catch(() => {
-          // Silent background poll retry on next tick
-        });
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [activeTab, pod?.isMember, podId, latestMessageTimestamp]);
-
-  const handleLoadOlderMessages = useCallback(async () => {
-    if (!podId || !hasMoreOlder || !nextBeforeCursor || loadingOlder) return;
-    const container = messagesListRef.current;
-    const prevScrollHeight = container?.scrollHeight ?? 0;
-    const prevScrollTop = container?.scrollTop ?? 0;
-
-    setLoadingOlder(true);
-    setMessagesError(null);
-    try {
-      const older = await apiClient.fetchPodMessages(podId, {
-        limit: 30,
-        beforeCreatedAt: nextBeforeCursor.createdAt,
-        beforeId: nextBeforeCursor.id
-      });
-      setMessages((prev) => {
-        const seen = new Set(prev.map((m) => m.id));
-        const uniqueOlder = older.items.filter((m) => !seen.has(m.id));
-        return [...uniqueOlder, ...prev];
-      });
-      setHasMoreOlder(older.hasMoreOlder);
-      setNextBeforeCursor(older.nextBeforeCursor);
-
-      window.requestAnimationFrame(() => {
-        if (container) {
-          const delta = container.scrollHeight - prevScrollHeight;
-          container.scrollTop = prevScrollTop + delta;
-        }
-      });
-    } catch (err) {
-      setMessagesError(formatApiErrorForUi(err).error);
-    } finally {
-      setLoadingOlder(false);
-    }
-  }, [podId, hasMoreOlder, nextBeforeCursor, loadingOlder]);
-
-  const handleMessagesScroll = () => {
-    const container = messagesListRef.current;
-    if (!container || !hasMoreOlder || loadingOlder) return;
-    if (container.scrollTop <= 40) {
-      void handleLoadOlderMessages();
-    }
-  };
+  }, [pod?.id, pod?.isMember, podId, profile.id, loadWorkspaceResources]);
 
   const handleJoinHere = async () => {
     if (!pod || membershipBusy) return;
@@ -691,87 +568,6 @@ export function PodWorkspacePage() {
     } finally {
       setSavingOfflinePodFileId(null);
       setSavingOfflinePodProgress(0);
-    }
-  };
-
-  const scrollToAndHighlightMessage = useCallback((messageId: string) => {
-    const el = messageItemRefs.current.get(messageId);
-    if (!el) return false;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'center'
-    });
-    setHighlightedMessageId(messageId);
-    if (highlightTimeoutRef.current !== null) {
-      window.clearTimeout(highlightTimeoutRef.current);
-    }
-    highlightTimeoutRef.current = window.setTimeout(() => {
-      setHighlightedMessageId((curr) => (curr === messageId ? null : curr));
-    }, 2200);
-    return true;
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (highlightTimeoutRef.current !== null) {
-        window.clearTimeout(highlightTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const handleJumpToQuotedMessage = async (replyTo: PodMessageReplySummary) => {
-    if (!podId) return;
-    if (replyTo.unavailable) {
-      showToast('Original message is no longer available.');
-      return;
-    }
-
-    // Fast path: target message is already loaded in the current conversation view
-    if (scrollToAndHighlightMessage(replyTo.id)) {
-      return;
-    }
-
-    if (jumpingQuoteId) return;
-    setJumpingQuoteId(replyTo.id);
-    try {
-      const res = await apiClient.fetchPodMessages(podId, {
-        aroundMessageId: replyTo.id,
-        limit: 30
-      });
-      setMessages(res.items);
-      setHasMoreOlder(res.hasMoreOlder);
-      setNextBeforeCursor(res.nextBeforeCursor);
-
-      window.requestAnimationFrame(() => {
-        if (!scrollToAndHighlightMessage(replyTo.id)) {
-          showToast('Original message could not be located.');
-        }
-      });
-    } catch (err) {
-      if (err instanceof ApiClientError && err.statusCode === 404) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.replyTo?.id === replyTo.id
-              ? {
-                  ...m,
-                  replyTo: {
-                    ...m.replyTo,
-                    unavailable: true,
-                    bodyPreview: 'Original message is no longer available.'
-                  }
-                }
-              : m
-          )
-        );
-        showToast('Original message is no longer available.');
-      } else {
-        showToast(formatApiErrorForUi(err).error);
-      }
-    } finally {
-      setJumpingQuoteId(null);
     }
   };
 
@@ -1036,38 +832,6 @@ export function PodWorkspacePage() {
     } finally {
       setBusyResourceId(null);
     }
-  };
-
-  // --- Messaging handlers ---
-
-  const submitMessage = async (draftText: string) => {
-    const clean = draftText.trim();
-    if (!podId || !clean || sendingMessage) return;
-    setSendingMessage(true);
-    setSendMessageError(null);
-    setLastFailedDraft(null);
-    try {
-      const sent = await apiClient.sendPodMessage(podId, {
-        body: clean,
-        replyToMessageId: replyTarget?.id ?? null
-      });
-      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
-      setMessageInput('');
-      setReplyTarget(null);
-      window.requestAnimationFrame(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      });
-    } catch (err) {
-      setSendMessageError(formatApiErrorForUi(err).error);
-      setLastFailedDraft(clean);
-    } finally {
-      setSendingMessage(false);
-    }
-  };
-
-  const handleSendMessageForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    void submitMessage(messageInput);
   };
 
   if (loading) {
@@ -1477,7 +1241,7 @@ export function PodWorkspacePage() {
                     >
                       <MessageSquare size={15} className="text-wine" aria-hidden="true" />
                       <p className="font-serif text-2xl font-semibold text-ink">
-                        {messages.length}
+                        {recentMessageCount}
                       </p>
                       <p className="text-xs text-slateWarm">Recent Messages</p>
                     </button>
@@ -2420,236 +2184,18 @@ export function PodWorkspacePage() {
 
       {/* TAB 5: PERSISTENT PAGINATED POD CONVERSATION */}
       {activeTab === 'messages' && pod.isMember ? (
-        <div className="card-float overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-divider/70 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-ink">Pod Conversation</h2>
-              <p className="text-xs text-slateWarm">
-                Private to current members of {pod.name}. Scroll up to load earlier messages.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadInitialMessages()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {messagesError ? (
-            <div
-              role="alert"
-              className="mx-6 mt-4 p-3 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
-            >
-              <span>{messagesError}</span>
-              <button
-                type="button"
-                onClick={() => void loadInitialMessages()}
-                className="font-semibold text-wine underline cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          ) : null}
-
-          <div
-            ref={messagesListRef}
-            onScroll={handleMessagesScroll}
-            className="p-6 space-y-4 max-h-[520px] min-h-[320px] overflow-y-auto bg-body/50"
-          >
-            {hasMoreOlder ? (
-              <div className="text-center">
-                <button
-                  type="button"
-                  disabled={loadingOlder}
-                  onClick={() => void handleLoadOlderMessages()}
-                  className="px-4 py-1.5 rounded-full bg-white border border-divider hover:bg-oatSoft text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
-                >
-                  {loadingOlder ? 'Loading older messages...' : 'Load older messages'}
-                </button>
-              </div>
-            ) : null}
-
-            {messagesLoading ? (
-              <PodMessagesSkeleton />
-            ) : messages.length > 0 ? (
-              messages.map((msg) => {
-                const isHighlighted = highlightedMessageId === msg.id;
-                return (
-                <div
-                  key={msg.id}
-                  ref={(el) => {
-                    if (el) {
-                      messageItemRefs.current.set(msg.id, el);
-                    } else {
-                      messageItemRefs.current.delete(msg.id);
-                    }
-                  }}
-                  data-message-id={msg.id}
-                  className={`flex flex-col ${msg.isMine ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-3 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
-                      msg.isMine
-                        ? 'bg-wine text-white rounded-br-md'
-                        : 'bg-white border border-divider/70 text-ink rounded-bl-md'
-                    } ${
-                      isHighlighted
-                        ? 'ring-2 ring-wine ring-offset-2 ring-offset-body shadow-md'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3 text-[11px]">
-                      <span className={`font-bold ${msg.isMine ? 'text-white/95' : 'text-wine'}`}>
-                        {msg.isMine ? 'You' : msg.sender.fullName}
-                      </span>
-                      <span className={msg.isMine ? 'text-white/75' : 'text-stoneWarm'}>
-                        {formatMessageTime(msg.createdAt)}
-                      </span>
-                    </div>
-
-                    {msg.replyTo ? (
-                      <button
-                        type="button"
-                        disabled={jumpingQuoteId === msg.replyTo.id}
-                        onClick={() => void handleJumpToQuotedMessage(msg.replyTo!)}
-                        aria-label={
-                          msg.replyTo.unavailable
-                            ? 'Original message is no longer available'
-                            : `Jump to quoted message from ${msg.replyTo.senderName}`
-                        }
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 transition-colors cursor-pointer disabled:opacity-70 ${
-                          msg.isMine
-                            ? 'bg-white/15 hover:bg-white/25 border-white/60 text-white/90'
-                            : 'bg-body hover:bg-oatSoft border-wine/50 text-slateWarm'
-                        }`}
-                      >
-                        <p className="font-semibold flex items-center justify-between gap-2">
-                          <span>{msg.replyTo.senderName}</span>
-                          {jumpingQuoteId === msg.replyTo.id ? (
-                            <span className="text-[10px] opacity-80">Locating...</span>
-                          ) : null}
-                        </p>
-                        <p className="truncate">{msg.replyTo.bodyPreview}</p>
-                      </button>
-                    ) : null}
-
-                    <p className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
-                      {msg.body}
-                    </p>
-
-                    {canPostToPod ? (
-                      <div className="flex justify-end pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setReplyTarget(msg)}
-                          aria-label={`Reply to ${msg.sender.firstName}`}
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
-                            msg.isMine
-                              ? 'text-white/80 hover:text-white'
-                              : 'text-stoneWarm hover:text-wine'
-                          }`}
-                        >
-                          <Reply size={11} aria-hidden="true" />
-                          <span>Reply</span>
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                );
-              })
-            ) : (
-              <div className="py-12 text-center space-y-2">
-                <MessageSquare size={22} className="mx-auto text-stoneWarm" aria-hidden="true" />
-                <p className="text-sm font-bold text-ink">Start the pod conversation</p>
-                <p className="text-xs text-slateWarm max-w-sm mx-auto">
-                  Coordinate your next check-in, ask a syllabus question, or discuss a past paper below.
-                </p>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <div className="p-4 sm:p-5 border-t border-divider/70 bg-white space-y-2.5">
-            {replyTarget ? (
-              <div className="px-3 py-2 rounded-xl bg-body flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <span className="font-semibold text-wine">
-                    Replying to {replyTarget.sender.firstName}:{' '}
-                  </span>
-                  <span className="text-slateWarm truncate">{replyTarget.body.slice(0, 90)}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReplyTarget(null)}
-                  aria-label="Cancel reply"
-                  className="p-1 rounded-full hover:bg-oat text-stoneWarm cursor-pointer"
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-
-            {sendMessageError ? (
-              <div
-                role="alert"
-                className="px-3 py-2 rounded-xl bg-wineSoft/80 text-xs text-ink flex items-center justify-between gap-2"
-              >
-                <span>{sendMessageError}</span>
-                {lastFailedDraft ? (
-                  <button
-                    type="button"
-                    onClick={() => void submitMessage(lastFailedDraft)}
-                    className="font-semibold text-wine underline cursor-pointer shrink-0"
-                  >
-                    Retry
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {canPostToPod ? (
-              <form onSubmit={handleSendMessageForm} className="flex items-end gap-2.5">
-                <div className="flex-1">
-                  <label htmlFor="pod-message-input" className="sr-only">
-                    Message {pod.name}
-                  </label>
-                  <textarea
-                    id="pod-message-input"
-                    name="messageBody"
-                    rows={2}
-                    value={messageInput}
-                    onChange={(e) => setMessageInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        void submitMessage(messageInput);
-                      }
-                    }}
-                    placeholder={`Message ${pod.name}... (Press Enter to send)`}
-                    maxLength={2000}
-                    className="w-full px-4 py-2.5 rounded-2xl bg-body border border-divider text-xs sm:text-sm text-ink focus:outline-none focus:border-wine resize-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={!messageInput.trim() || sendingMessage}
-                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  <Send size={14} aria-hidden="true" />
-                  <span>{sendingMessage ? 'Sending...' : 'Send'}</span>
-                </button>
-              </form>
-            ) : (
-              <p className="text-xs text-stoneWarm text-center py-2">
-                This pod is archived. Reopen it to send new messages.
-              </p>
-            )}
-          </div>
-        </div>
+        <PodConversationPanel
+          podId={pod.id}
+          podName={pod.name}
+          podStatus={pod.status}
+          isMember={pod.isMember}
+          currentUserId={profile.id ?? ''}
+          onShowToast={showToast}
+          onMessageCountChange={setRecentMessageCount}
+          onMembershipRevoked={() => {
+            void loadPod();
+          }}
+        />
       ) : null}
 
       {/* TAB 6: MEMBERS */}

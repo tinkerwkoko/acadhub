@@ -131,5 +131,36 @@ describe('Cloudflare Worker /api/media/* Security & Range Streaming', () => {
       env
     );
     expect(badPut.status).toBe(400);
+
+    // PUT for authenticated pod message voice note (audio/webm) under pods/{podId}/messages/ succeeds
+    const podVoiceKey =
+      'pods/11111111-1111-4111-8111-111111111111/messages/22222222-2222-4222-8222-222222222222.webm';
+    const podVoiceToken = sign(`PUT:${podVoiceKey}:${futureExp}`);
+    const voicePutRes = await worker.fetch(
+      new Request(
+        `https://staging.acadhub.study/api/media/${encodeURIComponent(podVoiceKey)}?exp=${futureExp}&token=${podVoiceToken}`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'audio/webm' },
+          body: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02])
+        }
+      ),
+      env
+    );
+    expect(voicePutRes.status).toBe(201);
+
+    // PUT with disallowed content type on pod message path is rejected with 415
+    const badTypeRes = await worker.fetch(
+      new Request(
+        `https://staging.acadhub.study/api/media/${encodeURIComponent(podVoiceKey)}?exp=${futureExp}&token=${podVoiceToken}`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'text/html' },
+          body: new TextEncoder().encode('<script>alert(1)</script>')
+        }
+      ),
+      env
+    );
+    expect(badTypeRes.status).toBe(415);
   });
 });
