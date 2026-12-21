@@ -199,16 +199,21 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
     expect(podsPageSource).toContain('Open Pod');
 
     // Full Pod workspace exposes all 6 tabs, quoted-message jump, skeletons, and paginated upward-scroll messaging
+    const podConversationSource = readFileSync(
+      resolve(process.cwd(), 'src/features/pods/PodConversationPanel.tsx'),
+      'utf8'
+    );
     for (const tabLabel of ['Overview', 'Materials', 'Links', 'Notes', 'Messages', 'Members']) {
       expect(podWorkspaceSource).toContain(`label: '${tabLabel}'`);
     }
-    expect(podWorkspaceSource).toContain('Load older messages');
-    expect(podWorkspaceSource).toContain('handleMessagesScroll');
-    expect(podWorkspaceSource).toContain('handleJumpToQuotedMessage');
-    expect(podWorkspaceSource).toContain('aroundMessageId');
-    expect(podWorkspaceSource).toContain('highlightedMessageId');
+    expect(podWorkspaceSource).toContain('PodConversationPanel');
     expect(podWorkspaceSource).toContain('PodWorkspaceSkeleton');
-    expect(podWorkspaceSource).toContain('PodMessagesSkeleton');
+    expect(podConversationSource).toContain('Load earlier messages');
+    expect(podConversationSource).toContain('handleLoadOlderMessages');
+    expect(podConversationSource).toContain('handleJumpToQuotedMessage');
+    expect(podConversationSource).toContain('aroundMessageId');
+    expect(podConversationSource).toContain('highlightedMessageId');
+    expect(podConversationSource).toContain('PodMessagesSkeleton');
     expect(podWorkspaceSource).toContain('ConfirmDialog');
     expect(podWorkspaceSource).toContain('saveCourseMaterialOffline');
 
