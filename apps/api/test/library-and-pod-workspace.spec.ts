@@ -17,6 +17,7 @@ import {
   DEFAULT_CORS_ORIGIN,
   DEFAULT_DATABASE_POOL_MAX,
   DEFAULT_SUPABASE_JWT_AUDIENCE,
+  parseApiEnv,
   type ApiEnvConfig
 } from '../src/config/env';
 import { DatabaseService } from '../src/database/database.service';
@@ -24,6 +25,9 @@ import { SupabaseAuthGuard } from '../src/modules/auth/supabase-auth.guard';
 import { LibraryService } from '../src/modules/library/library.service';
 import {
   MAX_POD_FILE_SIZE_BYTES,
+  POD_FILE_INLINE_VIEW_TTL_SECONDS,
+  POD_FILE_SIGNED_URL_TTL_SECONDS,
+  PodFilesStorageService,
   inspectAndValidatePodFileBuffer,
   sanitizePodFilename
 } from '../src/modules/pods/pod-files-storage.service';
@@ -720,5 +724,167 @@ describe('Library & Course Pod Workspace API Contracts and Authorization', () =>
 
   it('keeps createApiApp factory import valid', () => {
     expect(typeof createApiApp).toBe('function');
+  });
+});
+
+describe('Private R2 Media Storage Config, Short-Lived Signed TTLs, and R2 Cleanup', () => {
+  const BASE_ENV = {
+    NODE_ENV: 'development',
+    SUPABASE_URL: 'https://dev-example.supabase.co',
+    DATABASE_URL: 'postgresql://postgres:testpass@127.0.0.1:5432/postgres'
+  };
+  const VALID_SECRET = 'a'.repeat(48);
+
+  it('parses explicit MEDIA_STORAGE_BASE_URL, strips trailing /api/media, and derives single HTTPS CORS origin when omitted', () => {
+    const explicit = parseApiEnv({
+      ...BASE_ENV,
+      MEDIA_STORAGE_BASE_URL: 'https://staging.acadhub.study/api/media/',
+      R2_MEDIA_SIGNING_SECRET: VALID_SECRET
+    });
+    expect(explicit.mediaStorage).toEqual({
+      baseUrl: 'https://staging.acadhub.study',
+      signingSecret: VALID_SECRET
+    });
+
+    // Safe fallback to single unambiguous HTTPS CORS_ORIGIN when only R2_MEDIA_SIGNING_SECRET is set
+    const derived = parseApiEnv({
+      ...BASE_ENV,
+      CORS_ORIGIN: 'https://staging.acadhub.study',
+      R2_MEDIA_SIGNING_SECRET: VALID_SECRET
+    });
+    expect(derived.mediaStorage).toEqual({
+      baseUrl: 'https://staging.acadhub.study',
+      signingSecret: VALID_SECRET
+    });
+
+    // Rejects short signing secret even when MEDIA_STORAGE_BASE_URL is omitted
+    expect(() =>
+      parseApiEnv({
+        ...BASE_ENV,
+        CORS_ORIGIN: 'https://staging.acadhub.study',
+        R2_MEDIA_SIGNING_SECRET: 'too-short'
+      })
+    ).toThrow(/R2_MEDIA_SIGNING_SECRET/);
+
+    // Rejects ambiguous multiple HTTPS CORS origins without explicit MEDIA_STORAGE_BASE_URL
+    expect(() =>
+      parseApiEnv({
+        ...BASE_ENV,
+        CORS_ORIGIN: 'https://staging.acadhub.study,https://other.acadhub.study',
+        R2_MEDIA_SIGNING_SECRET: VALID_SECRET
+      })
+    ).toThrow(/MEDIA_STORAGE_BASE_URL/);
+  });
+
+  it('uses tighter 90s TTL for inline in-app viewing (download=false) vs 300s for downloads and performs R2 cleanup on delete or failed insert', async () => {
+    const storage = new PodFilesStorageService({
+      ...TEST_ENV,
+      mediaStorage: {
+        baseUrl: 'https://staging.acadhub.study',
+        signingSecret: VALID_SECRET
+      }
+    });
+    expect(storage.isConfigured()).toBe(true);
+
+    const beforeMs = Date.now();
+    const inlineSigned = storage.createSignedDownloadUrl({
+      objectKey: `pods/${POD_ID}/00000000-0000-4000-8000-000000000001.pdf`,
+      filename: 'notes.pdf',
+      download: false
+    });
+    const downloadSigned = storage.createSignedDownloadUrl({
+      objectKey: `pods/${POD_ID}/00000000-0000-4000-8000-000000000001.pdf`,
+      filename: 'notes.pdf',
+      download: true
+    });
+
+    expect(inlineSigned.url).not.toContain('download=1');
+    expect(downloadSigned.url).toContain('download=1');
+
+    const inlineDeltaSec = Math.round((Date.parse(inlineSigned.expiresAt) - beforeMs) / 1000);
+    const downloadDeltaSec = Math.round((Date.parse(downloadSigned.expiresAt) - beforeMs) / 1000);
+    expect(inlineDeltaSec).toBeGreaterThanOrEqual(POD_FILE_INLINE_VIEW_TTL_SECONDS - 2);
+    expect(inlineDeltaSec).toBeLessThanOrEqual(POD_FILE_INLINE_VIEW_TTL_SECONDS + 2);
+    expect(downloadDeltaSec).toBeGreaterThanOrEqual(POD_FILE_SIGNED_URL_TTL_SECONDS - 2);
+    expect(downloadDeltaSec).toBeLessThanOrEqual(POD_FILE_SIGNED_URL_TTL_SECONDS + 2);
+
+    // Verify PodWorkspaceService cleans up R2 object when DB metadata insert fails (no orphans)
+    const uploadObjectSpy = vi.spyOn(storage, 'uploadObject').mockResolvedValue(undefined);
+    const deleteObjectSpy = vi.spyOn(storage, 'deleteObject').mockResolvedValue(undefined);
+
+    let callNum = 0;
+    const fakeDb = {
+      withUserContext: vi.fn(async (_user: unknown, _fn: unknown): Promise<unknown> => {
+        callNum += 1;
+        if (callNum === 1) {
+          // Membership pre-check succeeds
+          return {
+            podId: POD_ID,
+            courseOfferingId: '11111111-1111-4111-8111-111111111112',
+            canonicalCourseId: '11111111-1111-4111-8111-111111111113',
+            status: 'active',
+            isCreator: true
+          };
+        }
+        // Second transaction (DB insert) fails -> must trigger compensating R2 deleteObject
+        throw new Error('simulated DB insert failure');
+      })
+    };
+
+    const workspaceService = new PodWorkspaceService(
+      fakeDb as unknown as DatabaseService,
+      storage
+    );
+    const fakeUser = {
+      id: USER_ID,
+      email: 'student@acadhub.study',
+      role: 'authenticated' as const,
+      amr: ['pwd'],
+      algorithm: 'ES256' as const,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600
+    };
+
+    // Stub requireActivePodMember via spy on prototype-accessible private check by having tx return member + pod
+    const requireActiveSpy = vi
+      .spyOn(workspaceService as unknown as { requireActivePodMember: () => Promise<unknown> }, 'requireActivePodMember')
+      .mockResolvedValue({
+        podId: POD_ID,
+        courseOfferingId: '11111111-1111-4111-8111-111111111112',
+        canonicalCourseId: '11111111-1111-4111-8111-111111111113',
+        status: 'active',
+        isCreator: true
+      });
+
+    await expect(
+      workspaceService.uploadFile(fakeUser, POD_ID, {
+        buffer: Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n', 'ascii'),
+        rawFilename: 'week4.pdf',
+        rawTitle: 'Week 4 Notes'
+      })
+    ).rejects.toThrow('simulated DB insert failure');
+
+    expect(uploadObjectSpy).toHaveBeenCalledTimes(1);
+    const uploadedKey = uploadObjectSpy.mock.calls[0]?.[0]?.objectKey;
+    expect(uploadedKey).toMatch(new RegExp(`^pods/${POD_ID}/[0-9a-f-]+\\.pdf$`));
+    expect(deleteObjectSpy).toHaveBeenCalledWith(uploadedKey);
+
+    // Verify deleteFile deletes metadata and invokes deleteObject on the stored private R2 key
+    deleteObjectSpy.mockClear();
+    const storedKey = `pods/${POD_ID}/99999999-9999-4999-8999-999999999999.pdf`;
+    fakeDb.withUserContext.mockImplementationOnce(async () => storedKey);
+    const deleted = await workspaceService.deleteFile(
+      fakeUser,
+      POD_ID,
+      '99999999-9999-4999-8999-999999999999'
+    );
+    expect(deleted).toEqual({
+      id: '99999999-9999-4999-8999-999999999999',
+      removed: true
+    });
+    expect(deleteObjectSpy).toHaveBeenCalledWith(storedKey);
+
+    requireActiveSpy.mockRestore();
+    uploadObjectSpy.mockRestore();
+    deleteObjectSpy.mockRestore();
   });
 });
