@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  Eye,
   FileText,
   HardDrive,
   Lock,
@@ -17,6 +18,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialViewerModal';
 import { CourseDetailSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
 import { useSession } from '../../context/SessionContext';
@@ -31,10 +33,13 @@ import {
 } from '../../lib/apiClient';
 import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 import {
+  OfflineMaterialError,
   getOfflineDaysRemaining,
   listOfflineMaterialsForUser,
-  removeOfflineMaterialForUser
+  removeOfflineMaterialForUser,
+  saveCourseMaterialOffline
 } from '../../lib/offlineMaterialsService';
+import { triggerAuthenticatedBlobDownload } from '../pods/podFilesController';
 import {
   formatBytesReadable,
   formatShortDate,
@@ -89,6 +94,10 @@ export function CourseDetailPage() {
   const [offlineCopies, setOfflineCopies] = useState<OfflineMaterialRecord[]>([]);
   const [activeOfflineCopy, setActiveOfflineCopy] = useState<OfflineMaterialRecord | null>(null);
   const [removingOfflineId, setRemovingOfflineId] = useState<string | null>(null);
+  const [viewingMaterial, setViewingMaterial] = useState<LibraryMaterialItem | null>(null);
+  const [savingOfflineId, setSavingOfflineId] = useState<string | null>(null);
+  const [savingOfflineProgress, setSavingOfflineProgress] = useState(0);
+  const [downloadingOriginalId, setDownloadingOriginalId] = useState<string | null>(null);
 
   useEffect(() => {
     if (focusedTopicId) {
@@ -130,6 +139,58 @@ export function CourseDetailPage() {
       showToast(`Removed offline copy of ${record.title}`);
     } finally {
       setRemovingOfflineId(null);
+    }
+  };
+
+  const handleSaveMaterialOffline = async (material: LibraryMaterialItem) => {
+    if (!profile.id || savingOfflineId) return;
+    setSavingOfflineId(material.id);
+    setSavingOfflineProgress(5);
+    const watermarkLabel = `${profile.firstName || 'Student'} · ${profile.institutionShortName || 'AcadHub'}`;
+    try {
+      const saved = await saveCourseMaterialOffline({
+        userId: profile.id,
+        watermarkLabel,
+        material: {
+          id: material.id,
+          courseCode: material.courseCode,
+          courseSlug: material.courseSlug,
+          title: material.title,
+          kind: material.kind === 'past_question' ? 'past_question' : 'handout',
+          sizeBytes: material.fileSizeBytes
+        },
+        fetchOfflineResponse: (materialId) =>
+          apiClient.fetchLibraryMaterialOfflineResponse(materialId),
+        onProgress: (pct) => setSavingOfflineProgress(pct)
+      });
+      setOfflineCopies((prev) => [
+        saved,
+        ...prev.filter((item) => item.materialId !== saved.materialId)
+      ]);
+      showToast(`Saved "${material.title}" for offline reading`);
+    } catch (err) {
+      const msg =
+        err instanceof OfflineMaterialError ? err.message : formatApiErrorForUi(err).error;
+      showToast(msg);
+    } finally {
+      setSavingOfflineId(null);
+      setSavingOfflineProgress(0);
+    }
+  };
+
+  const handleDownloadOriginalMaterial = async (material: LibraryMaterialItem) => {
+    if (!material.canDownloadOriginal || downloadingOriginalId) return;
+    setDownloadingOriginalId(material.id);
+    try {
+      const { blob, filename } = await apiClient.downloadLibraryMaterialOriginal(
+        material.id,
+        `${material.title}.pdf`
+      );
+      triggerAuthenticatedBlobDownload(blob, filename);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setDownloadingOriginalId(null);
     }
   };
 
@@ -964,40 +1025,76 @@ export function CourseDetailPage() {
 
                 {publishedMaterials
                   .filter((m) => !offlineCopies.some((c) => c.materialId === m.id))
-                  .map((material) => (
-                    <div
-                      key={material.id}
-                      className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-slateWarm font-semibold">
-                            {material.kind === 'past_question'
-                              ? 'Past Paper'
-                              : material.kind === 'lecture_note'
-                                ? 'Lecture Note'
-                                : 'Handout'}
-                          </span>
-                          {material.academicSession ? (
-                            <span className="text-stoneWarm">{material.academicSession}</span>
-                          ) : null}
-                          <span className="text-stoneWarm">
-                            {formatBytesReadable(material.fileSizeBytes)}
-                          </span>
-                        </div>
-                        <p className="text-sm font-bold text-ink truncate">{material.title}</p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!material.downloadAvailable}
-                        aria-disabled={!material.downloadAvailable}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-oat text-stoneWarm text-xs font-semibold cursor-not-allowed shrink-0"
+                  .map((material) => {
+                    const isSaving = savingOfflineId === material.id;
+                    return (
+                      <div
+                        key={material.id}
+                        className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs"
                       >
-                        <Download size={13} aria-hidden="true" />
-                        <span>Save Offline (Unavailable)</span>
-                      </button>
-                    </div>
-                  ))}
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-slateWarm font-semibold">
+                              {material.kind === 'past_question'
+                                ? 'Past Paper'
+                                : material.kind === 'lecture_note'
+                                  ? 'Lecture Note'
+                                  : 'Handout'}
+                            </span>
+                            {material.academicSession ? (
+                              <span className="text-stoneWarm">{material.academicSession}</span>
+                            ) : null}
+                            <span className="text-stoneWarm">
+                              {formatBytesReadable(material.fileSizeBytes)}
+                            </span>
+                          </div>
+                          <p className="text-sm font-bold text-ink truncate">{material.title}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {material.canView ? (
+                            <button
+                              type="button"
+                              onClick={() => setViewingMaterial(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                            >
+                              <Eye size={13} aria-hidden="true" />
+                              <span>Read</span>
+                            </button>
+                          ) : null}
+                          {material.canSaveOffline ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(savingOfflineId)}
+                              onClick={() => void handleSaveMaterialOffline(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <HardDrive size={13} aria-hidden="true" />
+                              <span>
+                                {isSaving
+                                  ? `Saving (${savingOfflineProgress}%)`
+                                  : 'Save Offline'}
+                              </span>
+                            </button>
+                          ) : null}
+                          {material.canDownloadOriginal ? (
+                            <button
+                              type="button"
+                              disabled={downloadingOriginalId === material.id}
+                              onClick={() => void handleDownloadOriginalMaterial(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Download size={13} aria-hidden="true" />
+                              <span>
+                                {downloadingOriginalId === material.id
+                                  ? 'Downloading...'
+                                  : 'Download Original'}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             ) : (
               <div className="p-5 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-4">
@@ -1032,6 +1129,28 @@ export function CourseDetailPage() {
               offlineDaysLeft={getOfflineDaysRemaining(activeOfflineCopy)}
             />
           ) : null}
+
+          <LibraryMaterialViewerModal
+            open={Boolean(viewingMaterial)}
+            material={viewingMaterial}
+            watermarkOwner={profile.fullName}
+            watermarkEmail={profile.email || 'student@acadhub.study'}
+            isSavedOffline={Boolean(
+              viewingMaterial && offlineCopies.some((c) => c.materialId === viewingMaterial.id)
+            )}
+            isSavingOffline={Boolean(viewingMaterial && savingOfflineId === viewingMaterial.id)}
+            savingOfflineProgress={savingOfflineProgress}
+            downloadingOriginal={Boolean(
+              viewingMaterial && downloadingOriginalId === viewingMaterial.id
+            )}
+            onSaveOffline={(mat) => void handleSaveMaterialOffline(mat)}
+            onDownloadOriginal={
+              viewingMaterial?.canDownloadOriginal
+                ? (mat) => void handleDownloadOriginalMaterial(mat)
+                : undefined
+            }
+            onClose={() => setViewingMaterial(null)}
+          />
 
           {/* Student Contributions — Coming Soon */}
           <div

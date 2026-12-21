@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  Eye,
   FileText,
   HardDrive,
   Lock,
@@ -16,6 +17,7 @@ import {
   WifiOff,
   X
 } from 'lucide-react';
+import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialViewerModal';
 import { LibraryShelfSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
 import { useSession } from '../../context/SessionContext';
@@ -34,9 +36,11 @@ import {
   OfflineMaterialError,
   getOfflineDaysRemaining,
   listOfflineMaterialsForUser,
+  reconcileOfflineMaterialsForUser,
   removeOfflineMaterialForUser,
   saveCourseMaterialOffline
 } from '../../lib/offlineMaterialsService';
+import { triggerAuthenticatedBlobDownload } from '../pods/podFilesController';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
   buildLibraryShelfView,
@@ -55,8 +59,10 @@ const FILTER_TABS: ReadonlyArray<{ key: LibraryFilterKey; label: string }> = [
 ];
 
 export function LibraryPage() {
-  const { isAuthenticated, authLoading, profile, clearSavedFiles, showToast } = useSession();
+  const { isAuthenticated, authLoading, profile, livePods, clearSavedFiles, showToast } = useSession();
   const [filter, setFilter] = useState<LibraryFilterKey>('all');
+  const [viewingMaterial, setViewingMaterial] = useState<LibraryMaterialItem | null>(null);
+  const [downloadingOriginalId, setDownloadingOriginalId] = useState<string | null>(null);
 
   const [offlineRecords, setOfflineRecords] = useState<OfflineMaterialRecord[]>([]);
   const [offlineLoading, setOfflineLoading] = useState(true);
@@ -158,6 +164,24 @@ export function LibraryPage() {
         setNotes(overview.notes);
         setMaterials(overview.materials);
         setOfflineStorageConfigured(overview.offlineStorageConfigured !== false);
+
+        // Revalidate cached IndexedDB copies when online so revoked/unenrolled
+        // materials are purged while keeping legitimate eligible offline copies.
+        if (profile.id) {
+          const authorizedCourseMaterialIds = overview.materials.map((m) => m.id);
+          const authorizedPodIds = livePods.length > 0 ? livePods.map((p) => p.id) : undefined;
+          void reconcileOfflineMaterialsForUser({
+            userId: profile.id,
+            authorizedCourseMaterialIds,
+            authorizedPodIds
+          }).then(({ removedIds }) => {
+            if (removedIds.length > 0 && !controller.signal.aborted) {
+              const removedSet = new Set(removedIds);
+              setOfflineRecords((prev) => prev.filter((item) => !removedSet.has(item.materialId)));
+              setActiveRecord((curr) => (curr && removedSet.has(curr.materialId) ? null : curr));
+            }
+          });
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -191,10 +215,8 @@ export function LibraryPage() {
           kind: material.kind === 'past_question' ? 'past_question' : 'handout',
           sizeBytes: material.fileSizeBytes
         },
-        requestSignedUrl: async (materialId) => {
-          const access = await apiClient.getLibraryMaterialAccessUrl(materialId, true);
-          return { url: access.url, expiresAt: access.expiresAt };
-        },
+        fetchOfflineResponse: (materialId) =>
+          apiClient.fetchLibraryMaterialOfflineResponse(materialId),
         onProgress: (pct) => setSavingOfflineProgress(pct)
       });
 
@@ -213,6 +235,22 @@ export function LibraryPage() {
     } finally {
       setSavingOfflineId(null);
       setSavingOfflineProgress(0);
+    }
+  };
+
+  const handleDownloadOriginalMaterial = async (material: LibraryMaterialItem) => {
+    if (!material.canDownloadOriginal || downloadingOriginalId) return;
+    setDownloadingOriginalId(material.id);
+    try {
+      const { blob, filename } = await apiClient.downloadLibraryMaterialOriginal(
+        material.id,
+        `${material.title}.pdf`
+      );
+      triggerAuthenticatedBlobDownload(blob, filename);
+    } catch (err) {
+      showToast(formatApiErrorForUi(err).error);
+    } finally {
+      setDownloadingOriginalId(null);
     }
   };
 
@@ -573,21 +611,25 @@ export function LibraryPage() {
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <Link
-                            to={`/app/courses/${material.courseSlug}?tab=materials`}
-                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
-                          >
-                            <span>Open in Course</span>
-                            <ArrowUpRight size={12} aria-hidden="true" />
-                          </Link>
-                          {material.downloadAvailable ? (
+                          {material.canView !== false && offlineStorageConfigured ? (
+                            <button
+                              type="button"
+                              disabled={!isOnline}
+                              onClick={() => setViewingMaterial(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Eye size={12} aria-hidden="true" />
+                              <span>Read</span>
+                            </button>
+                          ) : null}
+                          {material.canSaveOffline !== false && offlineStorageConfigured ? (
                             <button
                               type="button"
                               disabled={Boolean(savingOfflineId) || !isOnline}
                               onClick={() => void handleSaveMaterialOffline(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
-                              <Download size={12} aria-hidden="true" />
+                              <HardDrive size={12} aria-hidden="true" />
                               <span>
                                 {isSavingThis
                                   ? `Saving (${savingOfflineProgress}%)`
@@ -596,14 +638,36 @@ export function LibraryPage() {
                             </button>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider text-stoneWarm text-xs font-semibold">
-                              <Download size={12} aria-hidden="true" />
+                              <HardDrive size={12} aria-hidden="true" />
                               <span>
                                 {!offlineStorageConfigured
-                                  ? 'Offline download not configured'
-                                  : 'Offline download unavailable'}
+                                  ? 'Offline reading not configured'
+                                  : 'Offline reading unavailable'}
                               </span>
                             </span>
                           )}
+                          {material.canDownloadOriginal ? (
+                            <button
+                              type="button"
+                              disabled={downloadingOriginalId === material.id || !isOnline}
+                              onClick={() => void handleDownloadOriginalMaterial(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Download size={12} aria-hidden="true" />
+                              <span>
+                                {downloadingOriginalId === material.id
+                                  ? 'Downloading...'
+                                  : 'Download Original'}
+                              </span>
+                            </button>
+                          ) : null}
+                          <Link
+                            to={`/app/courses/${material.courseSlug}?tab=materials`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oat text-slateWarm text-xs font-semibold"
+                          >
+                            <span>Course</span>
+                            <ArrowUpRight size={12} aria-hidden="true" />
+                          </Link>
                         </div>
                       </div>
 
@@ -904,6 +968,28 @@ export function LibraryPage() {
           Coming Soon
         </span>
       </div>
+
+      <LibraryMaterialViewerModal
+        open={Boolean(viewingMaterial)}
+        material={viewingMaterial}
+        watermarkOwner={profile.fullName}
+        watermarkEmail={profile.email || 'student@acadhub.study'}
+        isSavedOffline={Boolean(
+          viewingMaterial && offlineRecords.some((r) => r.materialId === viewingMaterial.id)
+        )}
+        isSavingOffline={Boolean(viewingMaterial && savingOfflineId === viewingMaterial.id)}
+        savingOfflineProgress={savingOfflineProgress}
+        downloadingOriginal={Boolean(
+          viewingMaterial && downloadingOriginalId === viewingMaterial.id
+        )}
+        onSaveOffline={(mat) => void handleSaveMaterialOffline(mat)}
+        onDownloadOriginal={
+          viewingMaterial?.canDownloadOriginal
+            ? (mat) => void handleDownloadOriginalMaterial(mat)
+            : undefined
+        }
+        onClose={() => setViewingMaterial(null)}
+      />
     </div>
   );
 }

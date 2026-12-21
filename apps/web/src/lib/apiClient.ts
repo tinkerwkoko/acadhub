@@ -335,6 +335,10 @@ export interface LibraryMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   downloadAvailable: boolean;
   createdAt: string;
 }
@@ -410,6 +414,10 @@ export interface PodSharedMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   downloadAvailable: boolean;
   topicId: string | null;
   topicTitle: string | null;
@@ -472,6 +480,10 @@ export interface PodSharedFileItem {
   fileSizeBytes: number;
   description: string | null;
   uploadedBy: PodAuthorSummary;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   canDelete: boolean;
   createdAt: string;
 }
@@ -1203,6 +1215,80 @@ export function createApiClient(deps: ApiClientDeps) {
       });
     },
 
+    async fetchAuthenticatedBinary(
+      path: string,
+      options?: { signal?: AbortSignal; timeoutMs?: number }
+    ): Promise<Response> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+      const response = await executeFetch(
+        `${baseUrl}${path}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: '*/*'
+          },
+          cache: 'no-store',
+          signal: options?.signal
+        },
+        options?.timeoutMs ?? 60_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      return response;
+    },
+
+    fetchLibraryMaterialViewResponse(
+      materialId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/view`,
+        { signal, timeoutMs: 60_000 }
+      );
+    },
+
+    fetchLibraryMaterialOfflineResponse(
+      materialId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/offline`,
+        { signal, timeoutMs: 120_000 }
+      );
+    },
+
+    async downloadLibraryMaterialOriginal(
+      materialId: string,
+      fallbackFilename = 'course-material.pdf'
+    ): Promise<{ blob: Blob; filename: string }> {
+      const response = await this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/download`,
+        { timeoutMs: 120_000 }
+      );
+      const blob = await response.blob();
+      const disp = response.headers.get('content-disposition') ?? '';
+      const match = /filename="([^"]+)"/i.exec(disp);
+      const filename = match?.[1]?.trim() || fallbackFilename;
+      return { blob, filename };
+    },
+
     getLibraryMaterialAccessUrl(
       materialId: string,
       download = true
@@ -1596,6 +1682,44 @@ export function createApiClient(deps: ApiClientDeps) {
       const parsed = await response.json();
       payload.onProgress?.(100);
       return parsed as PodSharedFileItem;
+    },
+
+    fetchPodFileViewResponse(
+      podId: string,
+      fileId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/view`,
+        { signal, timeoutMs: 60_000 }
+      );
+    },
+
+    fetchPodFileOfflineResponse(
+      podId: string,
+      fileId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/offline`,
+        { signal, timeoutMs: 120_000 }
+      );
+    },
+
+    async downloadPodFileOriginal(
+      podId: string,
+      fileId: string,
+      fallbackFilename = 'pod-file'
+    ): Promise<{ blob: Blob; filename: string }> {
+      const response = await this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/download`,
+        { timeoutMs: 120_000 }
+      );
+      const blob = await response.blob();
+      const disp = response.headers.get('content-disposition') ?? '';
+      const match = /filename="([^"]+)"/i.exec(disp);
+      const filename = match?.[1]?.trim() || fallbackFilename;
+      return { blob, filename };
     },
 
     getPodFileAccessUrl(
