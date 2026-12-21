@@ -13,8 +13,10 @@ import {
   RefreshCw,
   StickyNote,
   Trash2,
+  WifiOff,
   X
 } from 'lucide-react';
+import { LibraryShelfSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
 import { useSession } from '../../context/SessionContext';
 import {
@@ -29,9 +31,11 @@ import {
   type OfflineMaterialRecord
 } from '../../lib/offlineDb';
 import {
+  OfflineMaterialError,
   getOfflineDaysRemaining,
   listOfflineMaterialsForUser,
-  removeOfflineMaterialForUser
+  removeOfflineMaterialForUser,
+  saveCourseMaterialOffline
 } from '../../lib/offlineMaterialsService';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
@@ -61,9 +65,20 @@ export function LibraryPage() {
   const [bookmarks, setBookmarks] = useState<LibraryBookmarkItem[]>([]);
   const [notes, setNotes] = useState<LibraryNoteItem[]>([]);
   const [materials, setMaterials] = useState<LibraryMaterialItem[]>([]);
+  const [offlineStorageConfigured, setOfflineStorageConfigured] = useState(true);
   const [apiLoading, setApiLoading] = useState<boolean>(isApiConfigured);
   const [apiError, setApiError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  const [savingOfflineId, setSavingOfflineId] = useState<string | null>(null);
+  const [savingOfflineProgress, setSavingOfflineProgress] = useState<number>(0);
+  const [offlineSaveError, setOfflineSaveError] = useState<{
+    materialId: string;
+    message: string;
+  } | null>(null);
 
   const [activeRecord, setActiveRecord] = useState<OfflineMaterialRecord | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -103,9 +118,30 @@ export function LibraryPage() {
     void loadOfflineShelf();
   }, [loadOfflineShelf]);
 
+  // Track online/offline connectivity and automatically synchronize when reconnected
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setReloadTick((v) => v + 1);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
     if (!isApiConfigured) {
+      setApiLoading(false);
+      return;
+    }
+    if (!isOnline) {
       setApiLoading(false);
       return;
     }
@@ -121,6 +157,7 @@ export function LibraryPage() {
         setBookmarks(overview.bookmarks);
         setNotes(overview.notes);
         setMaterials(overview.materials);
+        setOfflineStorageConfigured(overview.offlineStorageConfigured !== false);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -133,7 +170,51 @@ export function LibraryPage() {
       });
 
     return () => controller.abort();
-  }, [authLoading, isAuthenticated, profile.id, reloadTick]);
+  }, [authLoading, isAuthenticated, isOnline, profile.id, reloadTick]);
+
+  const handleSaveMaterialOffline = async (material: LibraryMaterialItem) => {
+    if (!profile.id || savingOfflineId) return;
+    setSavingOfflineId(material.id);
+    setSavingOfflineProgress(5);
+    setOfflineSaveError(null);
+
+    const watermarkLabel = `${profile.firstName || 'Student'} · ${profile.institutionShortName || 'AcadHub'}`;
+    try {
+      const saved = await saveCourseMaterialOffline({
+        userId: profile.id,
+        watermarkLabel,
+        material: {
+          id: material.id,
+          courseCode: material.courseCode,
+          courseSlug: material.courseSlug,
+          title: material.title,
+          kind: material.kind === 'past_question' ? 'past_question' : 'handout',
+          sizeBytes: material.fileSizeBytes
+        },
+        requestSignedUrl: async (materialId) => {
+          const access = await apiClient.getLibraryMaterialAccessUrl(materialId, true);
+          return { url: access.url, expiresAt: access.expiresAt };
+        },
+        onProgress: (pct) => setSavingOfflineProgress(pct)
+      });
+
+      setOfflineRecords((prev) => [
+        saved,
+        ...prev.filter((item) => item.materialId !== saved.materialId)
+      ]);
+      showToast(`Saved "${material.title}" for offline reading`);
+    } catch (err) {
+      const message =
+        err instanceof OfflineMaterialError
+          ? err.message
+          : formatApiErrorForUi(err).error;
+      setOfflineSaveError({ materialId: material.id, message });
+      showToast(message);
+    } finally {
+      setSavingOfflineId(null);
+      setSavingOfflineProgress(0);
+    }
+  };
 
   const shelf = useMemo(
     () =>
@@ -373,16 +454,20 @@ export function LibraryPage() {
           </div>
         ) : null}
 
-        {loadingAny ? (
-          <div role="status" aria-live="polite" className="space-y-3">
-            <span className="sr-only">Loading your saved library...</span>
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="p-4 rounded-xl bg-body h-20 animate-pulse motion-reduce:animate-none"
-              />
-            ))}
+        {!isOnline ? (
+          <div
+            role="status"
+            className="p-4 rounded-xl bg-oatSoft border border-divider text-xs text-ink flex items-center gap-2.5"
+          >
+            <WifiOff size={15} className="text-wine shrink-0" aria-hidden="true" />
+            <span>
+              You are currently offline. Your saved offline files below remain readable on this device and will synchronize automatically when you reconnect.
+            </span>
           </div>
+        ) : null}
+
+        {loadingAny ? (
+          <LibraryShelfSkeleton />
         ) : shelf.totalVisibleCount > 0 ? (
           <div className="space-y-6">
             {/* Offline Files Section */}
@@ -457,51 +542,100 @@ export function LibraryPage() {
                     Course Materials ({shelf.pastPapers.length + shelf.otherMaterials.length})
                   </span>
                 </h3>
-                {[...shelf.pastPapers, ...shelf.otherMaterials].map((material) => (
-                  <div
-                    key={material.id}
-                    className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-wine">
-                          {material.courseCode}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-[11px] font-semibold text-slateWarm">
-                          {material.kind === 'past_question'
-                            ? 'Past Paper'
-                            : material.kind === 'lecture_note'
-                              ? 'Lecture Note'
-                              : 'Handout'}
-                        </span>
-                        {material.academicSession ? (
-                          <span className="text-[11px] text-stoneWarm">
-                            {material.academicSession}
-                          </span>
-                        ) : null}
+                {[...shelf.pastPapers, ...shelf.otherMaterials].map((material) => {
+                  const isSavingThis = savingOfflineId === material.id;
+                  const rowError =
+                    offlineSaveError?.materialId === material.id ? offlineSaveError.message : null;
+                  return (
+                    <div key={material.id} className="p-4 rounded-xl bg-body space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-wine">
+                              {material.courseCode}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-[11px] font-semibold text-slateWarm">
+                              {material.kind === 'past_question'
+                                ? 'Past Paper'
+                                : material.kind === 'lecture_note'
+                                  ? 'Lecture Note'
+                                  : 'Handout'}
+                            </span>
+                            {material.academicSession ? (
+                              <span className="text-[11px] text-stoneWarm">
+                                {material.academicSession}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-sm font-bold text-ink truncate">{material.title}</p>
+                          <p className="text-xs text-slateWarm">
+                            {formatBytesReadable(material.fileSizeBytes)} · {material.courseTitle}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            to={`/app/courses/${material.courseSlug}?tab=materials`}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                          >
+                            <span>Open in Course</span>
+                            <ArrowUpRight size={12} aria-hidden="true" />
+                          </Link>
+                          {material.downloadAvailable ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(savingOfflineId) || !isOnline}
+                              onClick={() => void handleSaveMaterialOffline(material)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Download size={12} aria-hidden="true" />
+                              <span>
+                                {isSavingThis
+                                  ? `Saving (${savingOfflineProgress}%)`
+                                  : 'Save Offline'}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider text-stoneWarm text-xs font-semibold">
+                              <Download size={12} aria-hidden="true" />
+                              <span>
+                                {!offlineStorageConfigured
+                                  ? 'Offline download not configured'
+                                  : 'Offline download unavailable'}
+                              </span>
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-sm font-bold text-ink truncate">{material.title}</p>
-                      <p className="text-xs text-slateWarm">
-                        {formatBytesReadable(material.fileSizeBytes)} · {material.courseTitle}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Link
-                        to={`/app/courses/${material.courseSlug}?tab=materials`}
-                        className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
-                      >
-                        <span>Open in Course</span>
-                        <ArrowUpRight size={12} aria-hidden="true" />
-                      </Link>
-                      {!material.downloadAvailable ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-divider text-stoneWarm text-xs font-semibold">
-                          <Download size={12} aria-hidden="true" />
-                          <span>Offline download unavailable</span>
-                        </span>
+
+                      {isSavingThis ? (
+                        <div className="space-y-1" role="status" aria-live="polite">
+                          <div className="h-1.5 rounded-full bg-oat overflow-hidden">
+                            <div
+                              className="h-full bg-wine rounded-full transition-all motion-reduce:transition-none"
+                              style={{ width: `${savingOfflineProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {rowError ? (
+                        <div
+                          role="alert"
+                          className="p-2.5 rounded-lg bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-2"
+                        >
+                          <span>{rowError}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveMaterialOffline(material)}
+                            className="font-semibold text-wine underline cursor-pointer shrink-0"
+                          >
+                            Retry
+                          </button>
+                        </div>
                       ) : null}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </section>
             ) : null}
 

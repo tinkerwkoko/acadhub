@@ -13,6 +13,7 @@ import {
   formatExamCountdownLabel,
   sliceDashboardCourses
 } from '../courses/coursesController';
+import { formatFlipParts, formatMinutesReadable } from '../timer/studyController';
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const MAX_DASHBOARD_COURSES = 4;
@@ -241,8 +242,14 @@ export function DashboardPage() {
   const nextTimer =
     liveStudyTimers.find((t) => t.status === 'running') ??
     liveStudyTimers.find((t) => t.status === 'paused') ??
-    liveStudyTimers[0] ??
+    liveStudyTimers.find((t) => t.status === 'idle') ??
+    liveStudyTimers.find((t) => t.status !== 'abandoned') ??
     null;
+  const nextTimerFlip = nextTimer
+    ? formatFlipParts(
+        nextTimer.timerMode === 'stopwatch' ? nextTimer.elapsedSeconds : nextTimer.remainingSeconds
+      )
+    : null;
   const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
   const onbPct = Math.min(
     100,
@@ -763,22 +770,32 @@ export function DashboardPage() {
           <div className="flex items-center gap-5">
             <div className="flip-tile px-5 py-3.5 shrink-0">
               <span className="font-mono text-2xl font-bold">
-                {nextTimer ? `${String(nextTimer.allocatedMinutes).padStart(2, '0')} : 00` : '00 : 00'}
+                {nextTimerFlip
+                  ? `${nextTimerFlip.hh} : ${nextTimerFlip.mm} : ${nextTimerFlip.ss}`
+                  : '00 : 00 : 00'}
               </span>
             </div>
             <div>
               <span className="font-mono text-xs font-bold text-wine">
                 {nextTimer
-                  ? `${nextTimer.courseCode} · ${nextTimer.status === 'running' ? 'RUNNING NOW' : nextTimer.status === 'paused' ? 'PAUSED' : 'ALLOCATED GOAL'}`
+                  ? `${nextTimer.courseCode} · ${
+                      nextTimer.status === 'running'
+                        ? 'RUNNING NOW'
+                        : nextTimer.status === 'paused'
+                          ? 'PAUSED'
+                          : nextTimer.scheduledStartTime && nextTimer.scheduledEndTime
+                            ? `${nextTimer.scheduledStartTime} – ${nextTimer.scheduledEndTime}`
+                            : 'SCHEDULED BLOCK'
+                    }`
                   : 'READY WHEN YOU ARE'}
               </span>
               <h3 className="text-base font-bold text-ink mt-0.5">
                 {nextTimer
-                  ? `${nextTimer.name ?? nextTimer.courseTitle} (${nextTimer.allocatedMinutes} min planned)`
-                  : 'Create up to 5 course timers or run an Open Stopwatch'}
+                  ? `${nextTimer.name ?? nextTimer.courseTitle} (${formatMinutesReadable(nextTimer.allocatedMinutes)} allocated)`
+                  : 'Schedule a study block with 12-hour start & end times or run a stopwatch'}
               </h3>
               <p className="text-xs text-slateWarm mt-0.5">
-                {liveStudyTimers.length} of 5 course timers set up. Every finished block updates your Analytics and Study Tier automatically.
+                {liveStudyTimers.filter((t) => t.status !== 'abandoned').length} of 5 study blocks set up. Every logged segment updates your Analytics and Study Tier automatically.
               </p>
             </div>
           </div>
@@ -791,9 +808,9 @@ export function DashboardPage() {
                 ? nextTimer.status === 'running'
                   ? `Open ${nextTimer.courseCode}`
                   : nextTimer.status === 'paused'
-                    ? `Resume ${nextTimer.courseCode}`
+                    ? `Continue ${nextTimer.courseCode}`
                     : `Start ${nextTimer.courseCode}`
-                : 'Set Up Course Timer'}
+                : 'Schedule Study Block'}
             </Link>
             <Link
               to="/app/timer?mode=stopwatch"
