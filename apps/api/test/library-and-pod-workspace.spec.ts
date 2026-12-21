@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
   BadRequestException,
   ForbiddenException,
+  NotFoundException,
   PayloadTooLargeException,
   ServiceUnavailableException
 } from '@nestjs/common';
@@ -220,6 +221,7 @@ describe('Library & Course Pod Workspace API Contracts and Authorization', () =>
 
   const libraryServiceMock = {
     getOverview: vi.fn(),
+    getMaterialAccessUrl: vi.fn(),
     addBookmark: vi.fn(),
     removeBookmark: vi.fn(),
     listNotes: vi.fn(),
@@ -576,6 +578,144 @@ describe('Library & Course Pod Workspace API Contracts and Authorization', () =>
     });
     expect(delRes.statusCode).toBe(200);
     expect(delRes.json().deleted).toBe(true);
+
+    // Non-member upload, non-member download, and cross-pod isolation return 403/404
+    podWorkspaceServiceMock.uploadFile.mockRejectedValueOnce(
+      new ForbiddenException('Only current members of this Course Pod can upload files.')
+    );
+    const nonMemberUpload = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_ID}/files`,
+      headers: {
+        authorization: 'Bearer valid-test-token',
+        'content-type': 'application/octet-stream',
+        'x-acadhub-filename': 'week4.pdf'
+      },
+      payload: Buffer.from('%PDF-1.7\nok!', 'ascii')
+    });
+    expect(nonMemberUpload.statusCode).toBe(403);
+
+    podWorkspaceServiceMock.getFileAccessUrl.mockRejectedValueOnce(
+      new ForbiddenException('Only current members of this Course Pod can access shared files.')
+    );
+    const revokedDownload = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/files/${fileId}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(revokedDownload.statusCode).toBe(403);
+
+    const otherPodId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    podWorkspaceServiceMock.getFileAccessUrl.mockRejectedValueOnce(
+      new NotFoundException('Shared pod file not found.')
+    );
+    const crossPodDownload = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${otherPodId}/files/${fileId}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(crossPodDownload.statusCode).toBe(404);
+  });
+
+  it('supports bounded aroundMessageId lookup for quoted messages and handles unavailable originals gracefully', async () => {
+    const quotedId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    // Invalid UUID rejected with 400
+    const badAround = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/messages?aroundMessageId=not-a-uuid`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(badAround.statusCode).toBe(400);
+
+    // Valid aroundMessageId returns bounded window
+    podWorkspaceServiceMock.listMessages.mockResolvedValueOnce({
+      podId: POD_ID,
+      threadId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      items: [
+        {
+          id: quotedId,
+          body: 'Earlier explanation of Big-O',
+          replyToMessageId: null,
+          replyTo: null,
+          sender: { id: USER_ID, fullName: 'Ada Student', firstName: 'Ada', studyTier: 'New' },
+          isOwnMessage: true,
+          createdAt: '2026-12-20T09:00:00.000Z'
+        }
+      ],
+      hasMoreOlder: true,
+      nextBeforeCursor: '2026-12-20T09:00:00.000Z'
+    });
+
+    const aroundRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/messages?aroundMessageId=${quotedId}&limit=30`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(aroundRes.statusCode).toBe(200);
+    expect(aroundRes.json().items[0].id).toBe(quotedId);
+    expect(podWorkspaceServiceMock.listMessages).toHaveBeenCalledWith(
+      expect.anything(),
+      POD_ID,
+      expect.objectContaining({ aroundMessageId: quotedId, limit: 30 })
+    );
+
+    // Deleted/missing original message returns 404
+    podWorkspaceServiceMock.listMessages.mockRejectedValueOnce(
+      new NotFoundException('The original message is no longer available in this pod.')
+    );
+    const missingOriginal = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/messages?aroundMessageId=${quotedId}`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(missingOriginal.statusCode).toBe(404);
+  });
+
+  it('issues short-lived signed access URLs for authorized published Library materials and blocks unauthorized or unconfigured access', async () => {
+    libraryServiceMock.getMaterialAccessUrl.mockResolvedValueOnce({
+      materialId: MATERIAL_ID,
+      courseCode: 'CSC 301',
+      courseSlug: 'csc-301',
+      title: 'CSC 301 Past Questions 2024/2025',
+      kind: 'past_question',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 512000,
+      offlineTtlDays: 60,
+      signedUrl: 'https://staging.acadhub.study/api/media/courses/csc-301/pq.pdf?exp=123&sig=xyz',
+      expiresAt: '2026-12-21T07:05:00.000Z',
+      ttlSeconds: 300
+    });
+
+    const okAccess = await app.inject({
+      method: 'GET',
+      url: `/api/v1/library/materials/${MATERIAL_ID}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(okAccess.statusCode).toBe(200);
+    expect(okAccess.json().ttlSeconds).toBe(300);
+
+    // Unenrolled / revoked student receives 403
+    libraryServiceMock.getMaterialAccessUrl.mockRejectedValueOnce(
+      new ForbiddenException('You must be enrolled in this course to download its materials.')
+    );
+    const forbiddenAccess = await app.inject({
+      method: 'GET',
+      url: `/api/v1/library/materials/${MATERIAL_ID}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(forbiddenAccess.statusCode).toBe(403);
+
+    // Unconfigured R2 media storage fails cleanly with 503
+    libraryServiceMock.getMaterialAccessUrl.mockRejectedValueOnce(
+      new ServiceUnavailableException('Offline material downloads are temporarily unavailable.')
+    );
+    const unconfiguredAccess = await app.inject({
+      method: 'GET',
+      url: `/api/v1/library/materials/${MATERIAL_ID}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(unconfiguredAccess.statusCode).toBe(503);
   });
 
   it('keeps createApiApp factory import valid', () => {

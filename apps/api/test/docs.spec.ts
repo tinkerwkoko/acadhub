@@ -151,6 +151,7 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/health/ready',
       '/api/v1/library/bookmarks',
       '/api/v1/library/bookmarks/{topicId}',
+      '/api/v1/library/materials/{materialId}/access',
       '/api/v1/library/notes',
       '/api/v1/library/notes/{noteId}',
       '/api/v1/library/overview',
@@ -175,10 +176,12 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/study/sessions',
       '/api/v1/study/timers',
       '/api/v1/study/timers/{timerId}',
+      '/api/v1/study/timers/{timerId}/abandon',
       '/api/v1/study/timers/{timerId}/complete',
       '/api/v1/study/timers/{timerId}/pause',
       '/api/v1/study/timers/{timerId}/reset',
       '/api/v1/study/timers/{timerId}/resume',
+      '/api/v1/study/timers/{timerId}/segments',
       '/api/v1/study/timers/{timerId}/start'
     ]);
 
