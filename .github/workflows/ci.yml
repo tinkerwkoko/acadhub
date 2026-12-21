@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Build shared package
+        run: npm --workspace @acadhub/shared run build
+
       - name: Typecheck shared package
         run: npm --workspace @acadhub/shared run typecheck
 
@@ -50,6 +53,9 @@ jobs:
 
       - name: Build shared package, web PWA, and API
         run: npm run build
+
+      - name: Verify compiled API startup and shared-package runtime resolution
+        run: npm run verify:api-runtime
 
       - name: Security and workflow hygiene checks
         shell: bash
