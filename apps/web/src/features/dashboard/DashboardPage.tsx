@@ -64,11 +64,11 @@ export function DashboardPage() {
     examsError,
     livePods,
     podsLoaded,
+    liveStudyTimers,
+    liveStudyAnalytics,
     refreshWorkspaceData,
     syncLiveExams,
-    timers,
     partners,
-    studyLogs,
     savedFiles,
     completeMatchingOnboarding,
     togglePartnerRequest
@@ -131,20 +131,29 @@ export function DashboardPage() {
   );
 
   const totalHours = useMemo(() => {
-    const secs = studyLogs.reduce((acc, log) => acc + log.durationSeconds, 0);
+    const secs = liveStudyAnalytics?.overview.totalAllTimeSeconds ?? 0;
     return +(secs / 3600).toFixed(1);
-  }, [studyLogs]);
+  }, [liveStudyAnalytics]);
+
+  const todayHours = useMemo(() => {
+    const secs = liveStudyAnalytics?.overview.todaySeconds ?? 0;
+    return +(secs / 3600).toFixed(1);
+  }, [liveStudyAnalytics]);
+
+  const weekHours = useMemo(() => {
+    const secs = liveStudyAnalytics?.overview.currentWeekSeconds ?? 0;
+    return +(secs / 3600).toFixed(1);
+  }, [liveStudyAnalytics]);
 
   const activeWeekdaySet = useMemo(() => {
-    const set = new Set<string>();
-    const map = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    for (const log of studyLogs) {
-      const idx = new Date(log.recordedAtIso).getDay();
-      const label = map[idx];
-      if (label) set.add(label);
-    }
-    return set;
-  }, [studyLogs]);
+    return new Set<string>(liveStudyAnalytics?.overview.currentWeekActiveWeekdays ?? []);
+  }, [liveStudyAnalytics]);
+
+  const weekQualifyingDays = liveStudyAnalytics?.overview.currentWeekQualifyingDays ?? 0;
+  const weekTargetDays = liveStudyAnalytics?.overview.currentWeekTargetDays ?? 3;
+  const currentStreakDays = liveStudyAnalytics?.streaks.currentStreakDays ?? 0;
+  const verifiedTier = liveStudyAnalytics?.tier.currentTier ?? profile.tier;
+  const totalSessionsCount = liveStudyAnalytics?.overview.totalAllTimeSessions ?? 0;
 
   if (loadingMode === 'first_time_personalization') {
     const greetingName = profile.firstName && profile.firstName !== 'Student' ? profile.firstName : null;
@@ -229,14 +238,18 @@ export function DashboardPage() {
     return <DashboardWorkspaceSkeleton />;
   }
 
-  const nextTimer = timers[0] ?? null;
+  const nextTimer =
+    liveStudyTimers.find((t) => t.status === 'running') ??
+    liveStudyTimers.find((t) => t.status === 'paused') ??
+    liveStudyTimers[0] ??
+    null;
   const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
   const onbPct = Math.min(
     100,
     Math.round((profile.onboardingCompletedSteps / safeTotalSteps) * 100)
   );
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
-  const hasActivity = enrolledCourses.length > 0 || studyLogs.length > 0 || livePods.length > 0;
+  const hasActivity = enrolledCourses.length > 0 || totalSessionsCount > 0 || livePods.length > 0;
   const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
   const academicContextLabel = formatDashboardAcademicContext(profile);
 
@@ -458,9 +471,12 @@ export function DashboardPage() {
         {/* 3 Real Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="card-soft-wine p-6 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {profile.tier}</span>
-              <span className="text-xs font-semibold text-wineSoftInk">{activeWeekdaySet.size} of 3 days</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {verifiedTier}</span>
+              <span className="text-xs font-semibold text-wineSoftInk">
+                {weekQualifyingDays} of {weekTargetDays} days
+                {currentStreakDays > 0 ? ` · ${currentStreakDays}d streak` : ''}
+              </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {WEEK_DAYS.map((day) => {
@@ -504,9 +520,11 @@ export function DashboardPage() {
                 Analytics
               </Link>
             </div>
-            <p className="mt-2 font-serif text-3xl font-semibold text-ink">{totalHours.toFixed(1)} hrs</p>
+            <p className="mt-2 font-serif text-3xl font-semibold text-ink">{weekHours.toFixed(1)} hrs</p>
             <p className="mt-1 text-xs text-slateWarm">
-              {studyLogs.length > 0 ? 'Logged from your real study timer sessions' : 'Start a Study Timer to log your first block'}
+              {totalSessionsCount > 0
+                ? `This week · Today ${todayHours.toFixed(1)}h · All-time ${totalHours.toFixed(1)}h`
+                : 'Start a Study Timer to log your first verified block'}
             </p>
           </div>
         </div>
@@ -745,20 +763,22 @@ export function DashboardPage() {
           <div className="flex items-center gap-5">
             <div className="flip-tile px-5 py-3.5 shrink-0">
               <span className="font-mono text-2xl font-bold">
-                {nextTimer ? `${String(nextTimer.targetMin).padStart(2, '0')} : 00` : '00 : 00'}
+                {nextTimer ? `${String(nextTimer.allocatedMinutes).padStart(2, '0')} : 00` : '00 : 00'}
               </span>
             </div>
             <div>
               <span className="font-mono text-xs font-bold text-wine">
-                {nextTimer ? `${nextTimer.code} · ALLOCATED GOAL` : 'READY WHEN YOU ARE'}
+                {nextTimer
+                  ? `${nextTimer.courseCode} · ${nextTimer.status === 'running' ? 'RUNNING NOW' : nextTimer.status === 'paused' ? 'PAUSED' : 'ALLOCATED GOAL'}`
+                  : 'READY WHEN YOU ARE'}
               </span>
               <h3 className="text-base font-bold text-ink mt-0.5">
                 {nextTimer
-                  ? `${nextTimer.title} (${nextTimer.targetMin} min planned)`
+                  ? `${nextTimer.name ?? nextTimer.courseTitle} (${nextTimer.allocatedMinutes} min planned)`
                   : 'Create up to 5 course timers or run an Open Stopwatch'}
               </h3>
               <p className="text-xs text-slateWarm mt-0.5">
-                {timers.length} of 5 course timers set up. Every finished block updates your Analytics automatically.
+                {liveStudyTimers.length} of 5 course timers set up. Every finished block updates your Analytics and Study Tier automatically.
               </p>
             </div>
           </div>
@@ -767,7 +787,13 @@ export function DashboardPage() {
               to="/app/timer"
               className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
             >
-              {nextTimer ? `Start ${nextTimer.code}` : 'Set Up Course Timer'}
+              {nextTimer
+                ? nextTimer.status === 'running'
+                  ? `Open ${nextTimer.courseCode}`
+                  : nextTimer.status === 'paused'
+                    ? `Resume ${nextTimer.courseCode}`
+                    : `Start ${nextTimer.courseCode}`
+                : 'Set Up Course Timer'}
             </Link>
             <Link
               to="/app/timer?mode=stopwatch"

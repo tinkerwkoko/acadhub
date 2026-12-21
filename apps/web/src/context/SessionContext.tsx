@@ -30,6 +30,9 @@ import {
   type ExamEntryApiResponse,
   type StudentEnrolledCourse,
   type StudentProfileApiResponse,
+  type StudyAnalyticsApiResponse,
+  type StudyTierApi,
+  type StudyTimerApiResponse,
   type UpdateProfileApiPayload
 } from '../lib/apiClient';
 import {
@@ -39,12 +42,18 @@ import {
   applyExamsLoaded,
   applyPodsFailed,
   applyPodsLoaded,
+  applyStudyAnalyticsFailed,
+  applyStudyAnalyticsLoaded,
+  applyStudyTimersFailed,
+  applyStudyTimersLoaded,
   applyTopicProgressToEnrolledList,
   createEmptyModule1BackendState,
   isFirstTimeOnboardingProfile,
   markCoursesLoading,
   markExamsLoading,
   markPodsLoading,
+  markStudyAnalyticsLoading,
+  markStudyTimersLoading,
   type Module1BackendState
 } from '../lib/workspaceHydration';
 import {
@@ -112,6 +121,20 @@ interface SessionContextValue {
   podsLoading: boolean;
   podsError: string | null;
   refreshPods: () => Promise<void>;
+  liveStudyTimers: StudyTimerApiResponse[];
+  studyTimersServerOffsetMs: number;
+  studyTimersLoaded: boolean;
+  studyTimersLoading: boolean;
+  studyTimersError: string | null;
+  refreshStudyTimers: () => Promise<void>;
+  syncLiveStudyTimers: (items: StudyTimerApiResponse[], serverOffsetMs?: number) => void;
+  liveStudyAnalytics: StudyAnalyticsApiResponse | null;
+  studyAnalyticsLoaded: boolean;
+  studyAnalyticsLoading: boolean;
+  studyAnalyticsError: string | null;
+  refreshStudyAnalytics: () => Promise<void>;
+  syncLiveStudyAnalytics: (analytics: StudyAnalyticsApiResponse) => void;
+  syncVerifiedStudyTier: (tier: StudyTierApi) => void;
   refreshWorkspaceData: () => Promise<void>;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
@@ -677,8 +700,51 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [coordinator]
   );
 
-  // Hydrate authoritative profile, enrolled courses with topic progress, exams, and pods
-  // from NestJS API whenever authentication is confirmed or a new auth session begins.
+  const hydrateStudyTimersFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markStudyTimersLoading(prev));
+      try {
+        const res = await apiClient.fetchStudyTimers(signal);
+        if (signal?.aborted) return;
+        const serverMs = Date.parse(res.serverNowIso);
+        const offsetMs = Number.isFinite(serverMs) ? serverMs - Date.now() : 0;
+        setBackendData((prev) => applyStudyTimersLoaded(prev, res.items, offsetMs));
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyStudyTimersFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  const hydrateStudyAnalyticsFromApi = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiConfigured || coordinator.isRecoveryActive()) {
+        return;
+      }
+      setBackendData((prev) => markStudyAnalyticsLoading(prev));
+      try {
+        const data = await apiClient.fetchStudyAnalytics({ range: '7d' }, signal);
+        if (signal?.aborted) return;
+        setBackendData((prev) => applyStudyAnalyticsLoaded(prev, data));
+        setProfile((prev) =>
+          prev.tier !== data.tier.currentTier ? { ...prev, tier: data.tier.currentTier } : prev
+        );
+      } catch (err) {
+        if (signal?.aborted) return;
+        const formatted = formatApiErrorForUi(err);
+        setBackendData((prev) => applyStudyAnalyticsFailed(prev, formatted.error));
+      }
+    },
+    [coordinator]
+  );
+
+  // Hydrate authoritative profile, enrolled courses with topic progress, exams, pods,
+  // study timers, and study analytics from NestJS API whenever authentication is confirmed.
   useEffect(() => {
     if (authLoading || !isAuthenticated || !isApiConfigured || coordinator.isRecoveryActive()) {
       return;
@@ -688,7 +754,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       hydrateProfileFromApi(controller.signal),
       hydrateCoursesFromApi(controller.signal),
       hydrateExamsFromApi(controller.signal),
-      hydratePodsFromApi(controller.signal)
+      hydratePodsFromApi(controller.signal),
+      hydrateStudyTimersFromApi(controller.signal),
+      hydrateStudyAnalyticsFromApi(controller.signal)
     ]);
     return () => controller.abort();
   }, [
@@ -699,7 +767,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     hydrateProfileFromApi,
     hydrateCoursesFromApi,
     hydrateExamsFromApi,
-    hydratePodsFromApi
+    hydratePodsFromApi,
+    hydrateStudyTimersFromApi,
+    hydrateStudyAnalyticsFromApi
   ]);
 
   const refreshProfile = useCallback(async () => {
@@ -718,14 +788,51 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await hydratePodsFromApi();
   }, [hydratePodsFromApi]);
 
+  const refreshStudyTimers = useCallback(async () => {
+    await hydrateStudyTimersFromApi();
+  }, [hydrateStudyTimersFromApi]);
+
+  const refreshStudyAnalytics = useCallback(async () => {
+    await hydrateStudyAnalyticsFromApi();
+  }, [hydrateStudyAnalyticsFromApi]);
+
   const refreshWorkspaceData = useCallback(async () => {
     await Promise.all([
       hydrateProfileFromApi(),
       hydrateCoursesFromApi(),
       hydrateExamsFromApi(),
-      hydratePodsFromApi()
+      hydratePodsFromApi(),
+      hydrateStudyTimersFromApi(),
+      hydrateStudyAnalyticsFromApi()
     ]);
-  }, [hydrateProfileFromApi, hydrateCoursesFromApi, hydrateExamsFromApi, hydratePodsFromApi]);
+  }, [
+    hydrateProfileFromApi,
+    hydrateCoursesFromApi,
+    hydrateExamsFromApi,
+    hydratePodsFromApi,
+    hydrateStudyTimersFromApi,
+    hydrateStudyAnalyticsFromApi
+  ]);
+
+  const syncLiveStudyTimers = useCallback(
+    (items: StudyTimerApiResponse[], serverOffsetMs?: number) => {
+      setBackendData((prev) => applyStudyTimersLoaded(prev, items, serverOffsetMs));
+    },
+    []
+  );
+
+  const syncLiveStudyAnalytics = useCallback((analytics: StudyAnalyticsApiResponse) => {
+    setBackendData((prev) => applyStudyAnalyticsLoaded(prev, analytics));
+    setProfile((prev) =>
+      prev.tier !== analytics.tier.currentTier
+        ? { ...prev, tier: analytics.tier.currentTier }
+        : prev
+    );
+  }, []);
+
+  const syncVerifiedStudyTier = useCallback((tier: StudyTierApi) => {
+    setProfile((prev) => (prev.tier !== tier ? { ...prev, tier } : prev));
+  }, []);
 
   const syncEnrolledCourses = useCallback(
     (updater: (prev: EnrolledCourseWithProgress[]) => EnrolledCourseWithProgress[]) => {
@@ -1171,6 +1278,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       podsLoading: backendData.podsLoading,
       podsError: backendData.podsError,
       refreshPods,
+      liveStudyTimers: backendData.studyTimers,
+      studyTimersServerOffsetMs: backendData.studyTimersServerOffsetMs,
+      studyTimersLoaded: backendData.studyTimersLoaded,
+      studyTimersLoading: backendData.studyTimersLoading,
+      studyTimersError: backendData.studyTimersError,
+      refreshStudyTimers,
+      syncLiveStudyTimers,
+      liveStudyAnalytics: backendData.studyAnalytics,
+      studyAnalyticsLoaded: backendData.studyAnalyticsLoaded,
+      studyAnalyticsLoading: backendData.studyAnalyticsLoading,
+      studyAnalyticsError: backendData.studyAnalyticsError,
+      refreshStudyAnalytics,
+      syncLiveStudyAnalytics,
+      syncVerifiedStudyTier,
       refreshWorkspaceData,
       exams,
       timers,
@@ -1234,6 +1355,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       refreshExams,
       syncLiveExams,
       refreshPods,
+      refreshStudyTimers,
+      syncLiveStudyTimers,
+      refreshStudyAnalytics,
+      syncLiveStudyAnalytics,
+      syncVerifiedStudyTier,
       refreshWorkspaceData,
       profile,
       profileLoading,

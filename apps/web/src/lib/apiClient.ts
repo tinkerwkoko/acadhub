@@ -481,6 +481,155 @@ export interface PodFileAccessResponse {
   fileSizeBytes: number;
 }
 
+export type StudyTimerStatusApi = 'idle' | 'running' | 'paused' | 'completed';
+export type StudySessionModeApi = 'course_timer' | 'open_stopwatch';
+export type StudyAnalyticsRangeApi = 'yesterday' | '7d' | '30d' | 'custom';
+
+export interface StudyTimerApiResponse {
+  id: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  name: string | null;
+  allocatedMinutes: number;
+  allocatedSeconds: number;
+  status: StudyTimerStatusApi;
+  accumulatedSeconds: number;
+  elapsedSeconds: number;
+  remainingSeconds: number;
+  startedAt: string | null;
+  pausedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListStudyTimersResponse {
+  items: StudyTimerApiResponse[];
+  maxTimers: number;
+  serverNowIso: string;
+}
+
+export interface DeleteStudyTimerResponse {
+  deleted: true;
+  timerId: string;
+}
+
+export interface StudySessionApiResponse {
+  id: string;
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  timerId: string | null;
+  mode: StudySessionModeApi;
+  status: 'completed';
+  startedAt: string;
+  endedAt: string;
+  durationSeconds: number;
+  studyDateWat: string;
+  createdAt: string;
+}
+
+export interface ListStudySessionsResponse {
+  items: StudySessionApiResponse[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface StudyTierProgressApiResponse {
+  currentTier: StudyTierApi;
+  accountAgeDays: number;
+  newUserGraceDays: number;
+  rollingFourWeekQualifyingDays: number;
+  nextTier: StudyTierApi | null;
+  qualifyingDaysToNextTier: number;
+  thresholds: {
+    qualifyingMinutesPerDay: number;
+    weeklyTargetDays: number;
+    silverRolling28dDays: number;
+    goldRolling28dDays: number;
+    newUserGraceDays: number;
+  };
+}
+
+export interface CompleteStudyTimerResponse {
+  timer: StudyTimerApiResponse;
+  session: StudySessionApiResponse;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+}
+
+export interface CreateStudySessionPayload {
+  mode: StudySessionModeApi;
+  courseOfferingId?: string | null;
+  startedAt: string;
+  endedAt: string;
+  idempotencyKey?: string;
+}
+
+export interface CreateStudySessionResponse {
+  session: StudySessionApiResponse;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+}
+
+export interface StudyAnalyticsSeriesPoint {
+  key: string;
+  label: string;
+  seconds: number;
+  hours: number;
+  sessions: number;
+}
+
+export interface StudyCourseBreakdownItem {
+  courseOfferingId: string | null;
+  courseCode: string;
+  courseTitle: string;
+  totalSeconds: number;
+  hours: number;
+  sessionCount: number;
+  sharePercent: number;
+}
+
+export interface StudyAnalyticsApiResponse {
+  range: StudyAnalyticsRangeApi;
+  fromDateWat: string;
+  toDateWat: string;
+  todayDateWat: string;
+  timeZone: 'Africa/Lagos';
+  overview: {
+    totalAllTimeSeconds: number;
+    totalAllTimeSessions: number;
+    todaySeconds: number;
+    todaySessions: number;
+    currentWeekSeconds: number;
+    currentWeekQualifyingDays: number;
+    currentWeekTargetDays: number;
+    currentWeekActiveWeekdays: string[];
+    last7DaysSeconds: number;
+    last30DaysSeconds: number;
+  };
+  streaks: {
+    currentStreakDays: number;
+    longestStreakDays: number;
+    qualifyingDayThresholdMinutes: number;
+  };
+  tier: StudyTierProgressApiResponse;
+  selectedRange: {
+    totalSeconds: number;
+    sessionCount: number;
+    activeQualifyingDays: number;
+    windowDays: number;
+    series: StudyAnalyticsSeriesPoint[];
+    courseBreakdown: StudyCourseBreakdownItem[];
+    mostStudiedCourse: StudyCourseBreakdownItem | null;
+    leastStudiedEnrolledCourse: StudyCourseBreakdownItem | null;
+  };
+  recentSessions: StudySessionApiResponse[];
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -1429,6 +1578,146 @@ export function createApiClient(deps: ApiClientDeps) {
           auth: true
         }
       );
+    },
+
+    // --- Study Timers, Sessions & Analytics (Module 2) ---
+
+    fetchStudyTimers(signal?: AbortSignal): Promise<ListStudyTimersResponse> {
+      return request<ListStudyTimersResponse>('/api/v1/study/timers', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createStudyTimer(payload: {
+      courseOfferingId: string;
+      name?: string;
+      allocatedMinutes: number;
+    }): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>('/api/v1/study/timers', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    updateStudyTimer(
+      timerId: string,
+      payload: { name?: string | null; allocatedMinutes?: number }
+    ): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    startStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/start`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    pauseStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/pause`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    resumeStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/resume`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    resetStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/reset`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    completeStudyTimer(
+      timerId: string,
+      idempotencyKey?: string
+    ): Promise<CompleteStudyTimerResponse> {
+      return request<CompleteStudyTimerResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/complete`,
+        {
+          method: 'POST',
+          auth: true,
+          body: idempotencyKey ? { idempotencyKey } : {}
+        }
+      );
+    },
+
+    deleteStudyTimer(timerId: string): Promise<DeleteStudyTimerResponse> {
+      return request<DeleteStudyTimerResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchStudySessions(
+      query?: { limit?: number; offset?: number; courseCode?: string },
+      signal?: AbortSignal
+    ): Promise<ListStudySessionsResponse> {
+      return request<ListStudySessionsResponse>('/api/v1/study/sessions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          limit: query?.limit,
+          offset: query?.offset,
+          courseCode: query?.courseCode
+        },
+        signal
+      });
+    },
+
+    createStudySession(payload: CreateStudySessionPayload): Promise<CreateStudySessionResponse> {
+      return request<CreateStudySessionResponse>('/api/v1/study/sessions', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchStudyAnalytics(
+      query: { range?: StudyAnalyticsRangeApi; from?: string; to?: string } = {},
+      signal?: AbortSignal
+    ): Promise<StudyAnalyticsApiResponse> {
+      return request<StudyAnalyticsApiResponse>('/api/v1/study/analytics', {
+        method: 'GET',
+        auth: true,
+        query: {
+          range: query.range ?? '7d',
+          from: query.from,
+          to: query.to
+        },
+        signal
+      });
     }
   };
 }
