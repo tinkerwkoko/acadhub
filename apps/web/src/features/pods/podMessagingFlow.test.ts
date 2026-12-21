@@ -9,6 +9,7 @@ import {
   canEditPodMessage,
   classifyMicrophoneError,
   createClientMutationId,
+  formatInboxTimestamp,
   formatMessageDateLabel,
   formatReplyTargetSnippet,
   formatVoiceDuration,
@@ -18,6 +19,7 @@ import {
   MAX_POD_CHAT_VOICE_DURATION_SEC,
   mergePolledMessages,
   selectSupportedAudioRecordingMimeType,
+  sortPodsForInbox,
   validateChatImageFile,
   validateChatVoiceRecording
 } from './podMessagingController';
@@ -287,21 +289,33 @@ describe('Module 4: Course Pod Group Messaging Controller, Media Validation & Re
       'utf8'
     );
 
-    // Responsive, overflow-safe, safe-area-aware composer & conversation panel
+    // Responsive, overflow-safe, safe-area-aware composer with always-visible Image & Voice controls
     expect(composerSource).toContain('env(safe-area-inset-bottom)');
-    expect(composerSource).toContain('max-h-[120px]');
+    expect(composerSource).toContain('max-h-[112px]');
     expect(composerSource).toContain('accept="image/png,image/jpeg,image/webp"');
+    expect(composerSource).toContain('aria-label="Attach image"');
+    expect(composerSource).toContain('aria-label="Record voice note"');
+    // Mic button must stay visible even while typing (never gated on empty draft)
+    expect(composerSource).not.toContain('draft.trim().length === 0');
     expect(composerSource).toContain('navigator.mediaDevices?.getUserMedia');
     expect(composerSource).toContain('discardPodMessageMedia');
     expect(composerSource).toContain('uploadPodMessageMedia');
 
+    // Conversation panel prevents blinking loops (stable callback refs), never calls scrollIntoView()
+    // (preventing composer from being pushed behind bottom taskbar), adapts to visualViewport, and
+    // exposes inline touch-friendly Reply, Copy, Edit, and Delete actions without clipped dropdowns
+    expect(panelSource).toContain('onMembershipRevokedRef');
+    expect(panelSource).toContain('onMessageCountChangeRef');
+    expect(panelSource).not.toContain('.scrollIntoView(');
+    expect(panelSource).toContain('window.visualViewport');
     expect(panelSource).toContain('overflow-x-hidden');
     expect(panelSource).toContain('break-words');
     expect(panelSource).toContain('overscroll-contain');
     expect(panelSource).toContain('aroundMessageId');
     expect(panelSource).toContain('highlightedMessageId');
     expect(panelSource).toContain('ConfirmDialog');
-    expect(panelSource).toContain('role="menu"');
+    expect(panelSource).toContain('aria-label="Edit message"');
+    expect(panelSource).toContain('aria-label="Delete message"');
     expect(panelSource).toContain('This message was deleted.');
     expect(panelSource).toContain('PodAudioPlayer');
     expect(panelSource).toContain('PodImageThumbnail');
@@ -314,14 +328,42 @@ describe('Module 4: Course Pod Group Messaging Controller, Media Validation & Re
     expect(imageSource).toContain('URL.revokeObjectURL');
     expect(imageSource).toContain("e.key === 'Escape'");
 
-    // MessagesPage uses live Course Pods & PodConversationPanel (zero fake seedData or simulated voice notes)
+    // MessagesPage fetches My Pods directly with latest-message previews, timestamps & unread dot
     expect(messagesPageSource).toContain('PodConversationPanel');
-    expect(messagesPageSource).toContain('livePods');
+    expect(messagesPageSource).toContain(".fetchPods({ scope: 'mine'");
+    expect(messagesPageSource).toContain('pod.latestMessage');
+    expect(messagesPageSource).toContain('hasUnread');
     expect(messagesPageSource).not.toContain('seedData');
     expect(messagesPageSource).not.toContain('Voice note recorded in chat');
 
-    // PodsPartnersPage includes Active/Archived My Pods filter and Open Chat link
+    // PodsPartnersPage syncs SessionContext pods on join/create/leave and exposes Active/Archived filter
+    expect(podsPartnersSource).toContain('refreshSessionPods');
     expect(podsPartnersSource).toContain('myPodStatusFilter');
     expect(podsPartnersSource).toContain('?tab=messages');
+
+    // Inbox sorting and timestamp formatting helpers
+    const now = new Date('2026-12-21T16:00:00.000Z');
+    expect(formatInboxTimestamp('2026-12-20T12:00:00.000Z', now)).toBe('Yesterday');
+    const sorted = sortPodsForInbox([
+      {
+        id: 'archived',
+        status: 'inactive' as const,
+        lastActivityAt: '2026-12-21T15:59:00.000Z',
+        latestMessage: { createdAt: '2026-12-21T15:59:00.000Z' }
+      },
+      {
+        id: 'older-active',
+        status: 'active' as const,
+        lastActivityAt: '2026-12-21T10:00:00.000Z',
+        latestMessage: { createdAt: '2026-12-21T11:00:00.000Z' }
+      },
+      {
+        id: 'newest-active',
+        status: 'active' as const,
+        lastActivityAt: '2026-12-21T09:00:00.000Z',
+        latestMessage: { createdAt: '2026-12-21T15:00:00.000Z' }
+      }
+    ]);
+    expect(sorted.map((p) => p.id)).toEqual(['newest-active', 'older-active', 'archived']);
   });
 });
