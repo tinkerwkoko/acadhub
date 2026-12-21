@@ -170,7 +170,16 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/pods/{podId}/notes',
       '/api/v1/pods/{podId}/notes/{noteId}',
       '/api/v1/profile/me',
-      '/api/v1/profile/onboarding'
+      '/api/v1/profile/onboarding',
+      '/api/v1/study/analytics',
+      '/api/v1/study/sessions',
+      '/api/v1/study/timers',
+      '/api/v1/study/timers/{timerId}',
+      '/api/v1/study/timers/{timerId}/complete',
+      '/api/v1/study/timers/{timerId}/pause',
+      '/api/v1/study/timers/{timerId}/reset',
+      '/api/v1/study/timers/{timerId}/resume',
+      '/api/v1/study/timers/{timerId}/start'
     ]);
 
     // Supabase JWT Bearer security scheme
