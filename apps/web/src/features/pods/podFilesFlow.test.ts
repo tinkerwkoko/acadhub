@@ -12,6 +12,7 @@ import {
 import {
   buildPodOfflineMaterialId,
   buildPodOfflinePrefix,
+  canDownloadOriginalPodFile,
   classifyPodFileViewerKind,
   fetchAuthenticatedPodFileContent,
   formatPodFileTypeLabel,
@@ -248,14 +249,85 @@ describe('Course Pod File Sharing, Availability, Validation & In-App Viewer', ()
     expect(viewerSource).toContain('URL.revokeObjectURL');
     expect(viewerSource).toContain('<pre');
     expect(viewerSource).toContain('apiClient.fetchPodFileViewResponse(podId, file.id');
-    expect(viewerSource).toContain('file.canDownloadOriginal');
+    expect(viewerSource).toContain('file.isOwner === true');
+    expect(viewerSource).toContain('file.canDownloadOriginal === true');
+    expect(viewerSource).toContain('canDownloadOriginalProp === true');
     expect(viewerSource).not.toContain('dangerouslySetInnerHTML');
+
+    // PodWorkspacePage uses fail-closed ownership gate and tracks loaded user ID across account switches
+    expect(podWorkspaceSource).toContain('canDownloadOriginalPodFile');
+    expect(podWorkspaceSource).toContain('podFilesOwnerUserId');
+    expect(podWorkspaceSource).toContain('{canDownloadPodFile(file) ? (');
+    expect(podWorkspaceSource).toContain('canDownloadOriginal={canDownloadPodFile(viewingFile)}');
+    expect(podWorkspaceSource).not.toContain('{file.canDownloadOriginal ?');
 
     // General Library stays separate and never exposes student uploads
     expect(librarySource).not.toContain('type="file"');
     expect(librarySource).toContain('LibraryMaterialViewerModal');
-    expect(librarySource).toContain('material.canDownloadOriginal');
+    expect(librarySource).toContain('canDownloadOriginalMaterial');
     expect(librarySource).toContain('reconcileOfflineMaterialsForUser');
+  });
+
+  it('enforces fail-closed original download checks for pod files across owners, non-owners, mismatched uploaders, and account switches', () => {
+    const ownerId = '61d5433e-e6b5-4b71-bfad-f3a3b9ca9ea0';
+    const nonOwnerId = 'de2eee4a-4d52-4f3b-9a92-bc44f7c2e3d9';
+
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(true);
+
+    // Non-owner or mismatched uploader ID always fails closed even if stale flags are true
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: nonOwnerId,
+        loading: false,
+        file: { isOwner: false, canDownloadOriginal: false, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: nonOwnerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: nonOwnerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: true,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: undefined, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
   });
 
   it('allows enrolled non-owners to save PDFs offline via controlled stream and purges revoked/unenrolled cached copies on reconciliation', async () => {

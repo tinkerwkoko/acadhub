@@ -13,7 +13,7 @@ import {
 import { DatabaseService } from '../src/database/database.service';
 import type { AuthenticatedUser } from '../src/modules/auth/auth.types';
 import { SupabaseAuthGuard } from '../src/modules/auth/supabase-auth.guard';
-import { LibraryService } from '../src/modules/library/library.service';
+import { isVerifiedMaterialOwner, LibraryService } from '../src/modules/library/library.service';
 import { PodFilesStorageService } from '../src/modules/pods/pod-files-storage.service';
 import { PodWorkspaceService } from '../src/modules/pods/pod-workspace.service';
 
@@ -244,6 +244,116 @@ describe('Course Material Ownership, Protected Inline Reading & Controlled Offli
     fetchBytesSpy.mockRestore();
   });
 
+  it('returns accurate isOwner and canDownloadOriginal flags from LibraryService.getOverview for owner, enrolled non-owner, and null-uploader records', async () => {
+    expect(isVerifiedMaterialOwner(OWNER_ID, OWNER_ID)).toBe(true);
+    expect(isVerifiedMaterialOwner(OWNER_ID.toUpperCase(), OWNER_ID)).toBe(true);
+    expect(isVerifiedMaterialOwner(OWNER_ID, NON_OWNER_ENROLLED_ID)).toBe(false);
+    expect(isVerifiedMaterialOwner(null, OWNER_ID)).toBe(false);
+    expect(isVerifiedMaterialOwner(undefined, OWNER_ID)).toBe(false);
+    expect(isVerifiedMaterialOwner('', '')).toBe(false);
+
+    const materialRows = [
+      {
+        id: MATERIAL_OWNED_ID,
+        canonicalCourseId: CANONICAL_ID,
+        courseOfferingId: OFFERING_ID,
+        title: 'CSC 301 Staging Sample Study Guide',
+        kind: 'handout' as const,
+        academicSession: '2025/2026',
+        r2ObjectKey: 'courses/csc-301/staging-sample-study-guide.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: SAMPLE_PDF_BYTES.byteLength,
+        uploadedBy: OWNER_ID,
+        offlineTtlDays: 60,
+        createdAt: new Date('2026-12-21T12:00:00.000Z')
+      },
+      {
+        id: MATERIAL_NULL_OWNER_ID,
+        canonicalCourseId: CANONICAL_ID,
+        courseOfferingId: OFFERING_ID,
+        title: 'Legacy Unowned Handout',
+        kind: 'handout' as const,
+        academicSession: '2025/2026',
+        r2ObjectKey: 'courses/csc-301/legacy-handout.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: SAMPLE_PDF_BYTES.byteLength,
+        uploadedBy: null,
+        offlineTtlDays: 60,
+        createdAt: new Date('2026-12-20T12:00:00.000Z')
+      }
+    ];
+
+    const overviewDbStub = {
+      withUserContext: vi.fn(async (_user: AuthenticatedUser, fn: (tx: unknown) => Promise<unknown>) => {
+        let selectCall = 0;
+        const tx = {
+          select: () => {
+            selectCall += 1;
+            const callIndex = selectCall;
+            const chain = {
+              from: () => chain,
+              innerJoin: () => chain,
+              where: () => {
+                if (callIndex === 1) {
+                  return Promise.resolve([
+                    {
+                      courseOfferingId: OFFERING_ID,
+                      canonicalCourseId: CANONICAL_ID,
+                      courseCode: 'CSC 301',
+                      courseTitle: 'Data Structures & Algorithms',
+                      canonicalCode: 'CSC 301'
+                    }
+                  ]);
+                }
+                return chain;
+              },
+              orderBy: () => {
+                if (callIndex === 2 || callIndex === 3) return Promise.resolve([]);
+                if (callIndex === 4) return Promise.resolve(materialRows);
+                return Promise.resolve([]);
+              }
+            };
+            return chain;
+          }
+        };
+        return fn(tx);
+      })
+    } as unknown as DatabaseService;
+
+    const service = new LibraryService(overviewDbStub, new PodFilesStorageService(TEST_ENV));
+
+    const ownerOverview = await service.getOverview(makeUser(OWNER_ID));
+    expect(ownerOverview.materials).toHaveLength(2);
+    const ownerOwnedMat = ownerOverview.materials.find((m) => m.id === MATERIAL_OWNED_ID);
+    const ownerNullMat = ownerOverview.materials.find((m) => m.id === MATERIAL_NULL_OWNER_ID);
+    expect(ownerOwnedMat).toMatchObject({
+      isOwner: true,
+      canView: true,
+      canSaveOffline: true,
+      canDownloadOriginal: true,
+      downloadAvailable: true
+    });
+    expect(ownerNullMat).toMatchObject({
+      isOwner: false,
+      canView: true,
+      canSaveOffline: true,
+      canDownloadOriginal: false,
+      downloadAvailable: false
+    });
+
+    const nonOwnerOverview = await service.getOverview(makeUser(NON_OWNER_ENROLLED_ID));
+    expect(nonOwnerOverview.materials).toHaveLength(2);
+    for (const mat of nonOwnerOverview.materials) {
+      expect(mat).toMatchObject({
+        isOwner: false,
+        canView: true,
+        canSaveOffline: true,
+        canDownloadOriginal: false,
+        downloadAvailable: false
+      });
+    }
+  });
+
   it('enforces uploader-only original download on Course Pod uploaded files while allowing members to view and save PDFs offline', async () => {
     const storage = new PodFilesStorageService(TEST_ENV);
     const fetchBytesSpy = vi.spyOn(storage, 'fetchObjectBytes').mockResolvedValue({
@@ -467,6 +577,7 @@ describe('HTTP Endpoint Security: Unauthenticated 401, Forged Owner IDs, Inline 
     expect(viewRes.statusCode).toBe(200);
     expect(viewRes.headers['content-disposition']).toBe('inline');
     expect(String(viewRes.headers['cache-control'])).toContain('no-store');
+    expect(String(viewRes.headers['vary']).toLowerCase()).toContain('authorization');
     expect(viewRes.headers['x-acadhub-access-mode']).toBe('view');
     expect(JSON.stringify(viewRes.headers)).not.toContain('courses/csc-301/');
     expect(JSON.stringify(viewRes.headers)).not.toContain('/api/media/');
