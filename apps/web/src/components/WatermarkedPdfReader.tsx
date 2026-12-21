@@ -13,6 +13,7 @@ interface WatermarkedPdfReaderProps {
   watermarkOwner: string;
   watermarkEmail: string;
   offlineDaysLeft?: number;
+  fullScreen?: boolean;
 }
 
 function drawDiagonalWatermark(
@@ -45,7 +46,8 @@ export function WatermarkedPdfReader({
   pdfBlob,
   watermarkOwner,
   watermarkEmail,
-  offlineDaysLeft = 60
+  offlineDaysLeft = 60,
+  fullScreen = false
 }: WatermarkedPdfReaderProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [blobObjectUrl, setBlobObjectUrl] = useState<string | null>(null);
@@ -173,7 +175,11 @@ export function WatermarkedPdfReader({
         </div>
       </div>
 
-      <div className="relative rounded-2xl bg-body border border-divider/60 p-3 sm:p-4 overflow-x-auto flex justify-center min-h-[340px] items-center">
+      <div
+        className={`relative rounded-2xl bg-body border border-divider/60 p-3 sm:p-4 overflow-auto flex justify-center items-center ${
+          fullScreen ? 'min-h-[calc(100dvh-235px)]' : 'min-h-[340px]'
+        }`}
+      >
         {loading ? (
           <p className="text-xs font-semibold text-slateWarm">Rendering protected page...</p>
         ) : renderError ? (
