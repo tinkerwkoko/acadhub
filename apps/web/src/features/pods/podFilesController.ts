@@ -30,6 +30,57 @@ export function buildPodOfflineMaterialId(podId: string, fileId: string): string
   return `${buildPodOfflinePrefix(podId)}${fileId}`;
 }
 
+export interface PodFileDownloadCapabilitySubject {
+  isOwner?: boolean | null;
+  canDownloadOriginal?: boolean | null;
+  uploadedBy?: { id?: string | null } | null;
+}
+
+export interface PodFileDownloadGateContext {
+  isAuthenticated: boolean;
+  currentUserId: string | null | undefined;
+  loadedForUserId?: string | null;
+  loading?: boolean;
+  file: PodFileDownloadCapabilitySubject | null | undefined;
+}
+
+/**
+ * Strictly fail-closed capability check for rendering or invoking the
+ * original-file download action on a Course Pod uploaded file.
+ *
+ * Returns `true` ONLY when:
+ * - The user is authenticated with a non-empty user ID.
+ * - Pod file metadata is not currently loading or stale.
+ * - When `loadedForUserId` is tracked, it matches `currentUserId`.
+ * - The backend explicitly confirms BOTH `isOwner === true` AND
+ *   `canDownloadOriginal === true`.
+ * - If `file.uploadedBy.id` is present, it matches `currentUserId`.
+ */
+export function canDownloadOriginalPodFile(ctx: PodFileDownloadGateContext): boolean {
+  if (!ctx.isAuthenticated) return false;
+  if (ctx.loading === true) return false;
+  const userId =
+    typeof ctx.currentUserId === 'string' ? ctx.currentUserId.trim().toLowerCase() : '';
+  if (!userId) return false;
+  if ('loadedForUserId' in ctx) {
+    const loadedUserId =
+      typeof ctx.loadedForUserId === 'string' ? ctx.loadedForUserId.trim().toLowerCase() : '';
+    if (!loadedUserId || loadedUserId !== userId) {
+      return false;
+    }
+  }
+  if (!ctx.file) return false;
+  if (ctx.file.isOwner !== true || ctx.file.canDownloadOriginal !== true) {
+    return false;
+  }
+  const uploaderId =
+    typeof ctx.file.uploadedBy?.id === 'string' ? ctx.file.uploadedBy.id.trim().toLowerCase() : '';
+  if (uploaderId && uploaderId !== userId) {
+    return false;
+  }
+  return true;
+}
+
 export function shouldEnablePodFileUploads(params: {
   canPostToPod: boolean;
   uploadConfigured: boolean;

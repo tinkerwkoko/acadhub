@@ -41,6 +41,7 @@ import {
 } from '../../lib/offlineMaterialsService';
 import { triggerAuthenticatedBlobDownload } from '../pods/podFilesController';
 import {
+  canDownloadOriginalMaterial,
   formatBytesReadable,
   formatShortDate,
   validateTopicNoteForm
@@ -76,6 +77,7 @@ export function CourseDetailPage() {
   const [bookmarkedTopicIds, setBookmarkedTopicIds] = useState<Set<string>>(() => new Set());
   const [topicNotes, setTopicNotes] = useState<LibraryNoteItem[]>([]);
   const [publishedMaterials, setPublishedMaterials] = useState<LibraryMaterialItem[]>([]);
+  const [materialsOwnerUserId, setMaterialsOwnerUserId] = useState<string | null>(null);
 
   const [expandedNotesTopicId, setExpandedNotesTopicId] = useState<string | null>(focusedTopicId);
   const [newNoteTitle, setNewNoteTitle] = useState('');
@@ -178,8 +180,20 @@ export function CourseDetailPage() {
     }
   };
 
+  const canDownloadMaterial = useCallback(
+    (material: LibraryMaterialItem | null | undefined) =>
+      canDownloadOriginalMaterial({
+        isAuthenticated,
+        currentUserId: profile.id,
+        loadedForUserId: materialsOwnerUserId,
+        loading: authLoading || loading,
+        material
+      }),
+    [isAuthenticated, profile.id, materialsOwnerUserId, authLoading, loading]
+  );
+
   const handleDownloadOriginalMaterial = async (material: LibraryMaterialItem) => {
-    if (!material.canDownloadOriginal || downloadingOriginalId) return;
+    if (!canDownloadMaterial(material) || downloadingOriginalId) return;
     setDownloadingOriginalId(material.id);
     try {
       const { blob, filename } = await apiClient.downloadLibraryMaterialOriginal(
@@ -195,25 +209,40 @@ export function CourseDetailPage() {
   };
 
   useEffect(() => {
-    if (authLoading || !isAuthenticated) {
+    if (authLoading || !isAuthenticated || !profile.id) {
+      setPublishedMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
+      setBookmarkedTopicIds(new Set());
+      setTopicNotes([]);
       return;
     }
     if (!courseSlug) {
+      setPublishedMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
       setNotFound(true);
       setLoading(false);
       return;
     }
     if (!isApiConfigured) {
+      setPublishedMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
       setLoading(false);
       setLoadError('Course service is currently unavailable.');
       return;
     }
 
+    const fetchUserId = profile.id;
     const controller = new AbortController();
     setLoading(true);
     setNotFound(false);
     setLoadError(null);
     setActionError(null);
+    setPublishedMaterials([]);
+    setMaterialsOwnerUserId(null);
+    setViewingMaterial(null);
 
     Promise.all([
       apiClient.fetchCourseDetail(courseSlug, controller.signal),
@@ -237,10 +266,19 @@ export function CourseDetailPage() {
               (m) => m.canonicalCourseId === detail.canonicalCourseId
             )
           );
+          setMaterialsOwnerUserId(fetchUserId);
+        } else {
+          setBookmarkedTopicIds(new Set());
+          setTopicNotes([]);
+          setPublishedMaterials([]);
+          setMaterialsOwnerUserId(null);
         }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
+        setPublishedMaterials([]);
+        setMaterialsOwnerUserId(null);
+        setViewingMaterial(null);
         if (err instanceof ApiClientError && err.statusCode === 404) {
           setCourse(null);
           setNotFound(true);
@@ -1076,7 +1114,7 @@ export function CourseDetailPage() {
                               </span>
                             </button>
                           ) : null}
-                          {material.canDownloadOriginal ? (
+                          {canDownloadMaterial(material) ? (
                             <button
                               type="button"
                               disabled={downloadingOriginalId === material.id}
@@ -1140,12 +1178,13 @@ export function CourseDetailPage() {
             )}
             isSavingOffline={Boolean(viewingMaterial && savingOfflineId === viewingMaterial.id)}
             savingOfflineProgress={savingOfflineProgress}
+            canDownloadOriginal={canDownloadMaterial(viewingMaterial)}
             downloadingOriginal={Boolean(
               viewingMaterial && downloadingOriginalId === viewingMaterial.id
             )}
             onSaveOffline={(mat) => void handleSaveMaterialOffline(mat)}
             onDownloadOriginal={
-              viewingMaterial?.canDownloadOriginal
+              canDownloadMaterial(viewingMaterial)
                 ? (mat) => void handleDownloadOriginalMaterial(mat)
                 : undefined
             }

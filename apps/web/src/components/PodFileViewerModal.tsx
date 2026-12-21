@@ -33,6 +33,7 @@ interface PodFileViewerModalProps {
   isSavedOffline: boolean;
   isSavingOffline: boolean;
   savingOfflineProgress: number;
+  canDownloadOriginal?: boolean;
   onSaveOffline?: (file: PodSharedFileItem) => void;
   onDownload?: (file: PodSharedFileItem) => void;
   onAccessRevoked?: () => void;
@@ -50,6 +51,7 @@ export function PodFileViewerModal({
   isSavedOffline,
   isSavingOffline,
   savingOfflineProgress,
+  canDownloadOriginal: canDownloadOriginalProp = false,
   onSaveOffline,
   onDownload,
   onAccessRevoked,
@@ -149,6 +151,12 @@ export function PodFileViewerModal({
 
   const isPdf = file.mimeType === 'application/pdf';
   const typeLabel = formatPodFileTypeLabel(file.mimeType);
+  // Fail closed: require explicit caller gate AND backend isOwner + canDownloadOriginal.
+  const allowOriginalDownload =
+    canDownloadOriginalProp === true &&
+    file.isOwner === true &&
+    file.canDownloadOriginal === true &&
+    Boolean(onDownload);
 
   return (
     <div
@@ -234,7 +242,7 @@ export function PodFileViewerModal({
               </button>
             ) : null}
 
-            {file.canDownloadOriginal && onDownload ? (
+            {allowOriginalDownload && onDownload ? (
               <button
                 type="button"
                 onClick={() => onDownload(file)}

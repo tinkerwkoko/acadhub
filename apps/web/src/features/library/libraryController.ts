@@ -84,6 +84,50 @@ export function formatShortDate(iso: string): string {
   });
 }
 
+export interface MaterialDownloadCapabilitySubject {
+  isOwner?: boolean | null;
+  canDownloadOriginal?: boolean | null;
+}
+
+export interface MaterialDownloadGateContext {
+  isAuthenticated: boolean;
+  currentUserId: string | null | undefined;
+  loadedForUserId?: string | null;
+  loading?: boolean;
+  material: MaterialDownloadCapabilitySubject | null | undefined;
+}
+
+/**
+ * Strictly fail-closed capability check for rendering or invoking the
+ * original-file download action on a Course Material.
+ *
+ * Returns `true` ONLY when:
+ * - The user is authenticated with a non-empty user ID.
+ * - Material ownership metadata is not currently loading or stale.
+ * - When `loadedForUserId` is tracked, it matches `currentUserId`.
+ * - The backend explicitly confirms BOTH `isOwner === true` AND
+ *   `canDownloadOriginal === true`.
+ *
+ * Any missing, null, undefined, loading, unauthenticated, stale-user, or
+ * inconsistent (`isOwner: false, canDownloadOriginal: true`) state fails closed.
+ */
+export function canDownloadOriginalMaterial(ctx: MaterialDownloadGateContext): boolean {
+  if (!ctx.isAuthenticated) return false;
+  if (ctx.loading === true) return false;
+  const userId =
+    typeof ctx.currentUserId === 'string' ? ctx.currentUserId.trim().toLowerCase() : '';
+  if (!userId) return false;
+  if ('loadedForUserId' in ctx) {
+    const loadedUserId =
+      typeof ctx.loadedForUserId === 'string' ? ctx.loadedForUserId.trim().toLowerCase() : '';
+    if (!loadedUserId || loadedUserId !== userId) {
+      return false;
+    }
+  }
+  if (!ctx.material) return false;
+  return ctx.material.isOwner === true && ctx.material.canDownloadOriginal === true;
+}
+
 export function validateTopicNoteForm(input: {
   title: string;
   content: string;
