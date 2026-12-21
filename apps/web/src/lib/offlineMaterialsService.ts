@@ -339,3 +339,29 @@ export async function removeOfflineMaterialForUser(params: {
   if (!store.isAvailable()) return;
   await store.deleteByOwnerAndMaterial(userId, params.materialId);
 }
+
+/**
+ * Purges all offline copies for a user whose `materialId` begins with `prefix`
+ * (e.g. `pod-file:<podId>:`), ensuring revoked or departed pod members do not
+ * retain local cached copies of private pod PDFs.
+ */
+export async function removeOfflineMaterialsByPrefix(params: {
+  userId: string;
+  prefix: string;
+  store?: OfflineMaterialStore;
+}): Promise<number> {
+  const userId = params.userId.trim();
+  if (!userId || !params.prefix) return 0;
+  const store = params.store ?? createIndexedDbOfflineStore();
+  if (!store.isAvailable()) return 0;
+
+  const records = await store.listByOwner(userId);
+  let removed = 0;
+  for (const record of records) {
+    if (record.ownerUserId === userId && record.materialId.startsWith(params.prefix)) {
+      await store.deleteByOwnerAndMaterial(userId, record.materialId);
+      removed += 1;
+    }
+  }
+  return removed;
+}

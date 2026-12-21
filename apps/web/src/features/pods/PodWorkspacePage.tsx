@@ -8,6 +8,7 @@ import {
   Crown,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   HardDrive,
   LayoutGrid,
@@ -34,6 +35,7 @@ import {
   LeavePodConfirmDialog,
   type LeavePodTarget
 } from '../../components/ConfirmDialog';
+import { PodFileViewerModal } from '../../components/PodFileViewerModal';
 import { PodMessagesSkeleton, PodWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
@@ -52,10 +54,19 @@ import {
 } from '../../lib/apiClient';
 import {
   OfflineMaterialError,
+  removeOfflineMaterialForUser,
+  removeOfflineMaterialsByPrefix,
   saveCourseMaterialOffline
 } from '../../lib/offlineMaterialsService';
 import { formatBytesReadable, formatShortDate } from '../library/libraryController';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
+import {
+  buildPodOfflineMaterialId,
+  buildPodOfflinePrefix,
+  formatPodFileTypeLabel,
+  shouldEnablePodFileUploads,
+  validateSelectedPodFile
+} from './podFilesController';
 import {
   buildUpdatePodPayload,
   canJoinPod,
@@ -199,6 +210,7 @@ export function PodWorkspacePage() {
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [viewingFile, setViewingFile] = useState<PodSharedFileItem | null>(null);
   const [podFileSearch, setPodFileSearch] = useState('');
   const [deleteFileTarget, setDeleteFileTarget] = useState<PodSharedFileItem | null>(null);
   const [savingOfflinePodFileId, setSavingOfflinePodFileId] = useState<string | null>(null);
@@ -352,6 +364,7 @@ export function PodWorkspacePage() {
   useEffect(() => {
     if (!pod?.isMember || !podId) {
       setPodFiles([]);
+      setViewingFile(null);
       setSharedMaterials([]);
       setAvailableMaterials([]);
       setLinks([]);
@@ -359,13 +372,19 @@ export function PodWorkspacePage() {
       setMessages([]);
       setHasMoreOlder(false);
       setNextBeforeCursor(null);
+      if (pod && !pod.isMember && podId && profile.id) {
+        void removeOfflineMaterialsByPrefix({
+          userId: profile.id,
+          prefix: buildPodOfflinePrefix(podId)
+        });
+      }
       return;
     }
     const controller = new AbortController();
     void loadWorkspaceResources(controller.signal);
     void loadInitialMessages(controller.signal);
     return () => controller.abort();
-  }, [pod?.id, pod?.isMember, podId, loadWorkspaceResources, loadInitialMessages]);
+  }, [pod?.id, pod?.isMember, podId, profile.id, loadWorkspaceResources, loadInitialMessages]);
 
   // Incremental polling for new messages while Messages tab is active (no full-page reload)
   const latestMessageTimestamp = useMemo(
@@ -479,6 +498,13 @@ export function PodWorkspacePage() {
     try {
       await apiClient.leavePod(target.id);
       setLeaveDialogTarget(null);
+      setViewingFile(null);
+      if (profile.id) {
+        void removeOfflineMaterialsByPrefix({
+          userId: profile.id,
+          prefix: buildPodOfflinePrefix(target.id)
+        });
+      }
       void refreshPods();
       showToast(`Left ${target.name}`);
       await loadPod();
@@ -501,21 +527,16 @@ export function PodWorkspacePage() {
       setSelectedFile(null);
       return;
     }
-    if (file.size === 0) {
-      setFileUploadError('The selected file is empty. Please choose another file.');
+    const validation = validateSelectedPodFile(file, maxUploadBytes);
+    if (!validation.ok) {
+      setFileUploadError(validation.error);
       setSelectedFile(null);
-      return;
-    }
-    if (file.size > maxUploadBytes) {
-      setFileUploadError(
-        `This file exceeds the ${formatBytesReadable(maxUploadBytes)} pod upload limit.`
-      );
-      setSelectedFile(null);
+      e.target.value = '';
       return;
     }
     setSelectedFile(file);
     if (!fileTitle.trim()) {
-      setFileTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 140));
+      setFileTitle(validation.defaultTitle);
     }
   };
 
@@ -581,6 +602,19 @@ export function PodWorkspacePage() {
       await apiClient.deletePodFile(podId, file.id);
       setPodFiles((prev) => prev.filter((item) => item.id !== file.id));
       setDeleteFileTarget(null);
+      setViewingFile((prev) => (prev?.id === file.id ? null : prev));
+      if (profile.id) {
+        void removeOfflineMaterialForUser({
+          userId: profile.id,
+          materialId: buildPodOfflineMaterialId(podId, file.id)
+        });
+      }
+      setSavedOfflinePodFileIds((prev) => {
+        if (!prev[file.id]) return prev;
+        const next = { ...prev };
+        delete next[file.id];
+        return next;
+      });
       showToast(`Removed "${file.title}" from pod files`);
     } catch (err) {
       showToast(formatApiErrorForUi(err).error);
@@ -599,7 +633,7 @@ export function PodWorkspacePage() {
         userId: profile.id,
         watermarkLabel,
         material: {
-          id: `pod-file:${file.id}`,
+          id: buildPodOfflineMaterialId(podId, file.id),
           courseCode: pod.course.courseCode,
           courseSlug: pod.course.courseCode.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           title: `${file.title} (${pod.name})`,
@@ -1487,9 +1521,19 @@ export function PodWorkspacePage() {
                 </span>
               </div>
 
-              {!fileUploadConfigured ? (
-                <div className="p-4 rounded-xl bg-body text-xs text-slateWarm leading-relaxed">
-                  Direct pod file uploads are temporarily unavailable right now. You can still share study links, pod notes, and course materials below.
+              {!shouldEnablePodFileUploads({ canPostToPod, uploadConfigured: fileUploadConfigured }) ? (
+                <div className="p-4 rounded-xl bg-body text-xs text-slateWarm leading-relaxed flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    Direct pod file uploads are temporarily unavailable right now. You can still share study links, pod notes, and course materials below.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void loadWorkspaceResources()}
+                    className="inline-flex items-center gap-1 font-semibold text-wine underline cursor-pointer shrink-0"
+                  >
+                    <RefreshCw size={12} aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
                 </div>
               ) : (
                 <form onSubmit={(e) => void handleUploadPodFile(e)} className="space-y-4">
@@ -1704,11 +1748,7 @@ export function PodWorkspacePage() {
                     const isSavingOffline = savingOfflinePodFileId === file.id;
                     const isSavedOffline = Boolean(savedOfflinePodFileIds[file.id]);
                     const isPdf = file.mimeType === 'application/pdf';
-                    const typeLabel = isPdf
-                      ? 'PDF'
-                      : file.mimeType === 'text/plain'
-                        ? 'TXT'
-                        : 'Image';
+                    const typeLabel = formatPodFileTypeLabel(file.mimeType);
                     return (
                       <div
                         key={file.id}
@@ -1745,9 +1785,17 @@ export function PodWorkspacePage() {
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             type="button"
+                            onClick={() => setViewingFile(file)}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Eye size={12} aria-hidden="true" />
+                            <span>View</span>
+                          </button>
+                          <button
+                            type="button"
                             disabled={isDownloading}
                             onClick={() => void handleDownloadPodFile(file)}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             <Download size={12} aria-hidden="true" />
                             <span>{isDownloading ? 'Opening...' : 'Download'}</span>
@@ -2640,6 +2688,28 @@ export function PodWorkspacePage() {
           }
         }}
         onConfirm={(target) => void handleConfirmLeaveHere(target)}
+      />
+
+      <PodFileViewerModal
+        open={Boolean(viewingFile && pod?.isMember)}
+        podId={pod.id}
+        podName={pod.name}
+        courseCode={pod.course.courseCode}
+        file={viewingFile}
+        watermarkOwner={profile.firstName || 'AcadHub Student'}
+        watermarkEmail={profile.email || 'Authenticated Member'}
+        isSavedOffline={Boolean(viewingFile && savedOfflinePodFileIds[viewingFile.id])}
+        isSavingOffline={Boolean(viewingFile && savingOfflinePodFileId === viewingFile.id)}
+        savingOfflineProgress={savingOfflinePodProgress}
+        onSaveOffline={
+          fileUploadConfigured ? (file) => void handleSavePodFileOffline(file) : undefined
+        }
+        onDownload={(file) => void handleDownloadPodFile(file)}
+        onAccessRevoked={() => {
+          setViewingFile(null);
+          void loadPod();
+        }}
+        onClose={() => setViewingFile(null)}
       />
 
       <ConfirmDialog

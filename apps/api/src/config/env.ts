@@ -490,22 +490,52 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
 
   const database = parseDatabaseEnv(env, nodeEnv);
 
-  const rawMediaBase = (env.MEDIA_STORAGE_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const rawMediaBaseInput = (env.MEDIA_STORAGE_BASE_URL ?? '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api\/media$/i, '');
   const rawMediaSecret = (env.R2_MEDIA_SIGNING_SECRET ?? '').trim();
+
+  if (rawMediaSecret && rawMediaSecret.length < 32) {
+    throw new Error('Invalid R2_MEDIA_SIGNING_SECRET. Must be at least 32 characters.');
+  }
+
+  let resolvedMediaBase = rawMediaBaseInput;
+  if (!resolvedMediaBase && rawMediaSecret) {
+    // When R2_MEDIA_SIGNING_SECRET is configured without MEDIA_STORAGE_BASE_URL,
+    // safely derive the Worker media proxy origin if CORS_ORIGIN identifies a single
+    // unambiguous HTTPS Worker origin (or a single local origin in non-production).
+    const httpsCorsOrigins = corsOrigins.filter((origin) => {
+      try {
+        const u = new URL(origin);
+        return u.protocol === 'https:' && !isLocalHostname(u.hostname);
+      } catch {
+        return false;
+      }
+    });
+
+    if (httpsCorsOrigins.length === 1) {
+      resolvedMediaBase = httpsCorsOrigins[0]!.replace(/\/+$/, '');
+    } else if (httpsCorsOrigins.length > 1) {
+      throw new Error(
+        'Missing MEDIA_STORAGE_BASE_URL. R2_MEDIA_SIGNING_SECRET is set and CORS_ORIGIN has multiple HTTPS origins; specify MEDIA_STORAGE_BASE_URL explicitly.'
+      );
+    } else if (nodeEnv.toLowerCase() !== 'production' && corsOrigins.length === 1) {
+      resolvedMediaBase = corsOrigins[0]!.replace(/\/+$/, '');
+    }
+  }
+
   let mediaStorage: MediaStorageEnvConfig | undefined;
-  if (rawMediaBase && rawMediaSecret) {
+  if (resolvedMediaBase && rawMediaSecret) {
     let parsedMediaUrl: URL;
     try {
-      parsedMediaUrl = new URL(rawMediaBase);
+      parsedMediaUrl = new URL(resolvedMediaBase);
     } catch {
       throw new Error('Invalid MEDIA_STORAGE_BASE_URL. Expected a valid https URL.');
     }
     const isLocalMediaHttp = parsedMediaUrl.protocol === 'http:' && isLocalHostname(parsedMediaUrl.hostname);
     if (parsedMediaUrl.protocol !== 'https:' && !isLocalMediaHttp) {
       throw new Error('Invalid MEDIA_STORAGE_BASE_URL. Must use https:.');
-    }
-    if (rawMediaSecret.length < 32) {
-      throw new Error('Invalid R2_MEDIA_SIGNING_SECRET. Must be at least 32 characters.');
     }
     mediaStorage = {
       baseUrl: `${parsedMediaUrl.origin}${parsedMediaUrl.pathname.replace(/\/+$/, '')}`,
