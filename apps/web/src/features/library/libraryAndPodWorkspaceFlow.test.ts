@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type {
-  LibraryBookmarkItem,
-  LibraryMaterialItem,
-  LibraryNoteItem
+import {
+  ApiClientError,
+  type LibraryBookmarkItem,
+  type LibraryMaterialItem,
+  type LibraryNoteItem
 } from '../../lib/apiClient';
 import type { OfflineMaterialRecord } from '../../lib/offlineDb';
+import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
   buildLibraryShelfView,
   formatBytesReadable,
@@ -202,17 +204,95 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
     expect(podWorkspaceSource).toContain('Load older messages');
     expect(podWorkspaceSource).toContain('handleMessagesScroll');
 
-    // Zero student device PDF uploads across Library, CourseDetail, and PodWorkspace
-    for (const src of [librarySource, courseDetailSource, podWorkspaceSource]) {
+    // General Library and CourseDetail MUST NOT expose device file uploads
+    const readerSource = readFileSync(
+      resolve(process.cwd(), 'src/components/WatermarkedPdfReader.tsx'),
+      'utf8'
+    );
+    for (const src of [librarySource, courseDetailSource, readerSource]) {
       expect(src).not.toContain('type="file"');
       expect(src).not.toContain('Load Local PDF');
-      // Zero developer/internal commentary in student-facing UI
-      expect(src).not.toMatch(/post-pilot|course-bank|upcoming library|AI-generated|backend not implemented/i);
-      // Zero Unicode checkmark/arrow icon substitutes
+    }
+
+    // PodWorkspace supports pod-restricted private file uploads (with explicit 10 MB pod-only guard)
+    expect(podWorkspaceSource).toContain('uploadPodFile');
+    expect(podWorkspaceSource).toContain('getPodFileAccessUrl');
+    expect(podWorkspaceSource).toContain('deletePodFile');
+    expect(podWorkspaceSource).toContain('LeavePodConfirmDialog');
+    expect(podsPageSource).toContain('LeavePodConfirmDialog');
+
+    // Member count grammar uses natural pluralization ("1/5 members", never "1/5 member")
+    expect(podsPageSource).not.toContain('memberCount === 1 ?');
+    expect(podWorkspaceSource).not.toContain('memberCount === 1 ?');
+
+    // Zero developer/internal commentary or Unicode icon substitutes in core pages
+    for (const src of [librarySource, courseDetailSource, podWorkspaceSource, podsPageSource]) {
+      expect(src).not.toMatch(/post-pilot|course-bank|upcoming library|AI-generated|backend not implemented|VITE_API_BASE_URL/i);
       expect(src).not.toContain('✓');
       expect(src).not.toContain('→');
       expect(src).not.toContain('←');
     }
+  });
+
+  it('wires responsive MobileDrawer, structured PublicLayout footer, calm error translation, and clean product copy', () => {
+    const appLayoutSource = readFileSync(resolve(process.cwd(), 'src/layouts/AppLayout.tsx'), 'utf8');
+    const publicLayoutSource = readFileSync(
+      resolve(process.cwd(), 'src/layouts/PublicLayout.tsx'),
+      'utf8'
+    );
+    const settingsSource = readFileSync(
+      resolve(process.cwd(), 'src/features/settings/SettingsPage.tsx'),
+      'utf8'
+    );
+    const pricingSource = readFileSync(
+      resolve(process.cwd(), 'src/features/landing/PricingPage.tsx'),
+      'utf8'
+    );
+
+    // Mobile side drawer replaces cramped horizontal mobile link bars
+    expect(appLayoutSource).toContain('MobileDrawer');
+    expect(appLayoutSource).toContain('ConfirmDialog');
+    expect(appLayoutSource).toContain('overflow-x-clip');
+    expect(publicLayoutSource).toContain('MobileDrawer');
+    expect(publicLayoutSource).toContain('overflow-x-clip');
+
+    // Structured responsive footer groups on public pages
+    expect(publicLayoutSource).toContain('Product');
+    expect(publicLayoutSource).toContain('Resources');
+    expect(publicLayoutSource).toContain('Legal');
+
+    // No internal pilot/developer terminology in Settings or Pricing
+    expect(settingsSource).not.toMatch(/post-pilot/i);
+    expect(pricingSource).not.toMatch(/post-pilot|in the pilot/i);
+
+    // Calm student-friendly API error translation (never raw "Internal server error.")
+    const server500 = formatApiErrorForUi(
+      new ApiClientError({
+        statusCode: 500,
+        error: 'Internal Server Error',
+        messages: ['Internal server error.']
+      })
+    );
+    expect(server500.error.toLowerCase()).not.toContain('internal server error');
+    expect(server500.error).toContain('Please try again');
+
+    const payloadTooLarge = formatApiErrorForUi(
+      new ApiClientError({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        messages: ['Payload too large']
+      })
+    );
+    expect(payloadTooLarge.error.toLowerCase()).toContain('too large');
+
+    const expired401 = formatApiErrorForUi(
+      new ApiClientError({
+        statusCode: 401,
+        error: 'Unauthorized',
+        messages: ['Unauthorized']
+      })
+    );
+    expect(expired401.error).toContain('session');
   });
 });
 

@@ -20,9 +20,18 @@ export const API_GLOBAL_PREFIX = 'api/v1';
  * validation, without restricting future multipart or binary upload routes.
  */
 export const JSON_BODY_LIMIT_BYTES = 128 * 1024;
+export const BINARY_UPLOAD_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
 
 export const ALLOWED_CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
-export const ALLOWED_CORS_HEADERS = ['Authorization', 'Content-Type', 'Accept', 'X-Request-Id'];
+export const ALLOWED_CORS_HEADERS = [
+  'Authorization',
+  'Content-Type',
+  'Accept',
+  'X-Request-Id',
+  'X-AcadHub-Filename',
+  'X-AcadHub-Title',
+  'X-AcadHub-Description'
+];
 export const EXPOSED_CORS_HEADERS = [
   'X-Request-Id',
   'Retry-After',
@@ -168,6 +177,16 @@ function configureJsonBodyLimit(app: NestFastifyApplication): void {
         body.toString('utf8'),
         done
       );
+    }
+  );
+
+  // Scoped binary upload parser (10 MiB max) for pod-restricted file uploads.
+  // JSON routes remain strictly capped at 128 KiB above.
+  app.useBodyParser(
+    'application/octet-stream',
+    { bodyLimit: BINARY_UPLOAD_BODY_LIMIT_BYTES },
+    (_req, body, done) => {
+      done(null, body);
     }
   );
 }

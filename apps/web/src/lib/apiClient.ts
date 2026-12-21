@@ -452,6 +452,35 @@ export interface ListPodMessagesResponse {
   } | null;
 }
 
+export interface PodSharedFileItem {
+  id: string;
+  podId: string;
+  title: string;
+  originalFilename: string;
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'text/plain';
+  fileSizeBytes: number;
+  description: string | null;
+  uploadedBy: PodAuthorSummary;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface ListPodFilesResponse {
+  items: PodSharedFileItem[];
+  uploadConfigured: boolean;
+  maxFileSizeBytes: number;
+  allowedExtensions: string[];
+}
+
+export interface PodFileAccessResponse {
+  fileId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+}
+
 export interface ApiClientErrorOptions {
   statusCode: number;
   error: string;
@@ -1237,6 +1266,169 @@ export function createApiClient(deps: ApiClientDeps) {
         auth: true,
         body: payload
       });
+    },
+
+    fetchPodFiles(podId: string, signal?: AbortSignal): Promise<ListPodFilesResponse> {
+      return request<ListPodFilesResponse>(`/api/v1/pods/${encodeURIComponent(podId)}/files`, {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    async uploadPodFile(
+      podId: string,
+      payload: {
+        file: File;
+        title?: string;
+        description?: string;
+        onProgress?: (percent: number) => void;
+      }
+    ): Promise<PodSharedFileItem> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+
+      const url = `${baseUrl}/api/v1/pods/${encodeURIComponent(podId)}/files`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+        'X-AcadHub-Filename': encodeURIComponent(payload.file.name)
+      };
+      if (payload.title?.trim()) {
+        headers['X-AcadHub-Title'] = encodeURIComponent(payload.title.trim());
+      }
+      if (payload.description?.trim()) {
+        headers['X-AcadHub-Description'] = encodeURIComponent(payload.description.trim());
+      }
+
+      if (typeof XMLHttpRequest !== 'undefined') {
+        return new Promise<PodSharedFileItem>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', url, true);
+          for (const [k, v] of Object.entries(headers)) {
+            xhr.setRequestHeader(k, v);
+          }
+
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+              payload.onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 0,
+                error: 'Network Error',
+                messages: ['Upload interrupted. Check your connection and try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.ontimeout = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 504,
+                error: 'Timeout',
+                messages: ['Upload timed out. Please try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.onload = () => {
+            let parsed: unknown = null;
+            try {
+              parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+            } catch {
+              parsed = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              payload.onProgress?.(100);
+              resolve(parsed as PodSharedFileItem);
+            } else {
+              const body = parsed as { error?: unknown; message?: unknown } | null;
+              const errorLabel =
+                typeof body?.error === 'string' && body.error
+                  ? body.error
+                  : xhr.statusText || (xhr.status >= 500 ? 'Server Error' : 'Request Error');
+              const messages = Array.isArray(body?.message)
+                ? body.message.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+                : typeof body?.message === 'string' && body.message.trim().length > 0
+                  ? [body.message.trim()]
+                  : [`Request failed with status ${xhr.status}.`];
+              reject(
+                new ApiClientError({
+                  statusCode: xhr.status || 500,
+                  error: errorLabel,
+                  messages: messages.length > 0 ? messages : [errorLabel]
+                })
+              );
+            }
+          };
+
+          xhr.timeout = 120_000;
+          xhr.send(payload.file);
+        });
+      }
+
+      // Node/test fallback using fetchImpl
+      const response = await executeFetch(
+        url,
+        {
+          method: 'POST',
+          headers,
+          body: payload.file
+        },
+        120_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      const parsed = await response.json();
+      payload.onProgress?.(100);
+      return parsed as PodSharedFileItem;
+    },
+
+    getPodFileAccessUrl(
+      podId: string,
+      fileId: string,
+      download = true
+    ): Promise<PodFileAccessResponse> {
+      return request<PodFileAccessResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/access`,
+        {
+          method: 'GET',
+          auth: true,
+          query: { download: download ? '1' : '0' }
+        }
+      );
+    },
+
+    deletePodFile(podId: string, fileId: string): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
     }
   };
 }

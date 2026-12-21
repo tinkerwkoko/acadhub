@@ -119,16 +119,16 @@ export function SettingsPage() {
               Active Now
             </span>
             <p className="font-semibold text-sm text-ink mt-1.5">
-              Opening Pilot · ₦0 / month
+              Student Free Access · ₦0 / month
             </p>
-            <p className="text-xs text-slateWarm mt-0.5">
-              Post-pilot Student Plus is ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly} / month via Paystack. Core study tools and 3 courses stay free forever.
+            <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+              Student Plus will be ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly} / month via Paystack when paid plans launch. Core study tools and 3 courses stay free forever.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => showToast('Pilot access is currently free. No payment needed yet.')}
-            className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            onClick={() => showToast('All core study tools are currently free. No payment is required.')}
+            className="min-h-[40px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
           >
             Manage Plan
           </button>
@@ -136,19 +136,21 @@ export function SettingsPage() {
 
         <label className="flex items-start justify-between gap-4 cursor-pointer">
           <div>
-            <p className="text-sm font-semibold text-ink">Flexible monthly auto-renew (post-pilot)</p>
-            <p className="text-xs text-slateWarm mt-0.5">
-              Turn on to renew ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly}/month automatically, or leave off to pay one month at a time whenever you need it.
+            <p className="text-sm font-semibold text-ink">Flexible monthly auto-renew</p>
+            <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+              Turn on to renew ₦{ACADHUB_CONFIG.studentPlusPriceNgnMonthly}/month automatically when Student Plus opens, or leave off to pay one month at a time.
             </p>
           </div>
           <input
+            id="settings-auto-renew"
+            name="autoRenew"
             type="checkbox"
             checked={autoRenew}
             onChange={(e) => {
               setAutoRenew(e.target.checked);
               showToast(
                 e.target.checked
-                  ? 'Auto-renew preference enabled for post-pilot billing'
+                  ? 'Auto-renew preference saved for Student Plus'
                   : 'Switched to pay-one-month-at-a-time preference'
               );
             }}

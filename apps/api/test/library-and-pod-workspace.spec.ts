@@ -1,7 +1,12 @@
 import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  PayloadTooLargeException,
+  ServiceUnavailableException
+} from '@nestjs/common';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../src/app.factory';
@@ -16,6 +21,11 @@ import {
 import { DatabaseService } from '../src/database/database.service';
 import { SupabaseAuthGuard } from '../src/modules/auth/supabase-auth.guard';
 import { LibraryService } from '../src/modules/library/library.service';
+import {
+  MAX_POD_FILE_SIZE_BYTES,
+  inspectAndValidatePodFileBuffer,
+  sanitizePodFilename
+} from '../src/modules/pods/pod-files-storage.service';
 import { PodWorkspaceService } from '../src/modules/pods/pod-workspace.service';
 
 const TEST_SUPABASE_URL = 'https://library-workspace-test.supabase.co';
@@ -90,6 +100,121 @@ describe('Migration 0010 RLS & Schema Verification', () => {
   });
 });
 
+describe('Migration 0011 Authenticated Grants & Pod Shared Files Schema Verification', () => {
+  it('grants least-privilege authenticated access on all 5 migration-0010 tables and pod_shared_files while revoking anon', () => {
+    const sqlPath = resolve(
+      process.cwd(),
+      '../../supabase/migrations/0011_grant_library_pod_workspace_and_pod_files.sql'
+    );
+    const sqlText = readFileSync(sqlPath, 'utf8');
+
+    for (const table of [
+      'public.student_topic_bookmarks',
+      'public.student_topic_notes',
+      'public.pod_shared_links',
+      'public.pod_shared_notes',
+      'public.pod_shared_materials',
+      'public.pod_shared_files'
+    ]) {
+      expect(sqlText).toContain(`revoke all on table ${table} from public, anon`);
+      expect(sqlText).toMatch(new RegExp(`grant select, insert.* on table ${table.replace('.', '\\.')} to authenticated`));
+    }
+
+    expect(sqlText).toContain('create table if not exists public.pod_shared_files');
+    expect(sqlText).toContain('alter table public.pod_shared_files enable row level security');
+    expect(sqlText).toContain('file_size_bytes > 0 and file_size_bytes <= 10485760');
+    expect(sqlText).toContain("storage_object_key ~ '^pods/[0-9a-f-]+/[0-9a-f-]+\\.(pdf|png|jpg|webp|txt)$'");
+    expect(sqlText).toContain('private.is_pod_member(pod_id)');
+    expect(sqlText).toContain('private.is_pod_creator(pod_id)');
+  });
+});
+
+describe('Pod-Only File Upload Magic-Byte Validation & Sanitization', () => {
+  it('accepts verified PDF, PNG, JPEG, WebP, and clean plain-text files', () => {
+    const pdf = inspectAndValidatePodFileBuffer(
+      Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n', 'ascii'),
+      '../nested/CSC 301 Week 4.pdf'
+    );
+    expect(pdf.mimeType).toBe('application/pdf');
+    expect(pdf.extension).toBe('pdf');
+    expect(pdf.sanitizedFilename).toBe('CSC 301 Week 4.pdf');
+    expect(pdf.sha256Hex).toMatch(/^[0-9a-f]{64}$/);
+
+    const png = inspectAndValidatePodFileBuffer(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]),
+      'whiteboard.png'
+    );
+    expect(png.mimeType).toBe('image/png');
+    expect(png.extension).toBe('png');
+
+    const jpg = inspectAndValidatePodFileBuffer(
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+      'diagram.jpeg'
+    );
+    expect(jpg.mimeType).toBe('image/jpeg');
+    expect(jpg.extension).toBe('jpg');
+
+    const webp = inspectAndValidatePodFileBuffer(
+      Buffer.from('RIFF\x10\x00\x00\x00WEBPextra', 'latin1'),
+      'slide.webp'
+    );
+    expect(webp.mimeType).toBe('image/webp');
+    expect(webp.extension).toBe('webp');
+
+    const txt = inspectAndValidatePodFileBuffer(
+      Buffer.from('Week 4 recurrence summary:\nT(n) = 2T(n/2) + n\n', 'utf8'),
+      'summary.txt'
+    );
+    expect(txt.mimeType).toBe('text/plain');
+    expect(txt.extension).toBe('txt');
+  });
+
+  it('rejects executables, HTML/SVG/script payloads, spoofed extensions, empty files, and >10MB uploads', () => {
+    // Empty buffer
+    expect(() => inspectAndValidatePodFileBuffer(Buffer.alloc(0), 'empty.pdf')).toThrow(
+      BadRequestException
+    );
+
+    // Oversized buffer (> 10 MiB)
+    expect(() =>
+      inspectAndValidatePodFileBuffer(
+        Buffer.alloc(MAX_POD_FILE_SIZE_BYTES + 1, 0x25),
+        'huge.pdf'
+      )
+    ).toThrow(PayloadTooLargeException);
+
+    // Windows MZ executable disguised as .pdf
+    expect(() =>
+      inspectAndValidatePodFileBuffer(Buffer.from('MZ\x90\x00\x03\x00\x00\x00', 'latin1'), 'malware.pdf')
+    ).toThrow(BadRequestException);
+
+    // HTML / script disguised as .txt
+    expect(() =>
+      inspectAndValidatePodFileBuffer(
+        Buffer.from('<html><body><script>alert(1)</script></body></html>', 'utf8'),
+        'notes.txt'
+      )
+    ).toThrow(BadRequestException);
+
+    // SVG disguised as .txt
+    expect(() =>
+      inspectAndValidatePodFileBuffer(
+        Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8'),
+        'vector.txt'
+      )
+    ).toThrow(BadRequestException);
+
+    // Spoofed extension (real PDF bytes named .png)
+    expect(() =>
+      inspectAndValidatePodFileBuffer(Buffer.from('%PDF-1.7\nhello', 'ascii'), 'fake.png')
+    ).toThrow(BadRequestException);
+
+    // Path traversal filename is stripped cleanly
+    expect(sanitizePodFilename('..\\..\\etc\\passwd.pdf')).toBe('passwd.pdf');
+    expect(() => sanitizePodFilename('..')).toThrow(BadRequestException);
+  });
+});
+
 describe('Library & Course Pod Workspace API Contracts and Authorization', () => {
   let app: NestFastifyApplication;
 
@@ -107,6 +232,10 @@ describe('Library & Course Pod Workspace API Contracts and Authorization', () =>
     listMaterials: vi.fn(),
     shareMaterial: vi.fn(),
     removeSharedMaterial: vi.fn(),
+    listFiles: vi.fn(),
+    uploadFile: vi.fn(),
+    getFileAccessUrl: vi.fn(),
+    deleteFile: vi.fn(),
     listLinks: vi.fn(),
     createLink: vi.fn(),
     updateLink: vi.fn(),
@@ -356,6 +485,97 @@ describe('Library & Course Pod Workspace API Contracts and Authorization', () =>
       payload: { materialId: MATERIAL_ID, note: 'Review Q2' }
     });
     expect(shareMatRes.statusCode).toBe(201);
+  });
+
+  it('handles pod-restricted file listing, octet-stream upload, short-lived signed access, and deletion', async () => {
+    const fileId = '99999999-9999-4999-8999-999999999999';
+
+    podWorkspaceServiceMock.listFiles.mockResolvedValueOnce({
+      podId: POD_ID,
+      uploadConfigured: true,
+      maxFileSizeBytes: MAX_POD_FILE_SIZE_BYTES,
+      items: []
+    });
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/files`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().uploadConfigured).toBe(true);
+
+    podWorkspaceServiceMock.uploadFile.mockResolvedValueOnce({
+      id: fileId,
+      podId: POD_ID,
+      title: 'Week 4 Revision Sheet',
+      description: 'Annotated past question',
+      originalFilename: 'week4.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 12,
+      uploadedBy: { id: USER_ID, fullName: 'Ada Student', firstName: 'Ada', studyTier: 'New' },
+      canDelete: true,
+      createdAt: '2026-12-21T07:00:00.000Z'
+    });
+
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_ID}/files`,
+      headers: {
+        authorization: 'Bearer valid-test-token',
+        'content-type': 'application/octet-stream',
+        'x-acadhub-filename': encodeURIComponent('week4.pdf'),
+        'x-acadhub-title': encodeURIComponent('Week 4 Revision Sheet'),
+        'x-acadhub-description': encodeURIComponent('Annotated past question')
+      },
+      payload: Buffer.from('%PDF-1.7\nok!', 'ascii')
+    });
+    expect(uploadRes.statusCode).toBe(201);
+    expect(uploadRes.json().id).toBe(fileId);
+
+    podWorkspaceServiceMock.getFileAccessUrl.mockResolvedValueOnce({
+      fileId,
+      podId: POD_ID,
+      originalFilename: 'week4.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 12,
+      signedUrl: 'https://staging.acadhub.study/api/media/pods/pod/file.pdf?exp=123&sig=abc',
+      expiresAt: '2026-12-21T07:05:00.000Z',
+      ttlSeconds: 300
+    });
+
+    const accessRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pods/${POD_ID}/files/${fileId}/access`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(accessRes.statusCode).toBe(200);
+    expect(accessRes.json().ttlSeconds).toBe(300);
+
+    // Storage not configured fails cleanly with 503 (never raw 500)
+    podWorkspaceServiceMock.uploadFile.mockRejectedValueOnce(
+      new ServiceUnavailableException('Pod file uploads are temporarily unavailable.')
+    );
+    const unavailableRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/pods/${POD_ID}/files`,
+      headers: {
+        authorization: 'Bearer valid-test-token',
+        'content-type': 'application/octet-stream',
+        'x-acadhub-filename': 'week4.pdf'
+      },
+      payload: Buffer.from('%PDF-1.7\nok!', 'ascii')
+    });
+    expect(unavailableRes.statusCode).toBe(503);
+
+    podWorkspaceServiceMock.deleteFile.mockResolvedValueOnce({ deleted: true, fileId });
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/pods/${POD_ID}/files/${fileId}`,
+      headers: { authorization: 'Bearer valid-test-token' }
+    });
+    expect(delRes.statusCode).toBe(200);
+    expect(delRes.json().deleted).toBe(true);
   });
 
   it('keeps createApiApp factory import valid', () => {

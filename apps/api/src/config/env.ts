@@ -30,6 +30,11 @@ export interface DatabaseEnvConfig {
   sslCa?: string;
 }
 
+export interface MediaStorageEnvConfig {
+  baseUrl: string;
+  signingSecret: string;
+}
+
 export interface ApiEnvConfig {
   nodeEnv: string;
   host: string;
@@ -39,6 +44,7 @@ export interface ApiEnvConfig {
   trustProxyHops?: number;
   cloudflareProxy?: CloudflareProxyAuthConfig;
   rateLimit?: RateLimitEnvConfig;
+  mediaStorage?: MediaStorageEnvConfig;
   supabaseUrl: string;
   supabaseIssuer: string;
   supabaseJwksUrl: string;
@@ -484,6 +490,29 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
 
   const database = parseDatabaseEnv(env, nodeEnv);
 
+  const rawMediaBase = (env.MEDIA_STORAGE_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const rawMediaSecret = (env.R2_MEDIA_SIGNING_SECRET ?? '').trim();
+  let mediaStorage: MediaStorageEnvConfig | undefined;
+  if (rawMediaBase && rawMediaSecret) {
+    let parsedMediaUrl: URL;
+    try {
+      parsedMediaUrl = new URL(rawMediaBase);
+    } catch {
+      throw new Error('Invalid MEDIA_STORAGE_BASE_URL. Expected a valid https URL.');
+    }
+    const isLocalMediaHttp = parsedMediaUrl.protocol === 'http:' && isLocalHostname(parsedMediaUrl.hostname);
+    if (parsedMediaUrl.protocol !== 'https:' && !isLocalMediaHttp) {
+      throw new Error('Invalid MEDIA_STORAGE_BASE_URL. Must use https:.');
+    }
+    if (rawMediaSecret.length < 32) {
+      throw new Error('Invalid R2_MEDIA_SIGNING_SECRET. Must be at least 32 characters.');
+    }
+    mediaStorage = {
+      baseUrl: `${parsedMediaUrl.origin}${parsedMediaUrl.pathname.replace(/\/+$/, '')}`,
+      signingSecret: rawMediaSecret
+    };
+  }
+
   return {
     nodeEnv,
     host,
@@ -493,6 +522,7 @@ export function parseApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnvConfig 
     trustProxyHops,
     cloudflareProxy,
     rateLimit,
+    ...(mediaStorage ? { mediaStorage } : {}),
     supabaseUrl,
     supabaseIssuer,
     supabaseJwksUrl,

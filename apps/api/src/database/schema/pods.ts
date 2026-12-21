@@ -113,3 +113,24 @@ export const podSharedMaterials = pgTable('pod_shared_materials', {
   note: text('note'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 });
+
+// Mirrors public.pod_shared_files in supabase/migrations/0011_grant_library_pod_workspace_and_pod_files.sql
+export const podSharedFiles = pgTable('pod_shared_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  podId: uuid('pod_id')
+    .notNull()
+    .references(() => coursePods.id, { onDelete: 'cascade' }),
+  uploadedBy: uuid('uploaded_by')
+    .notNull()
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  originalFilename: text('original_filename').notNull(),
+  storageObjectKey: text('storage_object_key').notNull().unique(),
+  mimeType: text('mime_type')
+    .$type<'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'text/plain'>()
+    .notNull(),
+  fileSizeBytes: integer('file_size_bytes').notNull(),
+  sha256Hex: text('sha256_hex').notNull(),
+  description: text('description'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});

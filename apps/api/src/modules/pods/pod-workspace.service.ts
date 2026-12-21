@@ -15,21 +15,31 @@ import {
   coursePodMembers,
   coursePods,
   courseTopics,
+  podSharedFiles,
   podSharedLinks,
   podSharedMaterials,
   podSharedNotes
 } from '../../database/schema';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import {
+  ALLOWED_POD_FILE_EXTENSIONS,
+  inspectAndValidatePodFileBuffer,
+  MAX_POD_FILE_SIZE_BYTES,
+  PodFilesStorageService
+} from './pod-files-storage.service';
 import type {
   CreatePodLinkInput,
   CreatePodNoteInput,
   DeleteWorkspaceResourceResponse,
+  ListPodFilesResponse,
   ListPodMaterialsResponse,
   ListPodMessagesQuery,
   ListPodMessagesResponse,
   PodAuthorSummary,
   PodAvailableCourseMaterial,
+  PodFileAccessResponse,
   PodMessageItem,
+  PodSharedFileItem,
   PodSharedLinkItem,
   PodSharedMaterialItem,
   PodSharedNoteItem,
@@ -78,7 +88,225 @@ function fallbackAuthor(userId: string): PodAuthorSummary {
 
 @Injectable()
 export class PodWorkspaceService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly podFilesStorage: PodFilesStorageService
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Pod-Restricted File Uploads & Sharing (Private R2, Current Members Only)
+  // ---------------------------------------------------------------------------
+
+  async listFiles(user: AuthenticatedUser, podId: string): Promise<ListPodFilesResponse> {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const access = await this.requirePodMember(tx, user.id, podId);
+
+      const rows = await tx
+        .select({
+          id: podSharedFiles.id,
+          podId: podSharedFiles.podId,
+          uploadedBy: podSharedFiles.uploadedBy,
+          title: podSharedFiles.title,
+          originalFilename: podSharedFiles.originalFilename,
+          mimeType: podSharedFiles.mimeType,
+          fileSizeBytes: podSharedFiles.fileSizeBytes,
+          description: podSharedFiles.description,
+          createdAt: podSharedFiles.createdAt
+        })
+        .from(podSharedFiles)
+        .where(eq(podSharedFiles.podId, podId))
+        .orderBy(desc(podSharedFiles.createdAt));
+
+      const authorMap = await this.loadAuthorProfiles(
+        tx,
+        podId,
+        rows.map((r) => r.uploadedBy)
+      );
+
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          podId: row.podId,
+          title: row.title,
+          originalFilename: row.originalFilename,
+          mimeType: row.mimeType,
+          fileSizeBytes: row.fileSizeBytes,
+          description: row.description,
+          uploadedBy: authorMap.get(row.uploadedBy) ?? fallbackAuthor(row.uploadedBy),
+          canDelete: row.uploadedBy === user.id || access.isCreator,
+          createdAt: toIsoString(row.createdAt)
+        })),
+        uploadConfigured: this.podFilesStorage.isConfigured(),
+        maxFileSizeBytes: MAX_POD_FILE_SIZE_BYTES,
+        allowedExtensions: ALLOWED_POD_FILE_EXTENSIONS
+      };
+    });
+  }
+
+  async uploadFile(
+    user: AuthenticatedUser,
+    podId: string,
+    input: {
+      buffer: Buffer;
+      rawFilename: string | undefined;
+      rawTitle?: string | undefined;
+      rawDescription?: string | undefined;
+    }
+  ): Promise<PodSharedFileItem> {
+    const validated = inspectAndValidatePodFileBuffer(input.buffer, input.rawFilename);
+    const title = (input.rawTitle?.trim() || validated.sanitizedFilename.replace(/\.[^.]+$/, '') || validated.sanitizedFilename).slice(0, 140);
+    const description = input.rawDescription?.trim() ? input.rawDescription.trim().slice(0, 400) : null;
+
+    if (!title) {
+      throw new BadRequestException('A file title is required.');
+    }
+
+    // Verify active membership BEFORE touching private R2 storage
+    await this.databaseService.withUserContext(user, async (tx) => {
+      await this.requireActivePodMember(tx, user.id, podId);
+    });
+
+    const objectKey = this.podFilesStorage.buildPodObjectKey(podId, validated.extension);
+    await this.podFilesStorage.uploadObject({
+      objectKey,
+      buffer: input.buffer,
+      mimeType: validated.mimeType
+    });
+
+    try {
+      return await this.databaseService.withUserContext(user, async (tx) => {
+        await this.requireActivePodMember(tx, user.id, podId);
+
+        const [created] = await tx
+          .insert(podSharedFiles)
+          .values({
+            podId,
+            uploadedBy: user.id,
+            title,
+            originalFilename: validated.sanitizedFilename,
+            storageObjectKey: objectKey,
+            mimeType: validated.mimeType,
+            fileSizeBytes: validated.sizeBytes,
+            sha256Hex: validated.sha256Hex,
+            description
+          })
+          .returning({
+            id: podSharedFiles.id,
+            podId: podSharedFiles.podId,
+            uploadedBy: podSharedFiles.uploadedBy,
+            title: podSharedFiles.title,
+            originalFilename: podSharedFiles.originalFilename,
+            mimeType: podSharedFiles.mimeType,
+            fileSizeBytes: podSharedFiles.fileSizeBytes,
+            description: podSharedFiles.description,
+            createdAt: podSharedFiles.createdAt
+          });
+
+        if (!created) {
+          throw new NotFoundException('Unable to save pod file metadata.');
+        }
+
+        const authorMap = await this.loadAuthorProfiles(tx, podId, [user.id]);
+        return {
+          id: created.id,
+          podId: created.podId,
+          title: created.title,
+          originalFilename: created.originalFilename,
+          mimeType: created.mimeType,
+          fileSizeBytes: created.fileSizeBytes,
+          description: created.description,
+          uploadedBy: authorMap.get(user.id) ?? fallbackAuthor(user.id),
+          canDelete: true,
+          createdAt: toIsoString(created.createdAt)
+        };
+      });
+    } catch (err) {
+      // Compensating cleanup: never leave orphaned R2 objects if metadata insert fails
+      await this.podFilesStorage.deleteObject(objectKey);
+      throw err;
+    }
+  }
+
+  async getFileAccessUrl(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string,
+    download = true
+  ): Promise<PodFileAccessResponse> {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      await this.requirePodMember(tx, user.id, podId);
+
+      const [fileRow] = await tx
+        .select({
+          id: podSharedFiles.id,
+          originalFilename: podSharedFiles.originalFilename,
+          storageObjectKey: podSharedFiles.storageObjectKey,
+          mimeType: podSharedFiles.mimeType,
+          fileSizeBytes: podSharedFiles.fileSizeBytes
+        })
+        .from(podSharedFiles)
+        .where(and(eq(podSharedFiles.id, fileId), eq(podSharedFiles.podId, podId)))
+        .limit(1);
+
+      if (!fileRow) {
+        throw new NotFoundException('Shared file not found in this pod.');
+      }
+
+      const signed = this.podFilesStorage.createSignedDownloadUrl({
+        objectKey: fileRow.storageObjectKey,
+        filename: fileRow.originalFilename,
+        download
+      });
+
+      return {
+        fileId: fileRow.id,
+        url: signed.url,
+        expiresAt: signed.expiresAt,
+        filename: fileRow.originalFilename,
+        mimeType: fileRow.mimeType,
+        fileSizeBytes: fileRow.fileSizeBytes
+      };
+    });
+  }
+
+  async deleteFile(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string
+  ): Promise<DeleteWorkspaceResourceResponse> {
+    const objectKey = await this.databaseService.withUserContext(user, async (tx) => {
+      const access = await this.requirePodMember(tx, user.id, podId);
+
+      const [existing] = await tx
+        .select({
+          id: podSharedFiles.id,
+          uploadedBy: podSharedFiles.uploadedBy,
+          storageObjectKey: podSharedFiles.storageObjectKey
+        })
+        .from(podSharedFiles)
+        .where(and(eq(podSharedFiles.id, fileId), eq(podSharedFiles.podId, podId)))
+        .limit(1);
+
+      if (!existing) {
+        throw new NotFoundException('Shared file not found in this pod.');
+      }
+
+      if (existing.uploadedBy !== user.id && !access.isCreator) {
+        throw new ForbiddenException(
+          'Only the member who uploaded this file or the pod leader can remove it.'
+        );
+      }
+
+      await tx
+        .delete(podSharedFiles)
+        .where(and(eq(podSharedFiles.id, fileId), eq(podSharedFiles.podId, podId)));
+
+      return existing.storageObjectKey;
+    });
+
+    await this.podFilesStorage.deleteObject(objectKey);
+    return { id: fileId, removed: true };
+  }
 
   // ---------------------------------------------------------------------------
   // Shared Materials (strictly references authorized published course_materials)

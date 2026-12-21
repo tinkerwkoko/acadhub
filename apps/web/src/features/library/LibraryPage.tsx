@@ -342,7 +342,7 @@ export function LibraryPage() {
         {storageError ? (
           <div
             role="alert"
-            className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
+            className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3"
           >
             <span>{storageError}</span>
             <button
@@ -359,7 +359,7 @@ export function LibraryPage() {
         {apiError ? (
           <div
             role="alert"
-            className="p-4 rounded-xl bg-wineSoft/70 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3"
+            className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3"
           >
             <span>{apiError}</span>
             <button

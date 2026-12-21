@@ -487,7 +487,10 @@ export function CourseDetailPage() {
       </div>
 
       {actionError ? (
-        <div role="alert" className="p-3.5 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink leading-relaxed"
+        >
           {actionError}
         </div>
       ) : null}
