@@ -63,6 +63,7 @@ import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
   buildPodOfflineMaterialId,
   buildPodOfflinePrefix,
+  canDownloadOriginalPodFile,
   formatPodFileTypeLabel,
   shouldEnablePodFileUploads,
   triggerAuthenticatedBlobDownload,
@@ -195,6 +196,7 @@ export function PodWorkspacePage() {
   const [resourcesLoading, setResourcesLoading] = useState(false);
   const [resourcesError, setResourcesError] = useState<string | null>(null);
   const [podFiles, setPodFiles] = useState<PodSharedFileItem[]>([]);
+  const [podFilesOwnerUserId, setPodFilesOwnerUserId] = useState<string | null>(null);
   const [fileUploadConfigured, setFileUploadConfigured] = useState(true);
   const [maxUploadBytes, setMaxUploadBytes] = useState(10 * 1024 * 1024);
   const [sharedMaterials, setSharedMaterials] = useState<PodSharedMaterialItem[]>([]);
@@ -296,7 +298,15 @@ export function PodWorkspacePage() {
   );
 
   useEffect(() => {
-    if (authLoading || !isAuthenticated) return;
+    if (authLoading || !isAuthenticated || !profile.id) {
+      setPod(null);
+      setPodFiles([]);
+      setPodFilesOwnerUserId(null);
+      setViewingFile(null);
+      setSharedMaterials([]);
+      setAvailableMaterials([]);
+      return;
+    }
     if (!podId) {
       setNotFound(true);
       setLoading(false);
@@ -305,13 +315,17 @@ export function PodWorkspacePage() {
     const controller = new AbortController();
     void loadPod(controller.signal);
     return () => controller.abort();
-  }, [authLoading, isAuthenticated, podId, reloadTick, loadPod]);
+  }, [authLoading, isAuthenticated, profile.id, podId, reloadTick, loadPod]);
 
   const loadWorkspaceResources = useCallback(
     async (signal?: AbortSignal) => {
-      if (!podId || !pod?.isMember || !isApiConfigured) return;
+      if (!podId || !pod?.isMember || !isApiConfigured || !profile.id) return;
+      const fetchUserId = profile.id;
       setResourcesLoading(true);
       setResourcesError(null);
+      setPodFiles([]);
+      setPodFilesOwnerUserId(null);
+      setViewingFile(null);
       try {
         const [filesRes, materialsRes, linksRes, notesRes] = await Promise.all([
           apiClient.fetchPodFiles(podId, signal),
@@ -321,6 +335,7 @@ export function PodWorkspacePage() {
         ]);
         if (signal?.aborted) return;
         setPodFiles(filesRes.items);
+        setPodFilesOwnerUserId(fetchUserId);
         setFileUploadConfigured(filesRes.uploadConfigured);
         setMaxUploadBytes(filesRes.maxFileSizeBytes);
         setSharedMaterials(materialsRes.items);
@@ -329,6 +344,9 @@ export function PodWorkspacePage() {
         setNotes(notesRes);
       } catch (err) {
         if (signal?.aborted) return;
+        setPodFiles([]);
+        setPodFilesOwnerUserId(null);
+        setViewingFile(null);
         setResourcesError(formatApiErrorForUi(err).error);
       } finally {
         if (!signal?.aborted) {
@@ -336,7 +354,7 @@ export function PodWorkspacePage() {
         }
       }
     },
-    [podId, pod?.isMember]
+    [podId, pod?.isMember, profile.id]
   );
 
   const loadInitialMessages = useCallback(
@@ -363,8 +381,9 @@ export function PodWorkspacePage() {
   );
 
   useEffect(() => {
-    if (!pod?.isMember || !podId) {
+    if (!pod?.isMember || !podId || !profile.id) {
       setPodFiles([]);
+      setPodFilesOwnerUserId(null);
       setViewingFile(null);
       setSharedMaterials([]);
       setAvailableMaterials([]);
@@ -567,6 +586,9 @@ export function PodWorkspacePage() {
         onProgress: (pct) => setFileUploadProgress(pct)
       });
       setPodFiles((prev) => [uploaded, ...prev]);
+      if (profile.id) {
+        setPodFilesOwnerUserId(profile.id);
+      }
       setSelectedFile(null);
       setFileTitle('');
       setFileDescription('');
@@ -583,8 +605,20 @@ export function PodWorkspacePage() {
     }
   };
 
+  const canDownloadPodFile = useCallback(
+    (file: PodSharedFileItem | null | undefined) =>
+      canDownloadOriginalPodFile({
+        isAuthenticated,
+        currentUserId: profile.id,
+        loadedForUserId: podFilesOwnerUserId,
+        loading: authLoading || loading || resourcesLoading,
+        file
+      }),
+    [isAuthenticated, profile.id, podFilesOwnerUserId, authLoading, loading, resourcesLoading]
+  );
+
   const handleDownloadPodFile = async (file: PodSharedFileItem) => {
-    if (!podId || downloadingFileId || !file.canDownloadOriginal) return;
+    if (!podId || downloadingFileId || !canDownloadPodFile(file)) return;
     setDownloadingFileId(file.id);
     try {
       const { blob, filename } = await apiClient.downloadPodFileOriginal(
@@ -1793,7 +1827,7 @@ export function PodWorkspacePage() {
                             <Eye size={12} aria-hidden="true" />
                             <span>View</span>
                           </button>
-                          {file.canDownloadOriginal ? (
+                          {canDownloadPodFile(file) ? (
                             <button
                               type="button"
                               disabled={isDownloading}
@@ -2705,10 +2739,13 @@ export function PodWorkspacePage() {
         isSavedOffline={Boolean(viewingFile && savedOfflinePodFileIds[viewingFile.id])}
         isSavingOffline={Boolean(viewingFile && savingOfflinePodFileId === viewingFile.id)}
         savingOfflineProgress={savingOfflinePodProgress}
+        canDownloadOriginal={canDownloadPodFile(viewingFile)}
         onSaveOffline={
           fileUploadConfigured ? (file) => void handleSavePodFileOffline(file) : undefined
         }
-        onDownload={(file) => void handleDownloadPodFile(file)}
+        onDownload={
+          canDownloadPodFile(viewingFile) ? (file) => void handleDownloadPodFile(file) : undefined
+        }
         onAccessRevoked={() => {
           setViewingFile(null);
           void loadPod();

@@ -23,6 +23,7 @@ interface LibraryMaterialViewerModalProps {
   isSavedOffline: boolean;
   isSavingOffline: boolean;
   savingOfflineProgress: number;
+  canDownloadOriginal?: boolean;
   downloadingOriginal?: boolean;
   onSaveOffline?: (material: LibraryMaterialItem) => void;
   onDownloadOriginal?: (material: LibraryMaterialItem) => void;
@@ -36,8 +37,8 @@ interface LibraryMaterialViewerModalProps {
  *
  * - Enrolled owners & non-owners can read in-app (with live watermark + full screen)
  *   and save a controlled offline copy into user-scoped IndexedDB.
- * - Only the verified uploader (`material.canDownloadOriginal === true`) sees
- *   the original PDF download control; backend `/download` enforces this strictly.
+ * - Only the verified uploader (`material.isOwner === true && material.canDownloadOriginal === true`)
+ *   sees the original PDF download control; backend `/download` enforces this strictly.
  */
 export function LibraryMaterialViewerModal({
   open,
@@ -47,6 +48,7 @@ export function LibraryMaterialViewerModal({
   isSavedOffline,
   isSavingOffline,
   savingOfflineProgress,
+  canDownloadOriginal: canDownloadOriginalProp = false,
   downloadingOriginal = false,
   onSaveOffline,
   onDownloadOriginal,
@@ -113,7 +115,13 @@ export function LibraryMaterialViewerModal({
 
   if (!open || !material) return null;
 
-  const canDownloadOriginal = Boolean(material.canDownloadOriginal);
+  // Fail closed: never render Download Original unless caller gate AND backend
+  // ownership + download capability flags are all explicitly true.
+  const canDownloadOriginal =
+    canDownloadOriginalProp === true &&
+    material.isOwner === true &&
+    material.canDownloadOriginal === true &&
+    Boolean(onDownloadOriginal);
   const canSaveOffline = material.canSaveOffline ?? true;
 
   return (

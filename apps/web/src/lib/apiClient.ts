@@ -887,6 +887,7 @@ export function createApiClient(deps: ApiClientDeps) {
     const init: RequestInit = {
       method,
       headers,
+      ...(options.auth ? { cache: 'no-store' } : {}),
       ...(serializedBody !== undefined ? { body: serializedBody } : {})
     };
 

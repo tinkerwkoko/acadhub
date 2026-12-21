@@ -44,6 +44,7 @@ import { triggerAuthenticatedBlobDownload } from '../pods/podFilesController';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
   buildLibraryShelfView,
+  canDownloadOriginalMaterial,
   formatBytesReadable,
   formatShortDate,
   validateTopicNoteForm,
@@ -71,6 +72,7 @@ export function LibraryPage() {
   const [bookmarks, setBookmarks] = useState<LibraryBookmarkItem[]>([]);
   const [notes, setNotes] = useState<LibraryNoteItem[]>([]);
   const [materials, setMaterials] = useState<LibraryMaterialItem[]>([]);
+  const [materialsOwnerUserId, setMaterialsOwnerUserId] = useState<string | null>(null);
   const [offlineStorageConfigured, setOfflineStorageConfigured] = useState(true);
   const [apiLoading, setApiLoading] = useState<boolean>(isApiConfigured);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -142,19 +144,48 @@ export function LibraryPage() {
   }, []);
 
   useEffect(() => {
-    if (authLoading || !isAuthenticated) return;
+    if (authLoading || !isAuthenticated || !profile.id) {
+      setBookmarks([]);
+      setNotes([]);
+      setMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
+      setApiError(null);
+      if (!authLoading) {
+        setApiLoading(false);
+      }
+      return;
+    }
     if (!isApiConfigured) {
+      setMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
       setApiLoading(false);
       return;
     }
     if (!isOnline) {
+      if (materialsOwnerUserId !== profile.id) {
+        setBookmarks([]);
+        setNotes([]);
+        setMaterials([]);
+        setMaterialsOwnerUserId(null);
+        setViewingMaterial(null);
+      }
       setApiLoading(false);
       return;
     }
 
+    const fetchUserId = profile.id;
     const controller = new AbortController();
     setApiLoading(true);
     setApiError(null);
+    if (materialsOwnerUserId !== fetchUserId) {
+      setBookmarks([]);
+      setNotes([]);
+      setMaterials([]);
+      setMaterialsOwnerUserId(null);
+      setViewingMaterial(null);
+    }
 
     apiClient
       .fetchLibraryOverview(controller.signal)
@@ -163,15 +194,16 @@ export function LibraryPage() {
         setBookmarks(overview.bookmarks);
         setNotes(overview.notes);
         setMaterials(overview.materials);
+        setMaterialsOwnerUserId(fetchUserId);
         setOfflineStorageConfigured(overview.offlineStorageConfigured !== false);
 
         // Revalidate cached IndexedDB copies when online so revoked/unenrolled
         // materials are purged while keeping legitimate eligible offline copies.
-        if (profile.id) {
+        if (fetchUserId) {
           const authorizedCourseMaterialIds = overview.materials.map((m) => m.id);
           const authorizedPodIds = livePods.length > 0 ? livePods.map((p) => p.id) : undefined;
           void reconcileOfflineMaterialsForUser({
-            userId: profile.id,
+            userId: fetchUserId,
             authorizedCourseMaterialIds,
             authorizedPodIds
           }).then(({ removedIds }) => {
@@ -185,6 +217,9 @@ export function LibraryPage() {
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
+        setMaterials([]);
+        setMaterialsOwnerUserId(null);
+        setViewingMaterial(null);
         setApiError(formatApiErrorForUi(err).error);
       })
       .finally(() => {
@@ -238,8 +273,20 @@ export function LibraryPage() {
     }
   };
 
+  const canDownloadMaterial = useCallback(
+    (material: LibraryMaterialItem | null | undefined) =>
+      canDownloadOriginalMaterial({
+        isAuthenticated,
+        currentUserId: profile.id,
+        loadedForUserId: materialsOwnerUserId,
+        loading: authLoading || apiLoading,
+        material
+      }),
+    [isAuthenticated, profile.id, materialsOwnerUserId, authLoading, apiLoading]
+  );
+
   const handleDownloadOriginalMaterial = async (material: LibraryMaterialItem) => {
-    if (!material.canDownloadOriginal || downloadingOriginalId) return;
+    if (!canDownloadMaterial(material) || downloadingOriginalId) return;
     setDownloadingOriginalId(material.id);
     try {
       const { blob, filename } = await apiClient.downloadLibraryMaterialOriginal(
@@ -646,7 +693,7 @@ export function LibraryPage() {
                               </span>
                             </span>
                           )}
-                          {material.canDownloadOriginal ? (
+                          {canDownloadMaterial(material) ? (
                             <button
                               type="button"
                               disabled={downloadingOriginalId === material.id || !isOnline}
@@ -979,12 +1026,13 @@ export function LibraryPage() {
         )}
         isSavingOffline={Boolean(viewingMaterial && savingOfflineId === viewingMaterial.id)}
         savingOfflineProgress={savingOfflineProgress}
+        canDownloadOriginal={canDownloadMaterial(viewingMaterial)}
         downloadingOriginal={Boolean(
           viewingMaterial && downloadingOriginalId === viewingMaterial.id
         )}
         onSaveOffline={(mat) => void handleSaveMaterialOffline(mat)}
         onDownloadOriginal={
-          viewingMaterial?.canDownloadOriginal
+          canDownloadMaterial(viewingMaterial)
             ? (mat) => void handleDownloadOriginalMaterial(mat)
             : undefined
         }

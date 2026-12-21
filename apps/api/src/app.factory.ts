@@ -158,7 +158,29 @@ function registerSecurityHeadersHook(
 
     const pathOnly = (request.url ?? '').split('?')[0] ?? '';
     if (pathOnly.startsWith(`/${API_GLOBAL_PREFIX}/`)) {
-      reply.header('Cache-Control', 'no-store');
+      const existingCacheControl = reply.getHeader('cache-control');
+      if (request.headers.authorization) {
+        if (!existingCacheControl) {
+          reply.header('Cache-Control', 'private, no-store, max-age=0');
+        }
+        const existingVary = reply.getHeader('vary');
+        const varyValues = (
+          Array.isArray(existingVary)
+            ? existingVary.join(',')
+            : typeof existingVary === 'string'
+              ? existingVary
+              : ''
+        )
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+        if (!varyValues.some((v) => v.toLowerCase() === 'authorization')) {
+          varyValues.push('Authorization');
+          reply.header('Vary', varyValues.join(', '));
+        }
+      } else if (!existingCacheControl) {
+        reply.header('Cache-Control', 'no-store');
+      }
     }
 
     return payload;

@@ -36,6 +36,18 @@ import type {
   UpdateTopicNoteInput
 } from './library.types';
 
+export function isVerifiedMaterialOwner(
+  uploadedBy: string | null | undefined,
+  userId: string | null | undefined
+): boolean {
+  if (typeof uploadedBy !== 'string' || typeof userId !== 'string') {
+    return false;
+  }
+  const normalizedUploader = uploadedBy.trim().toLowerCase();
+  const normalizedUser = userId.trim().toLowerCase();
+  return normalizedUploader.length > 0 && normalizedUploader === normalizedUser;
+}
+
 function toIsoString(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
@@ -216,7 +228,7 @@ export class LibraryService {
               !row.r2ObjectKey.startsWith('/');
             const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
             // Strictly require a non-null uploader matching the verified JWT user UUID.
-            const isOwner = row.uploadedBy !== null && row.uploadedBy === user.id;
+            const isOwner = isVerifiedMaterialOwner(row.uploadedBy, user.id);
             const streamablePdf = offlineStorageConfigured && hasValidObjectKey && isPdf;
             const canDownloadOriginal = isOwner && streamablePdf;
             return {
@@ -325,7 +337,7 @@ export class LibraryService {
       }
 
       // Null `uploaded_by` NEVER grants download permission to anyone.
-      const isOwner = material.uploadedBy !== null && material.uploadedBy === user.id;
+      const isOwner = isVerifiedMaterialOwner(material.uploadedBy, user.id);
       if (options.requireOwner && !isOwner) {
         throw new ForbiddenException(
           'Only the original uploader can download the original PDF for this material.'
