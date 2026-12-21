@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 import {
   buildOfflineRecordKey,
+  reconcileOfflineMaterialsForUser,
   removeOfflineMaterialsByPrefix,
+  saveCourseMaterialOffline,
   type OfflineMaterialStore
 } from '../../lib/offlineMaterialsService';
 import {
@@ -239,16 +241,79 @@ describe('Course Pod File Sharing, Availability, Validation & In-App Viewer', ()
     expect(podWorkspaceSource).toContain('removeOfflineMaterialsByPrefix');
     expect(podWorkspaceSource).toContain('No verified PDF materials have been published for');
 
-    // In-app viewer renders PDF via WatermarkedPdfReader, images via revoked object URL, and safe <pre> text
+    // In-app viewer renders PDF via WatermarkedPdfReader, images via revoked object URL, safe <pre> text,
+    // streams via authenticated /view (no signed R2 URL), and gates Download strictly on uploader ownership
     expect(viewerSource).toContain('WatermarkedPdfReader');
     expect(viewerSource).toContain('URL.createObjectURL');
     expect(viewerSource).toContain('URL.revokeObjectURL');
     expect(viewerSource).toContain('<pre');
-    expect(viewerSource).toContain('apiClient.getPodFileAccessUrl(podId, file.id, false)');
+    expect(viewerSource).toContain('apiClient.fetchPodFileViewResponse(podId, file.id');
+    expect(viewerSource).toContain('file.canDownloadOriginal');
     expect(viewerSource).not.toContain('dangerouslySetInnerHTML');
 
     // General Library stays separate and never exposes student uploads
     expect(librarySource).not.toContain('type="file"');
+    expect(librarySource).toContain('LibraryMaterialViewerModal');
+    expect(librarySource).toContain('material.canDownloadOriginal');
+    expect(librarySource).toContain('reconcileOfflineMaterialsForUser');
+  });
+
+  it('allows enrolled non-owners to save PDFs offline via controlled stream and purges revoked/unenrolled cached copies on reconciliation', async () => {
+    const store = createMemoryStore();
+
+    // Enrolled non-owner saves published course material via authenticated /offline stream (no signed R2 URL)
+    const saved = await saveCourseMaterialOffline({
+      userId: 'non-owner-student',
+      watermarkLabel: 'Student · LASU',
+      material: {
+        id: 'mat-csc301',
+        courseCode: 'CSC 301',
+        courseSlug: 'csc-301',
+        title: 'CSC 301 Sample Study Guide',
+        kind: 'handout',
+        sizeBytes: 12
+      },
+      fetchOfflineResponse: async () =>
+        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline' }
+        }),
+      store
+    });
+    expect(saved.ownerUserId).toBe('non-owner-student');
+    expect(saved.materialId).toBe('mat-csc301');
+
+    // Add a second material that the student later loses enrollment to, plus a pod PDF from a left pod
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', 'mat-revoked'),
+      materialId: 'mat-revoked'
+    });
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', buildPodOfflineMaterialId('pod-kept', 'f1')),
+      materialId: buildPodOfflineMaterialId('pod-kept', 'f1')
+    });
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', buildPodOfflineMaterialId('pod-left', 'f2')),
+      materialId: buildPodOfflineMaterialId('pod-left', 'f2')
+    });
+
+    const { removedIds } = await reconcileOfflineMaterialsForUser({
+      userId: 'non-owner-student',
+      authorizedCourseMaterialIds: ['mat-csc301'],
+      authorizedPodIds: ['pod-kept'],
+      store
+    });
+
+    expect(removedIds.sort()).toEqual(
+      ['mat-revoked', buildPodOfflineMaterialId('pod-left', 'f2')].sort()
+    );
+    const remaining = await store.listByOwner('non-owner-student');
+    expect(remaining.map((r) => r.materialId).sort()).toEqual(
+      ['mat-csc301', buildPodOfflineMaterialId('pod-kept', 'f1')].sort()
+    );
   });
 
   it('supports full-screen document viewing, Escape-key precedence, zero-refetch toggling, and cleanup', () => {

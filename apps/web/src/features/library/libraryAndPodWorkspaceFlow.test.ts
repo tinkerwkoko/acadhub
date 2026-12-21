@@ -211,10 +211,12 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
     expect(podWorkspaceSource).toContain('ConfirmDialog');
     expect(podWorkspaceSource).toContain('saveCourseMaterialOffline');
 
-    // LibraryPage supports offline reading via signed access URLs and uses redesigned LibraryShelfSkeleton
+    // LibraryPage supports controlled offline reading & owner-only original download without signed R2 URLs
     expect(librarySource).toContain('LibraryShelfSkeleton');
     expect(librarySource).toContain('saveCourseMaterialOffline');
-    expect(librarySource).toContain('getLibraryMaterialAccessUrl');
+    expect(librarySource).toContain('fetchLibraryMaterialOfflineResponse');
+    expect(librarySource).toContain('downloadLibraryMaterialOriginal');
+    expect(librarySource).not.toContain('getLibraryMaterialAccessUrl');
     expect(librarySource).toContain('isOnline');
 
     // General Library and CourseDetail MUST NOT expose device file uploads
@@ -227,9 +229,11 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
       expect(src).not.toContain('Load Local PDF');
     }
 
-    // PodWorkspace supports pod-restricted private file uploads (with explicit 10 MB pod-only guard)
+    // PodWorkspace supports pod-restricted private file uploads, offline PDF save, and uploader-only download
     expect(podWorkspaceSource).toContain('uploadPodFile');
-    expect(podWorkspaceSource).toContain('getPodFileAccessUrl');
+    expect(podWorkspaceSource).toContain('fetchPodFileOfflineResponse');
+    expect(podWorkspaceSource).toContain('downloadPodFileOriginal');
+    expect(podWorkspaceSource).not.toContain('getPodFileAccessUrl');
     expect(podWorkspaceSource).toContain('deletePodFile');
     expect(podWorkspaceSource).toContain('LeavePodConfirmDialog');
     expect(podsPageSource).toContain('LeavePodConfirmDialog');
