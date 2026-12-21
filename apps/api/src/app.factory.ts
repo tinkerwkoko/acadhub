@@ -31,7 +31,11 @@ export const ALLOWED_CORS_HEADERS = [
   'X-Request-Id',
   'X-AcadHub-Filename',
   'X-AcadHub-Title',
-  'X-AcadHub-Description'
+  'X-AcadHub-Description',
+  'X-AcadHub-Media-Kind',
+  'X-AcadHub-Duration-Sec',
+  'X-AcadHub-Width',
+  'X-AcadHub-Height'
 ];
 export const EXPOSED_CORS_HEADERS = [
   'X-Request-Id',

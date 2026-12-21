@@ -43,6 +43,8 @@ import {
   CreatePodNoteRequestDto,
   createPodNoteSchema,
   DEFAULT_POD_MESSAGES_LIMIT,
+  EditPodMessageRequestDto,
+  editPodMessageSchema,
   listPodMessagesQuerySchema,
   MAX_POD_MESSAGES_LIMIT,
   SendPodMessageRequestDto,
@@ -57,6 +59,7 @@ import {
   type CreatePodLinkInput,
   type CreatePodNoteInput,
   type DeleteWorkspaceResourceResponse,
+  type EditPodMessageInput,
   type ListPodFilesResponse,
   type ListPodMaterialsResponse,
   type ListPodMessagesQuery,
@@ -70,7 +73,8 @@ import {
   type SendPodMessageInput,
   type SharePodMaterialInput,
   type UpdatePodLinkInput,
-  type UpdatePodNoteInput
+  type UpdatePodNoteInput,
+  type UploadedPodMessageMediaResponse
 } from './pod-workspace.types';
 import { podIdParamSchema } from './pods.types';
 
@@ -445,7 +449,9 @@ export class PodWorkspaceController {
 
   @Post('messages')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Send a message in a Course Pod conversation (active members only)' })
+  @ApiOperation({
+    summary: 'Send a text, image, or voice-note message in a Course Pod conversation (active members only)'
+  })
   @ApiParam({ name: 'podId', format: 'uuid' })
   @ApiBody({ type: SendPodMessageRequestDto })
   @ApiCreatedResponse({ description: 'Message persisted and returned.' })
@@ -455,6 +461,151 @@ export class PodWorkspaceController {
     @Body(new ZodValidationPipe(sendPodMessageSchema)) body: SendPodMessageInput
   ): Promise<PodMessageItem> {
     return this.workspaceService.sendMessage(user, podId, body);
+  }
+
+  @Patch('messages/:messageId')
+  @ApiOperation({ summary: 'Edit your own message in a Course Pod conversation (sender only)' })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'messageId', format: 'uuid' })
+  @ApiBody({ type: EditPodMessageRequestDto })
+  @ApiOkResponse({ description: 'Message updated.' })
+  @ApiForbiddenResponse({ description: 'Only the message sender can edit this message.', type: ApiErrorResponseDto })
+  editMessage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('messageId', new ZodValidationPipe(workspaceResourceIdParamSchema)) messageId: string,
+    @Body(new ZodValidationPipe(editPodMessageSchema)) body: EditPodMessageInput
+  ): Promise<PodMessageItem> {
+    return this.workspaceService.editMessage(user, podId, messageId, body);
+  }
+
+  @Delete('messages/:messageId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete your own message in a Course Pod conversation (sender only; preserves quoted reply tombstone)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'messageId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Message soft-deleted and attachments removed.' })
+  @ApiForbiddenResponse({ description: 'Only the message sender can delete this message.', type: ApiErrorResponseDto })
+  deleteMessage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('messageId', new ZodValidationPipe(workspaceResourceIdParamSchema)) messageId: string
+  ): Promise<PodMessageItem> {
+    return this.workspaceService.deleteMessage(user, podId, messageId);
+  }
+
+  @Post('messages/media')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Upload a private image or voice note attachment for a Course Pod message (active members only, max 5 MB)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiCreatedResponse({ description: 'Uploaded message media metadata.' })
+  uploadMessageMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Req() request: FastifyRequest,
+    @Headers('x-acadhub-media-kind') rawKindHeader?: string,
+    @Headers('x-acadhub-filename') rawFilenameHeader?: string,
+    @Headers('x-acadhub-duration-sec') rawDurationHeader?: string,
+    @Headers('x-acadhub-width') rawWidthHeader?: string,
+    @Headers('x-acadhub-height') rawHeightHeader?: string
+  ): Promise<UploadedPodMessageMediaResponse> {
+    const rawBody = request.body;
+    if (!Buffer.isBuffer(rawBody)) {
+      throw new BadRequestException(
+        'Send media as binary application/octet-stream with X-AcadHub-Media-Kind and X-AcadHub-Filename headers.'
+      );
+    }
+
+    const mediaKind =
+      rawKindHeader === 'voice_note'
+        ? 'voice_note'
+        : rawKindHeader === 'image'
+          ? 'image'
+          : null;
+    if (!mediaKind) {
+      throw new BadRequestException(
+        'X-AcadHub-Media-Kind header must be "image" or "voice_note".'
+      );
+    }
+
+    const safeDecode = (val: string | undefined): string | undefined => {
+      if (!val) return undefined;
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    };
+
+    const parseOptionalInt = (val: string | undefined): number | null => {
+      if (!val) return null;
+      const num = Number(val);
+      return Number.isInteger(num) ? num : null;
+    };
+
+    return this.workspaceService.uploadMessageMedia(user, podId, {
+      buffer: rawBody,
+      rawFilename: safeDecode(rawFilenameHeader),
+      mediaKind,
+      durationSec: parseOptionalInt(rawDurationHeader),
+      width: parseOptionalInt(rawWidthHeader),
+      height: parseOptionalInt(rawHeightHeader)
+    });
+  }
+
+  @Delete('messages/media/:attachmentId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Discard an unsent staged message attachment (uploader only)' })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'attachmentId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Staged attachment discarded.' })
+  discardMessageMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('attachmentId', new ZodValidationPipe(workspaceResourceIdParamSchema))
+    attachmentId: string
+  ): Promise<DeleteWorkspaceResourceResponse> {
+    return this.workspaceService.discardMessageMedia(user, podId, attachmentId);
+  }
+
+  @Get('messages/media/:attachmentId/stream')
+  @ApiOperation({
+    summary: 'Stream a private Course Pod message image or voice note (current pod members only, supports Range)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'attachmentId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Authenticated inline media stream.' })
+  async streamMessageMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('attachmentId', new ZodValidationPipe(workspaceResourceIdParamSchema))
+    attachmentId: string,
+    @Headers('range') rangeHeader: string | undefined,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.workspaceService.streamMessageMedia(
+      user,
+      podId,
+      attachmentId,
+      rangeHeader
+    );
+    reply
+      .code(streamed.media.status)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Accept-Ranges', streamed.media.acceptRanges);
+    if (streamed.media.contentRange) {
+      reply.header('Content-Range', streamed.media.contentRange);
+    }
+    if (streamed.media.status !== 416) {
+      reply.header('Content-Length', String(streamed.media.contentLength));
+    }
+    reply.send(streamed.media.status === 416 ? null : streamed.media.buffer);
   }
 }
 
