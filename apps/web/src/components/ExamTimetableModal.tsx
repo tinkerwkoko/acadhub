@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { ExamTimetableSkeleton } from './Skeletons';
 import {
@@ -78,7 +78,7 @@ export function ExamTimetableModal({
   const loadExams = useCallback(
     async (signal?: AbortSignal) => {
       if (!isApiConfigured) {
-        setLoadError('API base URL (VITE_API_BASE_URL) is not configured.');
+        setLoadError('Unable to reach the AcadHub server right now. Please try again shortly.');
         return;
       }
       setLoading(true);
@@ -511,11 +511,16 @@ export function ExamTimetableModal({
                     handleEnterCustomCourse();
                   }
                 }}
-                className="text-[11px] font-semibold text-wine hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-wine hover:underline cursor-pointer"
               >
-                {customCourseMode
-                  ? '← Choose from course dropdown'
-                  : 'Course not in list? Enter manually'}
+                {customCourseMode ? (
+                  <>
+                    <ArrowLeft size={12} aria-hidden="true" />
+                    <span>Choose from course dropdown</span>
+                  </>
+                ) : (
+                  'Course not in list? Enter manually'
+                )}
               </button>
             ) : null}
           </div>
@@ -658,9 +663,10 @@ export function ExamTimetableModal({
                         <button
                           type="button"
                           onClick={handleEnterCustomCourse}
-                          className="text-xs font-semibold text-wine hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-wine hover:underline cursor-pointer"
                         >
-                          Enter custom course manually →
+                          <span>Enter custom course manually</span>
+                          <ArrowRight size={12} aria-hidden="true" />
                         </button>
                       </div>
                     ) : null}

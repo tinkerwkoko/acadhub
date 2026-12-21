@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { BookOpen, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Users } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
 import { INITIAL_COURSES } from '../../lib/seedData';
 
@@ -88,25 +88,25 @@ export function HomePage() {
                 title: 'Organised Past Papers & Offline Shelf',
                 body: 'Every handout, topic checklist, and verified past question lives under its course code and stays saved offline for 60 days.',
                 to: '/courses',
-                cta: 'Explore courses →'
+                cta: 'Explore courses'
               },
               {
-                title: 'AI Study Notes, Quizzes & Exam Mode',
+                title: 'Topic Notes, Quizzes & Exam Mode',
                 body: 'Review concise topic notes built from your course materials, then test yourself in Study Mode or Humane Exam Mode.',
                 to: '/app/courses/csc-301?tab=quiz',
-                cta: 'Try a practice quiz →'
+                cta: 'Try a practice quiz'
               },
               {
                 title: '1-to-1 Partners & 5-Person Pods',
-                body: 'Match privately with reliable classmates or discuss topics inside small five-person pods with replies and voice notes.',
+                body: 'Match privately with reliable classmates or collaborate inside small five-person pods with shared notes, links, and files.',
                 to: '/pods-matching',
-                cta: 'How matching works →'
+                cta: 'How matching works'
               },
               {
                 title: 'Flip Course Timers & Private Study Tier',
                 body: 'Allocate study goals across five courses or use an open stopwatch, and watch your private consistency tier grow.',
                 to: '/app/timer',
-                cta: 'Preview Study Timer →'
+                cta: 'Preview Study Timer'
               }
             ].map((card, i) => (
               <ScrollReveal key={card.title} delayMs={i * 90} className="h-full">
@@ -115,8 +115,12 @@ export function HomePage() {
                     <h3 className="text-base font-bold text-oxblood">{card.title}</h3>
                     <p className="mt-2 text-sm text-ink/80 leading-relaxed">{card.body}</p>
                   </div>
-                  <Link to={card.to} className="mt-5 text-xs font-bold text-wine hover:underline">
-                    {card.cta}
+                  <Link
+                    to={card.to}
+                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-wine hover:underline"
+                  >
+                    <span>{card.cta}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
                   </Link>
                 </div>
               </ScrollReveal>
@@ -182,7 +186,10 @@ export function HomePage() {
                   </div>
                   <div className="mt-5 pt-4 border-t border-divider/60 flex items-center justify-between text-xs">
                     <span className="text-stoneWarm">Verified syllabus &amp; papers</span>
-                    <span className="font-bold text-wine">Open →</span>
+                    <span className="inline-flex items-center gap-1 font-bold text-wine">
+                      <span>Open</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </span>
                   </div>
                 </Link>
               </ScrollReveal>

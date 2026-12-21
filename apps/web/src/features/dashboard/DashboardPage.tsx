@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Calendar, ArrowRight } from 'lucide-react';
+import { Calendar, ArrowRight, Check } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { DashboardWorkspaceSkeleton } from '../../components/Skeletons';
@@ -178,9 +178,14 @@ export function DashboardPage() {
                   : 'bg-body text-slateWarm'
               }`}
             >
-              {profile.backendHydrated
-                ? '✓ Academic track & profile synced'
-                : 'Syncing your academic profile...'}
+              {profile.backendHydrated ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Academic track &amp; profile synced</span>
+                </span>
+              ) : (
+                'Syncing your academic profile...'
+              )}
             </div>
             <div
               className={`p-3 rounded-xl transition-colors ${
@@ -189,9 +194,14 @@ export function DashboardPage() {
                   : 'bg-body text-slateWarm'
               }`}
             >
-              {coursesLoaded
-                ? '✓ Enrolled courses & topic progress ready'
-                : 'Loading your enrolled courses & progress...'}
+              {coursesLoaded ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Enrolled courses &amp; topic progress ready</span>
+                </span>
+              ) : (
+                'Loading your enrolled courses & progress...'
+              )}
             </div>
             <div
               className={`p-3 rounded-xl transition-colors ${
@@ -200,9 +210,14 @@ export function DashboardPage() {
                   : 'bg-body text-slateWarm'
               }`}
             >
-              {examsLoaded && podsLoaded
-                ? '✓ Exam timetable & Course Pods ready'
-                : 'Checking upcoming exams & Course Pods...'}
+              {examsLoaded && podsLoaded ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={13} aria-hidden="true" />
+                  <span>Exam timetable &amp; Course Pods ready</span>
+                </span>
+              ) : (
+                'Checking upcoming exams & Course Pods...'
+              )}
             </div>
           </div>
         </div>
@@ -310,11 +325,18 @@ export function DashboardPage() {
                   onClick={() => {
                     if (!profile.matchingOptIn) void completeMatchingOnboarding();
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
                     profile.matchingOptIn ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
                   }`}
                 >
-                  {profile.matchingOptIn ? 'Done ✓' : 'Set up'}
+                  {profile.matchingOptIn ? (
+                    <>
+                      <span>Done</span>
+                      <Check size={12} aria-hidden="true" />
+                    </>
+                  ) : (
+                    'Set up'
+                  )}
                 </button>
               </div>
               <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
@@ -376,7 +398,7 @@ export function DashboardPage() {
           </div>
 
           {examsError ? (
-            <div role="alert" className="p-3 rounded-xl bg-wineSoft/60 text-xs text-ink flex items-center justify-between gap-3">
+            <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3">
               <span>{examsError}</span>
               <button
                 type="button"
@@ -446,12 +468,12 @@ export function DashboardPage() {
                 return (
                   <span
                     key={day}
-                    className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
                       done ? 'bg-wine text-white' : 'bg-white text-slateWarm'
                     }`}
                   >
-                    {day}
-                    {done ? ' ✓' : ''}
+                    <span>{day}</span>
+                    {done ? <Check size={11} aria-hidden="true" /> : null}
                   </span>
                 );
               })}
@@ -597,8 +619,12 @@ export function DashboardPage() {
       <section className="space-y-5">
         <div className="flex items-end justify-between">
           <h2 className="font-serif text-2xl font-semibold text-ink">Course Pods &amp; Study Partners</h2>
-          <Link to="/app/messages" className="text-xs font-bold text-wine hover:underline">
-            Open Messages Inbox →
+          <Link
+            to="/app/messages"
+            className="inline-flex items-center gap-1 text-xs font-bold text-wine hover:underline"
+          >
+            <span>Open Messages Inbox</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
 
@@ -678,11 +704,18 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={() => togglePartnerRequest(suggestedPartner.id)}
-                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer ${
+                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                   suggestedPartner.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
                 }`}
               >
-                {suggestedPartner.requested ? 'Request Sent ✓' : 'Send 1-to-1 Request'}
+                {suggestedPartner.requested ? (
+                  <>
+                    <span>Request Sent</span>
+                    <Check size={13} aria-hidden="true" />
+                  </>
+                ) : (
+                  'Send 1-to-1 Request'
+                )}
               </button>
             ) : (
               <Link
@@ -700,8 +733,12 @@ export function DashboardPage() {
       <section className="space-y-5">
         <div className="flex items-end justify-between">
           <h2 className="font-serif text-2xl font-semibold text-ink">Flip Study Timer</h2>
-          <Link to="/app/timer" className="text-xs font-bold text-wine hover:underline">
-            Open Study Timer →
+          <Link
+            to="/app/timer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-wine hover:underline"
+          >
+            <span>Open Study Timer</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
         <div className="card-float p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
