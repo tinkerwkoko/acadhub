@@ -32,6 +32,9 @@ import {
   MAX_SESSION_DURATION_SECONDS,
   MAX_STUDY_TIMERS,
   calculateScheduledBlockMinutes,
+  findOverlappingStudyBlock,
+  formatStudyBlockConflictMessage,
+  parse12HourClockTime,
   type CompleteStudyTimerInput,
   type CompleteTimerResponse,
   type CreateStudySessionInput,
@@ -112,8 +115,11 @@ interface RawTimerRow {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledDateWat: string | null;
   scheduledStartTime: string | null;
   scheduledEndTime: string | null;
+  scheduledStartMinute: number | null;
+  scheduledEndMinute: number | null;
   timerMode: string;
   allocatedMinutes: number;
   status: string;
@@ -202,9 +208,12 @@ function mapTimerRow(
     courseCode: row.courseCode,
     courseTitle: row.courseTitle,
     name: row.name,
+    scheduledDateWat: row.scheduledDateWat ?? null,
     scheduledStartTime: row.scheduledStartTime,
     scheduledEndTime: row.scheduledEndTime,
-    timerMode: (row.timerMode === 'stopwatch' ? 'stopwatch' : 'countdown') as StudyTimerMode,
+    scheduledStartMinute: row.scheduledStartMinute ?? null,
+    scheduledEndMinute: row.scheduledEndMinute ?? null,
+    timerMode: (row.timerMode === 'countdown' ? 'countdown' : 'stopwatch') as StudyTimerMode,
     allocatedMinutes: row.allocatedMinutes,
     allocatedSeconds,
     status: row.status as StudyTimerStatus,
@@ -403,13 +412,70 @@ export class StudyService {
     });
   }
 
+  /**
+   * Acquires a transaction-scoped per-user advisory lock so two concurrent
+   * create/edit requests for the same student serialize cleanly before checking
+   * overlaps and inserting/updating. Paired with the DB GiST exclusion constraint
+   * `excl_course_timers_no_overlap_per_user_day` for database-level safety.
+   */
+  private async lockUserScheduleTx(tx: UserScopedDatabase, userId: string): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`course_timers:${userId}`}))`);
+  }
+
+  private async assertNoOverlappingStudyBlock(
+    tx: UserScopedDatabase,
+    params: {
+      userId: string;
+      scheduledDateWat: string;
+      startMinute: number;
+      endMinute: number;
+      excludeTimerId?: string;
+    }
+  ): Promise<void> {
+    const existingRows = await tx
+      .select({
+        id: courseTimers.id,
+        courseCode: courseTimers.courseCode,
+        name: courseTimers.name,
+        status: courseTimers.status,
+        scheduledDateWat: courseTimers.scheduledDateWat,
+        scheduledStartTime: courseTimers.scheduledStartTime,
+        scheduledEndTime: courseTimers.scheduledEndTime,
+        scheduledStartMinute: courseTimers.scheduledStartMinute,
+        scheduledEndMinute: courseTimers.scheduledEndMinute
+      })
+      .from(courseTimers)
+      .where(
+        and(
+          eq(courseTimers.userId, params.userId),
+          eq(courseTimers.scheduledDateWat, params.scheduledDateWat),
+          ne(courseTimers.status, 'abandoned')
+        )
+      );
+
+    const conflict = findOverlappingStudyBlock({
+      scheduledDateWat: params.scheduledDateWat,
+      startMinute: params.startMinute,
+      endMinute: params.endMinute,
+      existingBlocks: existingRows,
+      excludeTimerId: params.excludeTimerId
+    });
+
+    if (conflict) {
+      throw new ConflictException(formatStudyBlockConflictMessage(conflict));
+    }
+  }
+
   async createTimer(
     user: AuthenticatedUser,
     input: CreateStudyTimerInput
   ): Promise<StudyTimerResponse> {
     const now = new Date();
+    let scheduledDateWat: string | null = null;
     let scheduledStartTime: string | null = null;
     let scheduledEndTime: string | null = null;
+    let scheduledStartMinute: number | null = null;
+    let scheduledEndMinute: number | null = null;
     let allocatedMinutes = input.allocatedMinutes ?? 0;
 
     if (input.scheduledStartTime && input.scheduledEndTime) {
@@ -420,12 +486,17 @@ export class StudyService {
       if (!calc.ok) {
         throw new BadRequestException(calc.error);
       }
+      scheduledDateWat = input.scheduledDateWat ?? formatWatDate(now);
       scheduledStartTime = calc.normalizedStart;
       scheduledEndTime = calc.normalizedEnd;
+      scheduledStartMinute = calc.startMinute;
+      scheduledEndMinute = calc.endMinute;
       allocatedMinutes = calc.allocatedMinutes;
     }
 
     return this.databaseService.withUserContext(user, async (tx) => {
+      await this.lockUserScheduleTx(tx, user.id);
+
       const enrolled = await this.requireEnrolledCourse(tx, user.id, input.courseOfferingId);
 
       const existing = await tx
@@ -439,6 +510,19 @@ export class StudyService {
         );
       }
 
+      if (
+        scheduledDateWat !== null &&
+        scheduledStartMinute !== null &&
+        scheduledEndMinute !== null
+      ) {
+        await this.assertNoOverlappingStudyBlock(tx, {
+          userId: user.id,
+          scheduledDateWat,
+          startMinute: scheduledStartMinute,
+          endMinute: scheduledEndMinute
+        });
+      }
+
       try {
         const [inserted] = await tx
           .insert(courseTimers)
@@ -448,9 +532,12 @@ export class StudyService {
             courseCode: enrolled.courseCode,
             courseTitle: enrolled.courseTitle,
             name: input.name ?? null,
+            scheduledDateWat,
             scheduledStartTime,
             scheduledEndTime,
-            timerMode: input.timerMode ?? 'countdown',
+            scheduledStartMinute,
+            scheduledEndMinute,
+            timerMode: input.timerMode ?? 'stopwatch',
             allocatedMinutes,
             status: 'idle',
             loggedSeconds: 0,
@@ -469,7 +556,13 @@ export class StudyService {
 
         return mapTimerRow(inserted, now, 0);
       } catch (err) {
+        const pgCode = getPgCodeFromCauseChain(err);
         const pgMsg = getPgMessageFromCauseChain(err);
+        if (pgCode === '23P01' || pgMsg.includes('excl_course_timers_no_overlap_per_user_day')) {
+          throw new ConflictException(
+            'This time overlaps an existing study block on the same date. Choose a non-overlapping time window.'
+          );
+        }
         if (pgMsg.includes('Maximum of 5 allocated course timers')) {
           throw new ConflictException(
             `Maximum of ${MAX_STUDY_TIMERS} study blocks reached. Delete an existing block before creating a new one.`
@@ -487,6 +580,8 @@ export class StudyService {
   ): Promise<StudyTimerResponse> {
     const now = new Date();
     return this.databaseService.withUserContext(user, async (tx) => {
+      await this.lockUserScheduleTx(tx, user.id);
+
       const timer = await this.lockOwnedTimer(tx, user.id, timerId);
       if (timer.status === 'running') {
         throw new ConflictException(
@@ -494,15 +589,25 @@ export class StudyService {
         );
       }
 
+      let scheduledDateWat = timer.scheduledDateWat;
       let scheduledStartTime = timer.scheduledStartTime;
       let scheduledEndTime = timer.scheduledEndTime;
+      let scheduledStartMinute = timer.scheduledStartMinute;
+      let scheduledEndMinute = timer.scheduledEndMinute;
       let allocatedMinutes =
         input.allocatedMinutes !== undefined ? input.allocatedMinutes : timer.allocatedMinutes;
 
+      if (input.scheduledDateWat !== undefined) {
+        scheduledDateWat = input.scheduledDateWat;
+      }
+
       if (input.scheduledStartTime !== undefined && input.scheduledEndTime !== undefined) {
         if (input.scheduledStartTime === null || input.scheduledEndTime === null) {
+          scheduledDateWat = null;
           scheduledStartTime = null;
           scheduledEndTime = null;
+          scheduledStartMinute = null;
+          scheduledEndMinute = null;
         } else {
           const calc = calculateScheduledBlockMinutes(
             input.scheduledStartTime,
@@ -511,31 +616,76 @@ export class StudyService {
           if (!calc.ok) {
             throw new BadRequestException(calc.error);
           }
+          scheduledDateWat = scheduledDateWat ?? formatWatDate(now);
           scheduledStartTime = calc.normalizedStart;
           scheduledEndTime = calc.normalizedEnd;
+          scheduledStartMinute = calc.startMinute;
+          scheduledEndMinute = calc.endMinute;
           allocatedMinutes = calc.allocatedMinutes;
+        }
+      } else if (
+        input.scheduledDateWat !== undefined &&
+        scheduledDateWat !== null &&
+        scheduledStartTime &&
+        scheduledEndTime &&
+        (scheduledStartMinute === null || scheduledEndMinute === null)
+      ) {
+        const parsedStart = parse12HourClockTime(scheduledStartTime);
+        const parsedEnd = parse12HourClockTime(scheduledEndTime);
+        if (parsedStart && parsedEnd && parsedEnd.minutesSinceMidnight > parsedStart.minutesSinceMidnight) {
+          scheduledStartMinute = parsedStart.minutesSinceMidnight;
+          scheduledEndMinute = parsedEnd.minutesSinceMidnight;
         }
       }
 
-      const [updated] = await tx
-        .update(courseTimers)
-        .set({
-          name: input.name !== undefined ? input.name : timer.name,
-          scheduledStartTime,
-          scheduledEndTime,
-          timerMode: input.timerMode !== undefined ? input.timerMode : timer.timerMode,
-          allocatedMinutes,
-          updatedAt: now
-        })
-        .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
-        .returning();
-
-      if (!updated) {
-        throw new NotFoundException('Study block not found.');
+      if (
+        timer.status !== 'abandoned' &&
+        scheduledDateWat !== null &&
+        scheduledStartMinute !== null &&
+        scheduledEndMinute !== null
+      ) {
+        await this.assertNoOverlappingStudyBlock(tx, {
+          userId: user.id,
+          scheduledDateWat,
+          startMinute: scheduledStartMinute,
+          endMinute: scheduledEndMinute,
+          excludeTimerId: timerId
+        });
       }
 
-      const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
-      return mapTimerRow(updated, now, segCount);
+      try {
+        const [updated] = await tx
+          .update(courseTimers)
+          .set({
+            name: input.name !== undefined ? input.name : timer.name,
+            scheduledDateWat,
+            scheduledStartTime,
+            scheduledEndTime,
+            scheduledStartMinute,
+            scheduledEndMinute,
+            timerMode: input.timerMode !== undefined ? input.timerMode : timer.timerMode,
+            allocatedMinutes,
+            updatedAt: now
+          })
+          .where(and(eq(courseTimers.id, timerId), eq(courseTimers.userId, user.id)))
+          .returning();
+
+        if (!updated) {
+          throw new NotFoundException('Study block not found.');
+        }
+
+        const segCount = await this.getSegmentCountForTimer(tx, user.id, timerId);
+        return mapTimerRow(updated, now, segCount);
+      } catch (err) {
+        const pgCode = getPgCodeFromCauseChain(err);
+        const pgMsg = getPgMessageFromCauseChain(err);
+        if (pgCode === '23P01' || pgMsg.includes('excl_course_timers_no_overlap_per_user_day')) {
+          throw new ConflictException(
+            'This time overlaps an existing study block on the same date. Choose a non-overlapping time window.'
+          );
+        }
+        throw err;
+      }
     });
   }
 
@@ -794,8 +944,9 @@ export class StudyService {
 
       const segmentStartedAt = new Date(now.getTime() - boundedSegmentSeconds * 1000);
       const studyDateWat = formatWatDate(now);
-      const sessionMode: StudySessionMode =
-        timer.timerMode === 'stopwatch' ? 'open_stopwatch' : 'course_timer';
+      const sessionMode: StudySessionMode = timer.courseOfferingId
+        ? 'course_timer'
+        : 'open_stopwatch';
 
       const [insertedSession] = await tx
         .insert(studySessions)
@@ -922,8 +1073,9 @@ export class StudyService {
       if (boundedSegmentSeconds >= 1) {
         const sessionStartedAt = new Date(now.getTime() - boundedSegmentSeconds * 1000);
         const studyDateWat = formatWatDate(now);
-        const sessionMode: StudySessionMode =
-          timer.timerMode === 'stopwatch' ? 'open_stopwatch' : 'course_timer';
+        const sessionMode: StudySessionMode = timer.courseOfferingId
+          ? 'course_timer'
+          : 'open_stopwatch';
 
         const [created] = await tx
           .insert(studySessions)

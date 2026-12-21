@@ -9,12 +9,18 @@ import {
   createEmptyModule1BackendState
 } from '../../lib/workspaceHydration';
 import {
+  adjustEndTimeForNewStart,
+  buildEndTimeOptionsForStart,
+  buildStartTimeOptions,
   calculateScheduledBlockDuration,
   computeLiveTimerDisplay,
   createStudyIdempotencyKey,
+  findOverlappingBlockOnDate,
   format12HourClock,
   formatDurationReadable,
   formatFlipParts,
+  groupTimeOptionsByHour,
+  suggestInitialStudySlot,
   validateCreateTimerForm,
   validateCustomDateRange,
   validateScheduledStudyBlockForm
@@ -70,13 +76,16 @@ describe('Module 2: Study Timers, Sessions & Analytics Frontend Flows', () => {
     expect(validateCustomDateRange('2026-12-01', '2026-12-21').ok).toBe(true);
   });
 
-  it('validates 12-hour AM/PM scheduled study blocks, auto-calculates duration, and defaults to countdown mode', () => {
+  it('validates 12-hour AM/PM scheduled study blocks, prevents overlaps, defaults to stopwatch, and generates Teams-style grouped time slots', () => {
     expect(format12HourClock(10, 0, 'AM')).toBe('10:00 AM');
+    expect(format12HourClock(11, 30, 'PM')).toBe('11:30 PM');
     expect(calculateScheduledBlockDuration('10:00 AM', '12:00 PM')).toEqual({
       ok: true,
       allocatedMinutes: 120,
       normalizedStart: '10:00 AM',
-      normalizedEnd: '12:00 PM'
+      normalizedEnd: '12:00 PM',
+      startMinute: 600,
+      endMinute: 720
     });
 
     // Reject zero-duration, negative-duration, and 24-hour inputs
@@ -84,25 +93,131 @@ describe('Module 2: Study Timers, Sessions & Analytics Frontend Flows', () => {
     expect(calculateScheduledBlockDuration('01:00 PM', '10:00 AM').ok).toBe(false);
     expect(calculateScheduledBlockDuration('14:00', '16:00').ok).toBe(false);
 
-    const validBlock = validateScheduledStudyBlockForm({
+    const existingBlocks = [
+      {
+        id: 'existing-1',
+        courseOfferingId: 'o1',
+        courseCode: 'CSC 301',
+        courseTitle: 'Data Structures',
+        name: null,
+        scheduledDateWat: '2026-12-21',
+        scheduledStartTime: '10:00 AM',
+        scheduledEndTime: '12:00 PM',
+        scheduledStartMinute: 600,
+        scheduledEndMinute: 720,
+        timerMode: 'stopwatch' as const,
+        allocatedMinutes: 120,
+        allocatedSeconds: 7200,
+        status: 'paused' as const,
+        loggedSeconds: 600,
+        accumulatedSeconds: 0,
+        unloggedElapsedSeconds: 0,
+        elapsedSeconds: 600,
+        remainingSeconds: 6600,
+        completedSegmentsCount: 1,
+        startedAt: null,
+        pausedAt: '2026-12-21T10:10:00.000Z',
+        completedAt: null,
+        abandonedAt: null,
+        createdAt: '2026-12-21T10:00:00.000Z',
+        updatedAt: '2026-12-21T10:10:00.000Z'
+      }
+    ];
+
+    // Overlapping block on same date rejected with friendly message
+    const overlapCheck = validateScheduledStudyBlockForm({
       courseOfferingId: '11111111-1111-4111-8111-111111111111',
-      name: '  CSC 301 Deep Work ',
-      scheduledStartTime: '10:00 AM',
-      scheduledEndTime: '12:00 PM',
-      timerMode: 'countdown',
-      currentTimerCount: 0
+      name: 'CSC 305 Conflict',
+      scheduledDateWat: '2026-12-21',
+      scheduledStartTime: '11:00 AM',
+      scheduledEndTime: '01:00 PM',
+      currentTimerCount: 1,
+      existingBlocks
     });
-    expect(validBlock).toEqual({
+    expect(overlapCheck.ok).toBe(false);
+    if (!overlapCheck.ok) {
+      expect(overlapCheck.error).toContain('CSC 301');
+      expect(overlapCheck.error).toContain('10:00 AM – 12:00 PM');
+    }
+
+    // Adjacent block starting at 12:00 PM is accepted and defaults to stopwatch
+    const adjacentBlock = validateScheduledStudyBlockForm({
+      courseOfferingId: '11111111-1111-4111-8111-111111111111',
+      name: '  CSC 305 Deep Work ',
+      scheduledDateWat: '2026-12-21',
+      scheduledStartTime: '12:00 PM',
+      scheduledEndTime: '02:00 PM',
+      currentTimerCount: 1,
+      existingBlocks
+    });
+    expect(adjacentBlock).toEqual({
       ok: true,
       payload: {
         courseOfferingId: '11111111-1111-4111-8111-111111111111',
-        name: 'CSC 301 Deep Work',
+        name: 'CSC 305 Deep Work',
+        scheduledDateWat: '2026-12-21',
         allocatedMinutes: 120,
-        scheduledStartTime: '10:00 AM',
-        scheduledEndTime: '12:00 PM',
-        timerMode: 'countdown'
+        scheduledStartTime: '12:00 PM',
+        scheduledEndTime: '02:00 PM',
+        timerMode: 'stopwatch'
       }
     });
+
+    // Editing self excludes own block; different date allows same time
+    expect(
+      findOverlappingBlockOnDate({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 600,
+        endMinute: 720,
+        existingBlocks,
+        excludeTimerId: 'existing-1'
+      })
+    ).toBeNull();
+    expect(
+      findOverlappingBlockOnDate({
+        scheduledDateWat: '2026-12-22',
+        startMinute: 600,
+        endMinute: 720,
+        existingBlocks
+      })
+    ).toBeNull();
+
+    // Teams-style time options: grouped by hour, end options strictly after start with duration hints & booked flags
+    const startOptions = buildStartTimeOptions({
+      scheduledDateWat: '2026-12-21',
+      existingBlocks
+    });
+    const groups = groupTimeOptionsByHour(startOptions);
+    expect(groups.some((g) => g.groupLabel === '10 AM')).toBe(true);
+    expect(startOptions.find((o) => o.value === '10:30 AM')?.disabled).toBe(true);
+    expect(startOptions.find((o) => o.value === '12:00 PM')?.disabled).toBe(false);
+
+    const endOptions = buildEndTimeOptionsForStart({
+      startRaw: '09:00 AM',
+      scheduledDateWat: '2026-12-21',
+      existingBlocks
+    });
+    expect(endOptions.every((o) => o.minutesSinceMidnight > 540)).toBe(true);
+    expect(endOptions.find((o) => o.value === '10:00 AM')?.disabled).toBe(false);
+    expect(endOptions.find((o) => o.value === '10:00 AM')?.durationLabel).toBe('1 hr');
+    expect(endOptions.find((o) => o.value === '10:30 AM')?.disabled).toBe(true);
+
+    // Changing start time automatically updates end time to stay later & non-overlapping
+    const adjustedEnd = adjustEndTimeForNewStart({
+      newStartRaw: '12:00 PM',
+      previousStartRaw: '09:00 AM',
+      previousEndRaw: '10:00 AM',
+      scheduledDateWat: '2026-12-21',
+      existingBlocks
+    });
+    expect(adjustedEnd).toBe('01:00 PM');
+
+    // Initial slot suggestion skips occupied 10:00 AM–12:00 PM window
+    const suggested = suggestInitialStudySlot({
+      scheduledDateWat: '2026-12-21',
+      existingBlocks
+    });
+    expect(suggested.startTime).not.toBe('10:00 AM');
   });
 
   it('calculates multi-segment countdowns from persisted server timestamps without counting paused time', () => {
@@ -258,7 +373,11 @@ describe('Module 2: Study Timers, Sessions & Analytics Frontend Flows', () => {
       'utf8'
     );
 
-    // StudyTimerPage uses scheduled study blocks, multi-segment continuity, skeletons, and ConfirmDialog
+    // StudyTimerPage uses StudyTimePicker, overlap conflict feedback, stopwatch-first count-up, and ConfirmDialog
+    expect(timerSource).toContain('StudyTimePicker');
+    expect(timerSource).toContain('adjustEndTimeForNewStart');
+    expect(timerSource).toContain('findOverlappingBlockOnDate');
+    expect(timerSource).toContain("timerMode: 'stopwatch'");
     expect(timerSource).toContain('enrolledCoursesWithProgress');
     expect(timerSource).toContain('apiClient.createStudyTimer');
     expect(timerSource).toContain('apiClient.startStudyTimer');
@@ -275,6 +394,20 @@ describe('Module 2: Study Timers, Sessions & Analytics Frontend Flows', () => {
     expect(timerSource).toContain('createStudyIdempotencyKey');
     expect(timerSource).not.toContain('addCourseTimer(');
     expect(timerSource).not.toContain('recordTimerSeconds(');
+    expect(timerSource).not.toContain('Countdown (Default)');
+
+    // StudyTimePicker provides accessible listbox keyboard interactions and hour groups
+    const pickerSource = readFileSync(
+      resolve(process.cwd(), 'src/components/StudyTimePicker.tsx'),
+      'utf8'
+    );
+    expect(pickerSource).toContain('role="listbox"');
+    expect(pickerSource).toContain('role="option"');
+    expect(pickerSource).toContain('aria-haspopup="listbox"');
+    expect(pickerSource).toContain('aria-expanded={open}');
+    expect(pickerSource).toContain('ArrowDown');
+    expect(pickerSource).toContain('ArrowUp');
+    expect(pickerSource).toContain('Escape');
 
     // AnalyticsPage uses real backend analytics, skeleton loader, & paginated session history (zero local studyLogs)
     expect(analyticsSource).toContain('AnalyticsWorkspaceSkeleton');

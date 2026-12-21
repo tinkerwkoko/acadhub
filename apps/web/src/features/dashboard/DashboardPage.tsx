@@ -245,11 +245,7 @@ export function DashboardPage() {
     liveStudyTimers.find((t) => t.status === 'idle') ??
     liveStudyTimers.find((t) => t.status !== 'abandoned') ??
     null;
-  const nextTimerFlip = nextTimer
-    ? formatFlipParts(
-        nextTimer.timerMode === 'stopwatch' ? nextTimer.elapsedSeconds : nextTimer.remainingSeconds
-      )
-    : null;
+  const nextTimerFlip = nextTimer ? formatFlipParts(nextTimer.elapsedSeconds) : null;
   const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
   const onbPct = Math.min(
     100,
