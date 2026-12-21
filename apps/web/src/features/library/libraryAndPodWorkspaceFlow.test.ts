@@ -197,12 +197,25 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
     expect(podsPageSource).toContain('to={`/app/pods/${pod.id}`}');
     expect(podsPageSource).toContain('Open Pod');
 
-    // Full Pod workspace exposes all 6 tabs and paginated upward-scroll messaging
+    // Full Pod workspace exposes all 6 tabs, quoted-message jump, skeletons, and paginated upward-scroll messaging
     for (const tabLabel of ['Overview', 'Materials', 'Links', 'Notes', 'Messages', 'Members']) {
       expect(podWorkspaceSource).toContain(`label: '${tabLabel}'`);
     }
     expect(podWorkspaceSource).toContain('Load older messages');
     expect(podWorkspaceSource).toContain('handleMessagesScroll');
+    expect(podWorkspaceSource).toContain('handleJumpToQuotedMessage');
+    expect(podWorkspaceSource).toContain('aroundMessageId');
+    expect(podWorkspaceSource).toContain('highlightedMessageId');
+    expect(podWorkspaceSource).toContain('PodWorkspaceSkeleton');
+    expect(podWorkspaceSource).toContain('PodMessagesSkeleton');
+    expect(podWorkspaceSource).toContain('ConfirmDialog');
+    expect(podWorkspaceSource).toContain('saveCourseMaterialOffline');
+
+    // LibraryPage supports offline reading via signed access URLs and uses redesigned LibraryShelfSkeleton
+    expect(librarySource).toContain('LibraryShelfSkeleton');
+    expect(librarySource).toContain('saveCourseMaterialOffline');
+    expect(librarySource).toContain('getLibraryMaterialAccessUrl');
+    expect(librarySource).toContain('isOnline');
 
     // General Library and CourseDetail MUST NOT expose device file uploads
     const readerSource = readFileSync(

@@ -109,7 +109,8 @@ export const listPodMessagesQuerySchema = z.object({
     .default(DEFAULT_POD_MESSAGES_LIMIT),
   beforeCreatedAt: z.string().datetime({ offset: true }).optional(),
   beforeId: z.string().uuid('beforeId must be a valid UUID.').optional(),
-  afterCreatedAt: z.string().datetime({ offset: true }).optional()
+  afterCreatedAt: z.string().datetime({ offset: true }).optional(),
+  aroundMessageId: z.string().uuid('aroundMessageId must be a valid UUID.').optional()
 });
 
 export const sendPodMessageSchema = z.object({
@@ -199,6 +200,7 @@ export interface PodMessageReplySummary {
   id: string;
   senderName: string;
   bodyPreview: string;
+  unavailable?: boolean;
 }
 
 export interface PodMessageItem {

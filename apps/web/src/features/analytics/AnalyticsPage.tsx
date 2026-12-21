@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Timer as TimerIcon
 } from 'lucide-react';
+import { AnalyticsWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
@@ -302,13 +303,9 @@ export function AnalyticsPage() {
 
       {/* 4 Restrained KPI Summary Cards */}
       {loading && !analytics ? (
-        <div role="status" aria-live="polite" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <span className="sr-only">Loading study analytics...</span>
-          {[1, 2, 3, 4].map((idx) => (
-            <div key={idx} className="h-32 rounded-2xl bg-white border border-divider/60 animate-pulse motion-reduce:animate-none" />
-          ))}
-        </div>
+        <AnalyticsWorkspaceSkeleton />
       ) : (
+        <>
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div className="card-float p-6">
             <div className="flex items-center justify-between text-stoneWarm">
@@ -369,7 +366,6 @@ export function AnalyticsPage() {
             </p>
           </div>
         </section>
-      )}
 
       {/* 12-Col Study Hours Chart + Course Breakdown */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -627,6 +623,8 @@ export function AnalyticsPage() {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

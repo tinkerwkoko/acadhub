@@ -348,9 +348,19 @@ export interface LibraryOverviewSummary {
 
 export interface LibraryOverviewResponse {
   summary: LibraryOverviewSummary;
+  offlineStorageConfigured?: boolean;
   bookmarks: LibraryBookmarkItem[];
   notes: LibraryNoteItem[];
   materials: LibraryMaterialItem[];
+}
+
+export interface LibraryMaterialAccessResponse {
+  materialId: string;
+  url: string;
+  expiresAt: string;
+  filename: string;
+  mimeType: string;
+  fileSizeBytes: number;
 }
 
 export interface DeleteLibraryItemResponse {
@@ -428,6 +438,7 @@ export interface PodMessageReplySummary {
   id: string;
   senderName: string;
   bodyPreview: string;
+  unavailable?: boolean;
 }
 
 export interface PodMessageItem {
@@ -481,7 +492,8 @@ export interface PodFileAccessResponse {
   fileSizeBytes: number;
 }
 
-export type StudyTimerStatusApi = 'idle' | 'running' | 'paused' | 'completed';
+export type StudyTimerStatusApi = 'idle' | 'running' | 'paused' | 'completed' | 'abandoned';
+export type StudyTimerModeApi = 'countdown' | 'stopwatch';
 export type StudySessionModeApi = 'course_timer' | 'open_stopwatch';
 export type StudyAnalyticsRangeApi = 'yesterday' | '7d' | '30d' | 'custom';
 
@@ -491,15 +503,22 @@ export interface StudyTimerApiResponse {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  timerMode: StudyTimerModeApi;
   allocatedMinutes: number;
   allocatedSeconds: number;
   status: StudyTimerStatusApi;
+  loggedSeconds: number;
   accumulatedSeconds: number;
+  unloggedElapsedSeconds: number;
   elapsedSeconds: number;
   remainingSeconds: number;
+  completedSegmentsCount: number;
   startedAt: string | null;
   pausedAt: string | null;
   completedAt: string | null;
+  abandonedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -554,9 +573,17 @@ export interface StudyTierProgressApiResponse {
   };
 }
 
-export interface CompleteStudyTimerResponse {
+export interface LogStudyTimerSegmentResponse {
   timer: StudyTimerApiResponse;
   session: StudySessionApiResponse;
+  tier: StudyTierProgressApiResponse;
+  duplicate: boolean;
+  blockCompleted: boolean;
+}
+
+export interface CompleteStudyTimerResponse {
+  timer: StudyTimerApiResponse;
+  session: StudySessionApiResponse | null;
   tier: StudyTierProgressApiResponse;
   duplicate: boolean;
 }
@@ -1176,6 +1203,20 @@ export function createApiClient(deps: ApiClientDeps) {
       });
     },
 
+    getLibraryMaterialAccessUrl(
+      materialId: string,
+      download = true
+    ): Promise<LibraryMaterialAccessResponse> {
+      return request<LibraryMaterialAccessResponse>(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/access`,
+        {
+          method: 'GET',
+          auth: true,
+          query: { download: download ? '1' : '0' }
+        }
+      );
+    },
+
     addTopicBookmark(topicId: string): Promise<LibraryBookmarkItem> {
       return request<LibraryBookmarkItem>('/api/v1/library/bookmarks', {
         method: 'POST',
@@ -1387,6 +1428,7 @@ export function createApiClient(deps: ApiClientDeps) {
         beforeCreatedAt?: string;
         beforeId?: string;
         afterCreatedAt?: string;
+        aroundMessageId?: string;
         signal?: AbortSignal;
       }
     ): Promise<ListPodMessagesResponse> {
@@ -1399,7 +1441,8 @@ export function createApiClient(deps: ApiClientDeps) {
             limit: params?.limit,
             beforeCreatedAt: params?.beforeCreatedAt,
             beforeId: params?.beforeId,
-            afterCreatedAt: params?.afterCreatedAt
+            afterCreatedAt: params?.afterCreatedAt,
+            aroundMessageId: params?.aroundMessageId
           },
           signal: params?.signal
         }
@@ -1593,7 +1636,10 @@ export function createApiClient(deps: ApiClientDeps) {
     createStudyTimer(payload: {
       courseOfferingId: string;
       name?: string;
-      allocatedMinutes: number;
+      scheduledStartTime?: string;
+      scheduledEndTime?: string;
+      timerMode?: StudyTimerModeApi;
+      allocatedMinutes?: number;
     }): Promise<StudyTimerApiResponse> {
       return request<StudyTimerApiResponse>('/api/v1/study/timers', {
         method: 'POST',
@@ -1604,7 +1650,13 @@ export function createApiClient(deps: ApiClientDeps) {
 
     updateStudyTimer(
       timerId: string,
-      payload: { name?: string | null; allocatedMinutes?: number }
+      payload: {
+        name?: string | null;
+        scheduledStartTime?: string | null;
+        scheduledEndTime?: string | null;
+        timerMode?: StudyTimerModeApi;
+        allocatedMinutes?: number;
+      }
     ): Promise<StudyTimerApiResponse> {
       return request<StudyTimerApiResponse>(
         `/api/v1/study/timers/${encodeURIComponent(timerId)}`,
@@ -1652,6 +1704,30 @@ export function createApiClient(deps: ApiClientDeps) {
         {
           method: 'POST',
           auth: true
+        }
+      );
+    },
+
+    abandonStudyTimer(timerId: string): Promise<StudyTimerApiResponse> {
+      return request<StudyTimerApiResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/abandon`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    logStudyTimerSegment(
+      timerId: string,
+      idempotencyKey?: string
+    ): Promise<LogStudyTimerSegmentResponse> {
+      return request<LogStudyTimerSegmentResponse>(
+        `/api/v1/study/timers/${encodeURIComponent(timerId)}/segments`,
+        {
+          method: 'POST',
+          auth: true,
+          body: idempotencyKey ? { idempotencyKey } : {}
         }
       );
     },

@@ -36,6 +36,7 @@ import {
   createStudySessionSchema,
   createStudyTimerSchema,
   listStudySessionsQuerySchema,
+  logTimerSegmentSchema,
   studyAnalyticsQuerySchema,
   timerIdParamSchema,
   updateStudyTimerSchema,
@@ -48,6 +49,8 @@ import {
   type ListStudySessionsQuery,
   type ListStudySessionsResponse,
   type ListStudyTimersResponse,
+  type LogTimerSegmentInput,
+  type LogTimerSegmentResponse,
   type StudyAnalyticsQuery,
   type StudyAnalyticsResponse,
   type StudyTimerResponse,
@@ -156,6 +159,41 @@ export class StudyController {
     @Param('timerId', new ZodValidationPipe(timerIdParamSchema)) timerId: string
   ): Promise<StudyTimerResponse> {
     return this.studyService.resetTimer(user, timerId);
+  }
+
+  @Post('timers/:timerId/abandon')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Abandon/cancel an active or paused study block without converting unlogged time into a session'
+  })
+  @ApiParam({ name: 'timerId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Abandoned study block.' })
+  @ApiConflictResponse({ description: 'Completed blocks cannot be abandoned.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Timer not found.', type: ApiErrorResponseDto })
+  abandonTimer(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('timerId', new ZodValidationPipe(timerIdParamSchema)) timerId: string
+  ): Promise<StudyTimerResponse> {
+    return this.studyService.abandonTimer(user, timerId);
+  }
+
+  @Post('timers/:timerId/segments')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Log a completed study segment under the parent study block while keeping remaining allocated time resumable'
+  })
+  @ApiParam({ name: 'timerId', format: 'uuid' })
+  @ApiCreatedResponse({ description: 'Logged study segment, updated parent block, and verified study tier.' })
+  @ApiBadRequestResponse({ description: 'Elapsed duration too short or invalid key.', type: ApiErrorResponseDto })
+  @ApiConflictResponse({ description: 'Study block is idle, completed, or abandoned.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Timer not found.', type: ApiErrorResponseDto })
+  logSegment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('timerId', new ZodValidationPipe(timerIdParamSchema)) timerId: string,
+    @Body(new ZodValidationPipe(logTimerSegmentSchema)) body: LogTimerSegmentInput
+  ): Promise<LogTimerSegmentResponse> {
+    return this.studyService.logSegment(user, timerId, body);
   }
 
   @Post('timers/:timerId/complete')

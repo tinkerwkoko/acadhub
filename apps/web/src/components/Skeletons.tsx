@@ -7,13 +7,18 @@
 
 interface SkeletonBoneProps {
   className?: string;
+  tone?: 'oat' | 'wine';
 }
 
-export function SkeletonBone({ className = '' }: SkeletonBoneProps) {
+export function SkeletonBone({ className = '', tone = 'oat' }: SkeletonBoneProps) {
+  const surfaceClass =
+    tone === 'wine' || className.includes('bg-wineSoft')
+      ? 'skeleton-shimmer-wine'
+      : 'skeleton-shimmer';
   return (
     <div
       aria-hidden="true"
-      className={`rounded-lg bg-oat/80 animate-pulse motion-reduce:animate-none ${className}`.trim()}
+      className={`rounded-lg ${surfaceClass} motion-reduce:animate-none ${className}`.trim()}
     />
   );
 }
@@ -433,6 +438,282 @@ export function SettingsProfileSkeleton() {
       </div>
       <SkeletonBone className="h-9 w-24 rounded-full" />
       <span className="sr-only">Loading your profile details...</span>
+    </div>
+  );
+}
+
+/** Mirrors StudyTimerPage: Scheduled Study Block clock + allocated study block cards */
+export function StudyTimerSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading study blocks"
+      data-testid="study-timer-skeleton"
+      className="space-y-6"
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {[1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="card-float p-5 flex flex-col justify-between gap-4 border border-divider/40"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <SkeletonBone tone="wine" className="h-4 w-20 rounded-full" />
+                <SkeletonBone className="h-5 w-16 rounded-full" />
+              </div>
+              <div className="space-y-1.5">
+                <SkeletonBone className="h-5 w-4/5" />
+                <SkeletonBone className="h-3.5 w-36" />
+              </div>
+              <SkeletonBone className="h-3 w-48" />
+              <SkeletonBone className="h-2 w-full rounded-full" />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-divider/50">
+              <SkeletonBone className="h-4 w-24" />
+              <div className="flex items-center gap-1.5">
+                <SkeletonBone className="w-8 h-8 rounded-full" />
+                <SkeletonBone className="w-8 h-8 rounded-full" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <span className="sr-only">Loading your scheduled study blocks...</span>
+    </div>
+  );
+}
+
+/** Mirrors AnalyticsPage: 4 KPI cards, SVG trend chart card, course breakdown, and session rows */
+export function AnalyticsWorkspaceSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading study analytics"
+      data-testid="analytics-workspace-skeleton"
+      className="space-y-8"
+    >
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className={idx === 3 ? 'rounded-2xl bg-wineSoft p-6 space-y-3' : 'card-float p-6 space-y-3'}
+          >
+            <div className="flex items-center justify-between">
+              <SkeletonBone tone={idx === 3 ? 'wine' : 'oat'} className="h-3 w-24" />
+              <SkeletonBone tone={idx === 3 ? 'wine' : 'oat'} className="w-4 h-4 rounded-md" />
+            </div>
+            <SkeletonBone tone={idx === 3 ? 'wine' : 'oat'} className="h-8 w-28 rounded-xl" />
+            <SkeletonBone tone={idx === 3 ? 'wine' : 'oat'} className="h-3 w-40 max-w-full" />
+          </div>
+        ))}
+      </section>
+
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 card-float p-6 sm:p-7 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <SkeletonBone className="h-5 w-44" />
+              <SkeletonBone className="h-3 w-56" />
+            </div>
+            <SkeletonBone tone="wine" className="h-6 w-28 rounded-full" />
+          </div>
+          <div className="space-y-6 pt-2">
+            {[1, 2, 3, 4].map((line) => (
+              <div key={line} className="flex items-center gap-3">
+                <SkeletonBone className="h-2.5 w-8 shrink-0" />
+                <div className="h-px flex-1 bg-divider/60" />
+              </div>
+            ))}
+            <div className="flex items-center justify-between pl-11 pt-1">
+              {[1, 2, 3, 4, 5, 6, 7].map((tick) => (
+                <SkeletonBone key={tick} className="h-3 w-7" />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 card-float p-6 sm:p-7 space-y-5">
+          <div className="space-y-1.5">
+            <SkeletonBone className="h-5 w-36" />
+            <SkeletonBone className="h-3 w-48" />
+          </div>
+          <div className="space-y-4">
+            {[1, 2, 3].map((row) => (
+              <div key={row} className="space-y-2">
+                <div className="flex justify-between gap-2">
+                  <SkeletonBone className="h-3.5 w-32" />
+                  <SkeletonBone tone="wine" className="h-3.5 w-12" />
+                </div>
+                <SkeletonBone className="h-2.5 w-full rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="card-float p-6 sm:p-7 space-y-4">
+        <div className="space-y-1.5">
+          <SkeletonBone className="h-5 w-44" />
+          <SkeletonBone className="h-3 w-56" />
+        </div>
+        <div className="divide-y divide-divider/60">
+          {[1, 2, 3].map((row) => (
+            <div key={row} className="py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <SkeletonBone tone="wine" className="w-9 h-9 rounded-xl shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <SkeletonBone className="h-3.5 w-48 max-w-full" />
+                  <SkeletonBone className="h-3 w-32" />
+                </div>
+              </div>
+              <SkeletonBone className="h-6 w-16 rounded-full shrink-0" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <span className="sr-only">Loading your study analytics...</span>
+    </div>
+  );
+}
+
+/** Mirrors LibraryPage shelf rows (offline items, course materials, notes, bookmarks) */
+export function LibraryShelfSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading your saved library"
+      data-testid="library-shelf-skeleton"
+      className="space-y-3"
+    >
+      {[1, 2, 3].map((idx) => (
+        <div
+          key={idx}
+          className="p-4 rounded-xl bg-body flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="space-y-2 flex-1 min-w-[200px]">
+            <div className="flex items-center gap-2">
+              <SkeletonBone tone="wine" className="h-4 w-16 rounded-full" />
+              <SkeletonBone className="h-4 w-24 rounded-full" />
+            </div>
+            <SkeletonBone className="h-4 w-64 max-w-full" />
+            <SkeletonBone className="h-3 w-44" />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <SkeletonBone tone="wine" className="h-8 w-28 rounded-full" />
+            <SkeletonBone className="h-8 w-20 rounded-full" />
+          </div>
+        </div>
+      ))}
+      <span className="sr-only">Loading your saved library...</span>
+    </div>
+  );
+}
+
+/** Mirrors PodWorkspacePage header, 6-tab bar, and workspace cards */
+export function PodWorkspaceSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading Course Pod workspace"
+      data-testid="pod-workspace-skeleton"
+      className="space-y-7"
+    >
+      <div className="space-y-4">
+        <SkeletonBone className="h-3.5 w-32" />
+        <div className="card-float p-6 sm:p-7 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-3 flex-1 min-w-[240px]">
+              <div className="flex flex-wrap gap-2">
+                <SkeletonBone tone="wine" className="h-6 w-20 rounded-full" />
+                <SkeletonBone className="h-6 w-36 rounded-full" />
+                <SkeletonBone className="h-6 w-24 rounded-full" />
+              </div>
+              <SkeletonBone className="h-8 w-72 max-w-full rounded-xl" />
+              <SkeletonBone className="h-4 w-96 max-w-full" />
+              <SkeletonBone className="h-3.5 w-48" />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <SkeletonBone className="h-9 w-24 rounded-full" />
+              <SkeletonBone className="h-9 w-28 rounded-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 border-b border-divider pb-3">
+        {[1, 2, 3, 4, 5, 6].map((tab) => (
+          <SkeletonBone
+            key={tab}
+            tone={tab === 1 ? 'wine' : 'oat'}
+            className="h-9 w-24 rounded-full shrink-0"
+          />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 card-float p-6 space-y-4">
+          <SkeletonBone className="h-5 w-40" />
+          <div className="space-y-2.5">
+            <SkeletonBone className="h-3.5 w-full" />
+            <SkeletonBone className="h-3.5 w-5/6" />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            {[1, 2, 3, 4].map((stat) => (
+              <div key={stat} className="p-3.5 rounded-xl bg-body space-y-2">
+                <SkeletonBone className="h-3 w-16" />
+                <SkeletonBone className="h-6 w-10" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="lg:col-span-4 card-float p-6 space-y-3">
+          <SkeletonBone className="h-5 w-32" />
+          {[1, 2, 3].map((member) => (
+            <div key={member} className="p-3 rounded-xl bg-body flex items-center gap-3">
+              <SkeletonBone tone="wine" className="w-8 h-8 rounded-full shrink-0" />
+              <div className="space-y-1.5 flex-1">
+                <SkeletonBone className="h-3.5 w-28" />
+                <SkeletonBone className="h-3 w-20" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <span className="sr-only">Loading Course Pod workspace...</span>
+    </div>
+  );
+}
+
+/** Mirrors Pod conversation message bubbles while initial chat loads */
+export function PodMessagesSkeleton() {
+  return (
+    <div role="status" aria-live="polite" aria-label="Loading messages" className="space-y-4">
+      {[
+        { mine: false, width: 'w-3/4' },
+        { mine: true, width: 'w-2/3' },
+        { mine: false, width: 'w-3/5' }
+      ].map((item, idx) => (
+        <div key={idx} className={`flex flex-col ${item.mine ? 'items-end' : 'items-start'}`}>
+          <div
+            className={`${item.width} max-w-[420px] rounded-2xl p-4 space-y-2 ${
+              item.mine ? 'bg-wineSoft/70 rounded-br-md' : 'bg-white border border-divider/60 rounded-bl-md'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-4">
+              <SkeletonBone tone={item.mine ? 'wine' : 'oat'} className="h-3 w-20" />
+              <SkeletonBone tone={item.mine ? 'wine' : 'oat'} className="h-2.5 w-12" />
+            </div>
+            <SkeletonBone tone={item.mine ? 'wine' : 'oat'} className="h-3.5 w-full" />
+            <SkeletonBone tone={item.mine ? 'wine' : 'oat'} className="h-3.5 w-4/5" />
+          </div>
+        </div>
+      ))}
+      <span className="sr-only">Loading conversation...</span>
     </div>
   );
 }

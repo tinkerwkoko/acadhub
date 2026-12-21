@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  HardDrive,
   LayoutGrid,
   Link2,
   Lock,
@@ -18,6 +19,7 @@ import {
   Plus,
   RefreshCw,
   Reply,
+  Search,
   Send,
   Share2,
   StickyNote,
@@ -27,8 +29,12 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
-import { PodDetailSkeleton } from '../../components/Skeletons';
+import {
+  ConfirmDialog,
+  LeavePodConfirmDialog,
+  type LeavePodTarget
+} from '../../components/ConfirmDialog';
+import { PodMessagesSkeleton, PodWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
   ApiClientError,
@@ -37,12 +43,17 @@ import {
   type CoursePodDetail,
   type PodAvailableCourseMaterial,
   type PodMessageItem,
+  type PodMessageReplySummary,
   type PodSharedFileItem,
   type PodSharedLinkItem,
   type PodSharedMaterialItem,
   type PodSharedNoteItem,
   type PodStatus
 } from '../../lib/apiClient';
+import {
+  OfflineMaterialError,
+  saveCourseMaterialOffline
+} from '../../lib/offlineMaterialsService';
 import { formatBytesReadable, formatShortDate } from '../library/libraryController';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
@@ -139,7 +150,7 @@ function formatHostname(rawUrl: string): string {
 export function PodWorkspacePage() {
   const { podId } = useParams();
   const location = useLocation();
-  const { isAuthenticated, authLoading, refreshPods, showToast } = useSession();
+  const { isAuthenticated, authLoading, profile, refreshPods, showToast } = useSession();
 
   const returnState = location.state as { fromTab?: 'mine' | 'discover' } | null;
   const backPath =
@@ -188,6 +199,11 @@ export function PodWorkspacePage() {
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [podFileSearch, setPodFileSearch] = useState('');
+  const [deleteFileTarget, setDeleteFileTarget] = useState<PodSharedFileItem | null>(null);
+  const [savingOfflinePodFileId, setSavingOfflinePodFileId] = useState<string | null>(null);
+  const [savingOfflinePodProgress, setSavingOfflinePodProgress] = useState<number>(0);
+  const [savedOfflinePodFileIds, setSavedOfflinePodFileIds] = useState<Record<string, boolean>>({});
 
   // Share material form
   const [selectedMaterialId, setSelectedMaterialId] = useState('');
@@ -230,9 +246,13 @@ export function PodWorkspacePage() {
   const [sendingMessage, setSendingMessage] = useState(false);
   const [sendMessageError, setSendMessageError] = useState<string | null>(null);
   const [lastFailedDraft, setLastFailedDraft] = useState<string | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [jumpingQuoteId, setJumpingQuoteId] = useState<string | null>(null);
 
   const messagesListRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messageItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const highlightTimeoutRef = useRef<number | null>(null);
 
   const loadPod = useCallback(
     async (signal?: AbortSignal) => {
@@ -560,11 +580,128 @@ export function PodWorkspacePage() {
     try {
       await apiClient.deletePodFile(podId, file.id);
       setPodFiles((prev) => prev.filter((item) => item.id !== file.id));
+      setDeleteFileTarget(null);
       showToast(`Removed "${file.title}" from pod files`);
     } catch (err) {
       showToast(formatApiErrorForUi(err).error);
     } finally {
       setBusyResourceId(null);
+    }
+  };
+
+  const handleSavePodFileOffline = async (file: PodSharedFileItem) => {
+    if (!podId || !pod || !profile.id || savingOfflinePodFileId) return;
+    setSavingOfflinePodFileId(file.id);
+    setSavingOfflinePodProgress(5);
+    const watermarkLabel = `${profile.firstName || 'Student'} · ${pod.name}`;
+    try {
+      await saveCourseMaterialOffline({
+        userId: profile.id,
+        watermarkLabel,
+        material: {
+          id: `pod-file:${file.id}`,
+          courseCode: pod.course.courseCode,
+          courseSlug: pod.course.courseCode.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          title: `${file.title} (${pod.name})`,
+          kind: 'handout',
+          sizeBytes: file.fileSizeBytes
+        },
+        requestSignedUrl: async () => {
+          const access = await apiClient.getPodFileAccessUrl(podId, file.id, true);
+          return { url: access.url, expiresAt: access.expiresAt };
+        },
+        onProgress: (pct) => setSavingOfflinePodProgress(pct)
+      });
+      setSavedOfflinePodFileIds((prev) => ({ ...prev, [file.id]: true }));
+      showToast(`Saved "${file.title}" to My Library for offline reading`);
+    } catch (err) {
+      const msg =
+        err instanceof OfflineMaterialError ? err.message : formatApiErrorForUi(err).error;
+      showToast(msg);
+    } finally {
+      setSavingOfflinePodFileId(null);
+      setSavingOfflinePodProgress(0);
+    }
+  };
+
+  const scrollToAndHighlightMessage = useCallback((messageId: string) => {
+    const el = messageItemRefs.current.get(messageId);
+    if (!el) return false;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'center'
+    });
+    setHighlightedMessageId(messageId);
+    if (highlightTimeoutRef.current !== null) {
+      window.clearTimeout(highlightTimeoutRef.current);
+    }
+    highlightTimeoutRef.current = window.setTimeout(() => {
+      setHighlightedMessageId((curr) => (curr === messageId ? null : curr));
+    }, 2200);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current !== null) {
+        window.clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleJumpToQuotedMessage = async (replyTo: PodMessageReplySummary) => {
+    if (!podId) return;
+    if (replyTo.unavailable) {
+      showToast('Original message is no longer available.');
+      return;
+    }
+
+    // Fast path: target message is already loaded in the current conversation view
+    if (scrollToAndHighlightMessage(replyTo.id)) {
+      return;
+    }
+
+    if (jumpingQuoteId) return;
+    setJumpingQuoteId(replyTo.id);
+    try {
+      const res = await apiClient.fetchPodMessages(podId, {
+        aroundMessageId: replyTo.id,
+        limit: 30
+      });
+      setMessages(res.items);
+      setHasMoreOlder(res.hasMoreOlder);
+      setNextBeforeCursor(res.nextBeforeCursor);
+
+      window.requestAnimationFrame(() => {
+        if (!scrollToAndHighlightMessage(replyTo.id)) {
+          showToast('Original message could not be located.');
+        }
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 404) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.replyTo?.id === replyTo.id
+              ? {
+                  ...m,
+                  replyTo: {
+                    ...m.replyTo,
+                    unavailable: true,
+                    bodyPreview: 'Original message is no longer available.'
+                  }
+                }
+              : m
+          )
+        );
+        showToast('Original message is no longer available.');
+      } else {
+        showToast(formatApiErrorForUi(err).error);
+      }
+    } finally {
+      setJumpingQuoteId(null);
     }
   };
 
@@ -864,20 +1001,7 @@ export function PodWorkspacePage() {
   };
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <Link
-          to={backPath}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-wine hover:underline"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-          <span>Back to Course Pods</span>
-        </Link>
-        <div className="card-float p-6">
-          <PodDetailSkeleton />
-        </div>
-      </div>
-    );
+    return <PodWorkspaceSkeleton />;
   }
 
   if (notFound) {
@@ -1517,13 +1641,34 @@ export function PodWorkspacePage() {
 
           {/* Uploaded Pod Files List */}
           <div className="card-float p-6 space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-ink">
-                Pod Uploaded Files ({podFiles.length})
-              </h2>
-              <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
-                Documents and diagrams uploaded privately by members of {pod.name}.
-              </p>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Pod Uploaded Files ({podFiles.length})
+                </h2>
+                <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+                  Documents and diagrams uploaded privately by members of {pod.name}.
+                </p>
+              </div>
+              {podFiles.length > 1 ? (
+                <div className="relative w-full sm:w-60">
+                  <Search
+                    size={13}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-stoneWarm"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="pod-files-search"
+                    name="podFileSearch"
+                    type="search"
+                    aria-label="Filter uploaded pod files"
+                    value={podFileSearch}
+                    onChange={(e) => setPodFileSearch(e.target.value)}
+                    placeholder="Filter pod files..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-full bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                  />
+                </div>
+              ) : null}
             </div>
 
             {resourcesLoading ? (
@@ -1531,73 +1676,115 @@ export function PodWorkspacePage() {
                 {[1, 2].map((i) => (
                   <div
                     key={i}
-                    className="h-16 rounded-xl bg-body animate-pulse motion-reduce:animate-none"
-                  />
+                    className="p-4 rounded-xl bg-body flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-2 flex-1">
+                      <div className="h-3.5 w-24 rounded-full skeleton-shimmer motion-reduce:animate-none" />
+                      <div className="h-4 w-56 max-w-full rounded-lg skeleton-shimmer motion-reduce:animate-none" />
+                      <div className="h-3 w-40 rounded-lg skeleton-shimmer motion-reduce:animate-none" />
+                    </div>
+                    <div className="h-8 w-24 rounded-full skeleton-shimmer-wine motion-reduce:animate-none shrink-0" />
+                  </div>
                 ))}
               </div>
             ) : podFiles.length > 0 ? (
               <div className="space-y-3">
-                {podFiles.map((file) => {
-                  const isDownloading = downloadingFileId === file.id;
-                  const typeLabel =
-                    file.mimeType === 'application/pdf'
+                {podFiles
+                  .filter((file) => {
+                    const q = podFileSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      file.title.toLowerCase().includes(q) ||
+                      file.originalFilename.toLowerCase().includes(q) ||
+                      (file.description ?? '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((file) => {
+                    const isDownloading = downloadingFileId === file.id;
+                    const isSavingOffline = savingOfflinePodFileId === file.id;
+                    const isSavedOffline = Boolean(savedOfflinePodFileIds[file.id]);
+                    const isPdf = file.mimeType === 'application/pdf';
+                    const typeLabel = isPdf
                       ? 'PDF'
                       : file.mimeType === 'text/plain'
                         ? 'TXT'
                         : 'Image';
-                  return (
-                    <div
-                      key={file.id}
-                      className="p-4 rounded-xl bg-body flex flex-wrap items-start justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-divider/60 text-[11px] font-semibold text-slateWarm">
-                            {typeLabel}
-                          </span>
-                          <span className="text-[11px] text-stoneWarm">
-                            {formatBytesReadable(file.fileSizeBytes)}
-                          </span>
-                        </div>
-                        <p className="text-sm font-bold text-ink break-words">{file.title}</p>
-                        <p className="text-[11px] font-mono text-stoneWarm truncate">
-                          {file.originalFilename}
-                        </p>
-                        {file.description ? (
-                          <p className="text-xs text-slateWarm leading-relaxed">
-                            {file.description}
+                    return (
+                      <div
+                        key={file.id}
+                        className="p-4 rounded-xl bg-body flex flex-wrap items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider/60 text-[11px] font-semibold text-slateWarm">
+                              {typeLabel}
+                            </span>
+                            <span className="text-[11px] text-stoneWarm">
+                              {formatBytesReadable(file.fileSizeBytes)}
+                            </span>
+                            {isSavedOffline ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                <HardDrive size={10} aria-hidden="true" />
+                                <span>Saved Offline</span>
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-sm font-bold text-ink break-words">{file.title}</p>
+                          <p className="text-[11px] font-mono text-stoneWarm truncate">
+                            {file.originalFilename}
                           </p>
-                        ) : null}
-                        <p className="text-[11px] text-stoneWarm">
-                          Shared by {file.uploadedBy.fullName} · {formatShortDate(file.createdAt)}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isDownloading}
-                          onClick={() => void handleDownloadPodFile(file)}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                        >
-                          <Download size={12} aria-hidden="true" />
-                          <span>{isDownloading ? 'Opening...' : 'Download'}</span>
-                        </button>
-                        {file.canDelete ? (
+                          {file.description ? (
+                            <p className="text-xs text-slateWarm leading-relaxed">
+                              {file.description}
+                            </p>
+                          ) : null}
+                          <p className="text-[11px] text-stoneWarm">
+                            Shared by {file.uploadedBy.fullName} · {formatShortDate(file.createdAt)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            disabled={busyResourceId === file.id}
-                            onClick={() => void handleDeletePodFile(file)}
-                            aria-label={`Delete uploaded file ${file.title}`}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white border border-divider/60 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            disabled={isDownloading}
+                            onClick={() => void handleDownloadPodFile(file)}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
-                            <Trash2 size={12} aria-hidden="true" />
-                            <span>Remove</span>
+                            <Download size={12} aria-hidden="true" />
+                            <span>{isDownloading ? 'Opening...' : 'Download'}</span>
                           </button>
-                        ) : null}
+                          {isPdf && fileUploadConfigured ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(savingOfflinePodFileId) || isSavedOffline}
+                              onClick={() => void handleSavePodFileOffline(file)}
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
+                            >
+                              <HardDrive size={12} aria-hidden="true" />
+                              <span>
+                                {isSavingOffline
+                                  ? `Saving (${savingOfflinePodProgress}%)`
+                                  : isSavedOffline
+                                    ? 'Saved Offline'
+                                    : 'Save Offline'}
+                              </span>
+                            </button>
+                          ) : null}
+                          {file.canDelete ? (
+                            <button
+                              type="button"
+                              disabled={busyResourceId === file.id}
+                              onClick={() => setDeleteFileTarget(file)}
+                              aria-label={`Delete uploaded file ${file.title}`}
+                              className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white border border-divider/60 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 size={12} aria-hidden="true" />
+                              <span>Remove</span>
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             ) : (
               <div className="p-6 rounded-2xl bg-body text-center space-y-1.5">
@@ -2200,28 +2387,32 @@ export function PodWorkspacePage() {
             ) : null}
 
             {messagesLoading ? (
-              <div role="status" className="space-y-3">
-                <span className="sr-only">Loading conversation...</span>
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className={`h-14 rounded-2xl bg-oat/70 animate-pulse motion-reduce:animate-none ${
-                      i % 2 === 0 ? 'ml-auto w-2/3' : 'w-2/3'
-                    }`}
-                  />
-                ))}
-              </div>
+              <PodMessagesSkeleton />
             ) : messages.length > 0 ? (
-              messages.map((msg) => (
+              messages.map((msg) => {
+                const isHighlighted = highlightedMessageId === msg.id;
+                return (
                 <div
                   key={msg.id}
+                  ref={(el) => {
+                    if (el) {
+                      messageItemRefs.current.set(msg.id, el);
+                    } else {
+                      messageItemRefs.current.delete(msg.id);
+                    }
+                  }}
+                  data-message-id={msg.id}
                   className={`flex flex-col ${msg.isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-3 space-y-1.5 ${
+                    className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-3 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
                       msg.isMine
                         ? 'bg-wine text-white rounded-br-md'
                         : 'bg-white border border-divider/70 text-ink rounded-bl-md'
+                    } ${
+                      isHighlighted
+                        ? 'ring-2 ring-wine ring-offset-2 ring-offset-body shadow-md'
+                        : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -2234,16 +2425,29 @@ export function PodWorkspacePage() {
                     </div>
 
                     {msg.replyTo ? (
-                      <div
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 ${
+                      <button
+                        type="button"
+                        disabled={jumpingQuoteId === msg.replyTo.id}
+                        onClick={() => void handleJumpToQuotedMessage(msg.replyTo!)}
+                        aria-label={
+                          msg.replyTo.unavailable
+                            ? 'Original message is no longer available'
+                            : `Jump to quoted message from ${msg.replyTo.senderName}`
+                        }
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 transition-colors cursor-pointer disabled:opacity-70 ${
                           msg.isMine
-                            ? 'bg-white/15 border-white/60 text-white/90'
-                            : 'bg-body border-wine/50 text-slateWarm'
+                            ? 'bg-white/15 hover:bg-white/25 border-white/60 text-white/90'
+                            : 'bg-body hover:bg-oatSoft border-wine/50 text-slateWarm'
                         }`}
                       >
-                        <p className="font-semibold">{msg.replyTo.senderName}</p>
+                        <p className="font-semibold flex items-center justify-between gap-2">
+                          <span>{msg.replyTo.senderName}</span>
+                          {jumpingQuoteId === msg.replyTo.id ? (
+                            <span className="text-[10px] opacity-80">Locating...</span>
+                          ) : null}
+                        </p>
                         <p className="truncate">{msg.replyTo.bodyPreview}</p>
-                      </div>
+                      </button>
                     ) : null}
 
                     <p className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
@@ -2269,7 +2473,8 @@ export function PodWorkspacePage() {
                     ) : null}
                   </div>
                 </div>
-              ))
+                );
+              })
             ) : (
               <div className="py-12 text-center space-y-2">
                 <MessageSquare size={22} className="mx-auto text-stoneWarm" aria-hidden="true" />
@@ -2435,6 +2640,19 @@ export function PodWorkspacePage() {
           }
         }}
         onConfirm={(target) => void handleConfirmLeaveHere(target)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteFileTarget)}
+        title={deleteFileTarget ? `Remove "${deleteFileTarget.title}"?` : 'Remove file?'}
+        description="Removing this uploaded file deletes it from this Course Pod and immediately revokes download access for members."
+        confirmLabel="Remove File"
+        cancelLabel="Keep File"
+        submitting={Boolean(deleteFileTarget && busyResourceId === deleteFileTarget.id)}
+        onCancel={() => setDeleteFileTarget(null)}
+        onConfirm={() => {
+          if (deleteFileTarget) void handleDeletePodFile(deleteFileTarget);
+        }}
       />
     </div>
   );

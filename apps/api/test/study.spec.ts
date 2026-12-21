@@ -28,6 +28,11 @@ import {
   resolveAnalyticsDateWindow
 } from '../src/modules/study/study.analytics';
 import { StudyService, computeLiveTimerSeconds } from '../src/modules/study/study.service';
+import {
+  calculateScheduledBlockMinutes,
+  createStudyTimerSchema,
+  parse12HourClockTime
+} from '../src/modules/study/study.types';
 
 const TEST_SUPABASE_URL = 'https://study-module-test.supabase.co';
 
@@ -94,6 +99,60 @@ describe('Migration 0012 Study Timers, Sessions & Authoritative Tier Sync Verifi
     expect(sqlText).toContain('alter function public.sync_my_study_tier() owner to postgres');
     expect(sqlText).toContain('revoke all on function public.sync_my_study_tier() from public, anon');
     expect(sqlText).toContain('grant execute on function public.sync_my_study_tier() to authenticated, service_role');
+  });
+
+  it('verifies Migration 0013 adds 12-hour scheduled study blocks, countdown/stopwatch mode, logged_seconds, and abandoned status', () => {
+    const sqlPath = resolve(
+      process.cwd(),
+      '../../supabase/migrations/0013_scheduled_study_blocks_and_continuity.sql'
+    );
+    const sqlText = readFileSync(sqlPath, 'utf8');
+
+    expect(sqlText).toContain('scheduled_start_time');
+    expect(sqlText).toContain('scheduled_end_time');
+    expect(sqlText).toContain('timer_mode');
+    expect(sqlText).toContain("check (timer_mode in ('countdown', 'stopwatch'))");
+    expect(sqlText).toContain('logged_seconds');
+    expect(sqlText).toContain('abandoned_at');
+    expect(sqlText).toContain("check (status in ('idle', 'running', 'paused', 'completed', 'abandoned'))");
+    expect(sqlText).toContain('between 10 and 720');
+    expect(sqlText).toContain('idx_study_sessions_user_timer');
+  });
+});
+
+describe('12-Hour Scheduled Study Block Parsing & Validation', () => {
+  it('calculates allocated duration from 12-hour AM/PM start and end times (e.g. 10:00 AM to 12:00 PM = 120 min)', () => {
+    expect(parse12HourClockTime('10:00 AM')).toEqual({
+      minutesSinceMidnight: 600,
+      normalized: '10:00 AM'
+    });
+    expect(parse12HourClockTime('12:00 PM')).toEqual({
+      minutesSinceMidnight: 720,
+      normalized: '12:00 PM'
+    });
+    expect(calculateScheduledBlockMinutes('10:00 AM', '12:00 PM')).toEqual({
+      ok: true,
+      allocatedMinutes: 120,
+      normalizedStart: '10:00 AM',
+      normalizedEnd: '12:00 PM'
+    });
+
+    const parsed = createStudyTimerSchema.parse({
+      courseOfferingId: OFFERING_ID,
+      scheduledStartTime: '10:00 AM',
+      scheduledEndTime: '12:00 PM'
+    });
+    expect(parsed.timerMode).toBe('countdown');
+    expect(parsed.scheduledStartTime).toBe('10:00 AM');
+    expect(parsed.scheduledEndTime).toBe('12:00 PM');
+  });
+
+  it('rejects zero-duration, negative-duration, 24-hour, too-short, and >12h study blocks', () => {
+    expect(calculateScheduledBlockMinutes('10:00 AM', '10:00 AM').ok).toBe(false);
+    expect(calculateScheduledBlockMinutes('02:00 PM', '10:00 AM').ok).toBe(false);
+    expect(calculateScheduledBlockMinutes('14:00', '16:00').ok).toBe(false);
+    expect(calculateScheduledBlockMinutes('10:00 AM', '10:05 AM').ok).toBe(false);
+    expect(calculateScheduledBlockMinutes('07:00 AM', '08:00 PM').ok).toBe(false);
   });
 });
 
@@ -243,14 +302,31 @@ describe('Study WAT Analytics, Streaks, Live Timer Math & Tier Progress Logic', 
     const running = computeLiveTimerSeconds(
       {
         status: 'running',
-        allocatedMinutes: 45,
-        accumulatedSeconds: 300,
+        allocatedMinutes: 120,
+        loggedSeconds: 2400, // 40 min already logged in a prior segment
+        accumulatedSeconds: 300, // 5 min unlogged before resuming
         startedAt: start
       },
       now
     );
-    expect(running.elapsedSeconds).toBe(300 + 930);
-    expect(running.remainingSeconds).toBe(45 * 60 - 1230);
+    expect(running.loggedSeconds).toBe(2400);
+    expect(running.unloggedElapsedSeconds).toBe(300 + 930);
+    expect(running.elapsedSeconds).toBe(2400 + 300 + 930);
+    expect(running.remainingSeconds).toBe(120 * 60 - (2400 + 1230));
+
+    // Paused time must never increment elapsed seconds
+    const paused = computeLiveTimerSeconds(
+      {
+        status: 'paused',
+        allocatedMinutes: 120,
+        loggedSeconds: 2400,
+        accumulatedSeconds: 180,
+        startedAt: null
+      },
+      new Date('2026-12-21T11:55:00.000Z')
+    );
+    expect(paused.elapsedSeconds).toBe(2580);
+    expect(paused.remainingSeconds).toBe(120 * 60 - 2580);
 
     const series7d = buildAnalyticsSeries({
       range: '7d',
@@ -274,6 +350,8 @@ describe('Study Timers, Sessions & Analytics HTTP API Contracts', () => {
     pauseTimer: vi.fn(),
     resumeTimer: vi.fn(),
     resetTimer: vi.fn(),
+    logSegment: vi.fn(),
+    abandonTimer: vi.fn(),
     completeTimer: vi.fn(),
     deleteTimer: vi.fn(),
     listSessions: vi.fn(),
@@ -370,34 +448,62 @@ describe('Study Timers, Sessions & Analytics HTTP API Contracts', () => {
     });
     expect(notEnrolled.statusCode).toBe(403);
 
-    // Valid timer creation
+    // Valid timer creation with 12-hour scheduled block
     const baseTimer = {
       id: TIMER_ID,
       courseOfferingId: OFFERING_ID,
       courseCode: 'CSC 301',
       courseTitle: 'Data Structures & Algorithms',
       name: 'Past Questions',
-      allocatedMinutes: 45,
-      allocatedSeconds: 2700,
+      allocatedMinutes: 120,
+      allocatedSeconds: 7200,
+      scheduledStartTime: '10:00 AM',
+      scheduledEndTime: '12:00 PM',
+      timerMode: 'countdown' as const,
       status: 'idle' as const,
+      loggedSeconds: 0,
       accumulatedSeconds: 0,
+      unloggedElapsedSeconds: 0,
       elapsedSeconds: 0,
-      remainingSeconds: 2700,
+      remainingSeconds: 7200,
+      completedSegmentsCount: 0,
       startedAt: null,
       pausedAt: null,
       completedAt: null,
+      abandonedAt: null,
       createdAt: '2026-12-21T08:00:00.000Z',
       updatedAt: '2026-12-21T08:00:00.000Z'
     };
+
+    // Reject zero/negative scheduled block
+    const invalidBlock = await app.inject({
+      method: 'POST',
+      url: '/api/v1/study/timers',
+      headers: { authorization: 'Bearer valid-study-token' },
+      payload: {
+        courseOfferingId: OFFERING_ID,
+        scheduledStartTime: '12:00 PM',
+        scheduledEndTime: '10:00 AM'
+      }
+    });
+    expect(invalidBlock.statusCode).toBe(400);
+
     studyServiceMock.createTimer.mockResolvedValueOnce(baseTimer);
     const created = await app.inject({
       method: 'POST',
       url: '/api/v1/study/timers',
       headers: { authorization: 'Bearer valid-study-token' },
-      payload: { courseOfferingId: OFFERING_ID, name: 'Past Questions', allocatedMinutes: 45 }
+      payload: {
+        courseOfferingId: OFFERING_ID,
+        name: 'Past Questions',
+        scheduledStartTime: '10:00 AM',
+        scheduledEndTime: '12:00 PM',
+        timerMode: 'countdown'
+      }
     });
     expect(created.statusCode).toBe(201);
-    expect(created.json().id).toBe(TIMER_ID);
+    expect(created.json().allocatedMinutes).toBe(120);
+    expect(created.json().timerMode).toBe('countdown');
 
     // Start, Pause, Resume, Complete, Invalid transition & Delete
     studyServiceMock.startTimer.mockResolvedValueOnce({
@@ -454,6 +560,65 @@ describe('Study Timers, Sessions & Analytics HTTP API Contracts', () => {
     });
     expect(completed.statusCode).toBe(200);
     expect(completed.json().session.durationSeconds).toBe(1500);
+
+    // Log a 40-minute segment from a 2-hour block: keeps parent block paused with 80 minutes remaining
+    studyServiceMock.logSegment.mockResolvedValueOnce({
+      timer: {
+        ...baseTimer,
+        status: 'paused',
+        loggedSeconds: 2400,
+        accumulatedSeconds: 0,
+        unloggedElapsedSeconds: 0,
+        elapsedSeconds: 2400,
+        remainingSeconds: 4800,
+        completedSegmentsCount: 1
+      },
+      session: {
+        id: SESSION_ID,
+        courseOfferingId: OFFERING_ID,
+        courseCode: 'CSC 301',
+        courseTitle: 'Data Structures & Algorithms',
+        timerId: TIMER_ID,
+        mode: 'course_timer',
+        status: 'completed',
+        startedAt: '2026-12-21T09:00:00.000Z',
+        endedAt: '2026-12-21T09:40:00.000Z',
+        durationSeconds: 2400,
+        studyDateWat: '2026-12-21',
+        createdAt: '2026-12-21T09:40:00.000Z'
+      },
+      tier: buildStudyTierProgress({
+        currentTier: 'New',
+        accountAgeDays: 2,
+        rollingFourWeekQualifyingDays: 1
+      }),
+      duplicate: false,
+      blockCompleted: false
+    });
+    const loggedSegment = await app.inject({
+      method: 'POST',
+      url: `/api/v1/study/timers/${TIMER_ID}/segments`,
+      headers: { authorization: 'Bearer valid-study-token' },
+      payload: { idempotencyKey: 'segment:12345678-first' }
+    });
+    expect(loggedSegment.statusCode).toBe(201);
+    expect(loggedSegment.json().timer.status).toBe('paused');
+    expect(loggedSegment.json().timer.remainingSeconds).toBe(4800);
+    expect(loggedSegment.json().blockCompleted).toBe(false);
+
+    // Abandon block distinguishes cancelled blocks from completed blocks
+    studyServiceMock.abandonTimer.mockResolvedValueOnce({
+      ...baseTimer,
+      status: 'abandoned',
+      abandonedAt: '2026-12-21T10:15:00.000Z'
+    });
+    const abandoned = await app.inject({
+      method: 'POST',
+      url: `/api/v1/study/timers/${TIMER_ID}/abandon`,
+      headers: { authorization: 'Bearer valid-study-token' }
+    });
+    expect(abandoned.statusCode).toBe(200);
+    expect(abandoned.json().status).toBe('abandoned');
 
     // Deleting another student's or missing timer returns 404
     studyServiceMock.deleteTimer.mockRejectedValueOnce(new NotFoundException('Study timer not found.'));

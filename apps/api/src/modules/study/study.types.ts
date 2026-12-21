@@ -1,8 +1,17 @@
 import { ACADHUB_CONFIG, type StudyTier } from '@acadhub/shared';
 import { z } from 'zod';
 
-export const STUDY_TIMER_STATUSES = ['idle', 'running', 'paused', 'completed'] as const;
+export const STUDY_TIMER_STATUSES = [
+  'idle',
+  'running',
+  'paused',
+  'completed',
+  'abandoned'
+] as const;
 export type StudyTimerStatus = (typeof STUDY_TIMER_STATUSES)[number];
+
+export const STUDY_TIMER_MODES = ['countdown', 'stopwatch'] as const;
+export type StudyTimerMode = (typeof STUDY_TIMER_MODES)[number];
 
 export const STUDY_SESSION_MODES = ['course_timer', 'open_stopwatch'] as const;
 export type StudySessionMode = (typeof STUDY_SESSION_MODES)[number];
@@ -12,11 +21,86 @@ export type StudyAnalyticsRange = (typeof STUDY_ANALYTICS_RANGES)[number];
 
 export const MAX_STUDY_TIMERS = ACADHUB_CONFIG.maxAllocatedCourseTimers; // 5
 export const MIN_TIMER_MINUTES = 10;
-export const MAX_TIMER_MINUTES = 240;
+export const MAX_TIMER_MINUTES = 720; // 12 hours max scheduled study block
 export const MAX_SESSION_DURATION_SECONDS = 12 * 3600; // 12 hours max single session
 export const QUALIFYING_STUDY_DAY_SECONDS = ACADHUB_CONFIG.weeklyStreakQualifyingMinutes * 60; // 1200s (20 min)
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const twelveHourTimeRegex = /^(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM)$/i;
+
+/**
+ * Parses a conventional 12-hour clock string (e.g. "10:00 AM", "12:00 PM") into
+ * minutes since midnight (0..1439) and normalized "HH:MM AM/PM" display text.
+ */
+export function parse12HourClockTime(
+  raw: string
+): { minutesSinceMidnight: number; normalized: string } | null {
+  const match = twelveHourTimeRegex.exec(raw.trim());
+  if (!match) return null;
+  const hour12 = Number.parseInt(match[1] ?? '0', 10);
+  const minute = Number.parseInt(match[2] ?? '0', 10);
+  const period = (match[3] ?? 'AM').toUpperCase() as 'AM' | 'PM';
+
+  if (hour12 < 1 || hour12 > 12 || minute < 0 || minute > 59) {
+    return null;
+  }
+
+  let hour24 = hour12 % 12;
+  if (period === 'PM') {
+    hour24 += 12;
+  }
+
+  const normalized = `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
+  return {
+    minutesSinceMidnight: hour24 * 60 + minute,
+    normalized
+  };
+}
+
+/**
+ * Calculates positive allocated minutes between a 12-hour start and end time on the same day.
+ * Rejects zero-duration, negative-duration, < 10 min, and > 12 hour ranges.
+ */
+export function calculateScheduledBlockMinutes(
+  startRaw: string,
+  endRaw: string
+):
+  | { ok: true; allocatedMinutes: number; normalizedStart: string; normalizedEnd: string }
+  | { ok: false; error: string } {
+  const start = parse12HourClockTime(startRaw);
+  const end = parse12HourClockTime(endRaw);
+  if (!start || !end) {
+    return {
+      ok: false,
+      error: 'Use 12-hour AM/PM times such as 10:00 AM and 12:00 PM.'
+    };
+  }
+  const diff = end.minutesSinceMidnight - start.minutesSinceMidnight;
+  if (diff <= 0) {
+    return {
+      ok: false,
+      error: 'End time must be after start time (zero or negative study blocks are not allowed).'
+    };
+  }
+  if (diff < MIN_TIMER_MINUTES) {
+    return {
+      ok: false,
+      error: `Study block duration must be at least ${MIN_TIMER_MINUTES} minutes.`
+    };
+  }
+  if (diff > MAX_TIMER_MINUTES) {
+    return {
+      ok: false,
+      error: `Study block duration cannot exceed ${MAX_TIMER_MINUTES / 60} hours.`
+    };
+  }
+  return {
+    ok: true,
+    allocatedMinutes: diff,
+    normalizedStart: start.normalized,
+    normalizedEnd: end.normalized
+  };
+}
 
 const optionalIdempotencyKeySchema = z
   .string()
@@ -28,20 +112,58 @@ const optionalIdempotencyKeySchema = z
 
 export const timerIdParamSchema = z.string().uuid('Timer ID must be a valid UUID.');
 
-export const createStudyTimerSchema = z.object({
-  courseOfferingId: z.string().uuid('Select a valid enrolled course.'),
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Timer name cannot be empty.')
-    .max(80, 'Timer name must be 80 characters or fewer.')
-    .optional(),
-  allocatedMinutes: z
-    .number()
-    .int('Duration must be a whole number of minutes.')
-    .min(MIN_TIMER_MINUTES, `Timer duration must be at least ${MIN_TIMER_MINUTES} minutes.`)
-    .max(MAX_TIMER_MINUTES, `Timer duration must be ${MAX_TIMER_MINUTES} minutes or fewer.`)
-});
+export const createStudyTimerSchema = z
+  .object({
+    courseOfferingId: z.string().uuid('Select a valid enrolled course.'),
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Timer name cannot be empty.')
+      .max(80, 'Timer name must be 80 characters or fewer.')
+      .optional(),
+    scheduledStartTime: z.string().trim().optional(),
+    scheduledEndTime: z.string().trim().optional(),
+    timerMode: z.enum(STUDY_TIMER_MODES).default('countdown'),
+    allocatedMinutes: z
+      .number()
+      .int('Duration must be a whole number of minutes.')
+      .min(MIN_TIMER_MINUTES, `Timer duration must be at least ${MIN_TIMER_MINUTES} minutes.`)
+      .max(MAX_TIMER_MINUTES, `Timer duration must be ${MAX_TIMER_MINUTES} minutes or fewer.`)
+      .optional()
+  })
+  .superRefine((val, ctx) => {
+    const hasStart = Boolean(val.scheduledStartTime);
+    const hasEnd = Boolean(val.scheduledEndTime);
+
+    if (hasStart !== hasEnd) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasStart ? 'scheduledEndTime' : 'scheduledStartTime'],
+        message: 'Provide both start time and end time (e.g. 10:00 AM and 12:00 PM).'
+      });
+      return;
+    }
+
+    if (hasStart && hasEnd) {
+      const calc = calculateScheduledBlockMinutes(val.scheduledStartTime!, val.scheduledEndTime!);
+      if (!calc.ok) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['scheduledEndTime'],
+          message: calc.error
+        });
+      }
+      return;
+    }
+
+    if (val.allocatedMinutes === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['scheduledStartTime'],
+        message: 'Provide a start and end time (AM/PM) or an allocated duration in minutes.'
+      });
+    }
+  });
 
 export type CreateStudyTimerInput = z.infer<typeof createStudyTimerSchema>;
 
@@ -54,6 +176,9 @@ export const updateStudyTimerSchema = z
       .max(80, 'Timer name must be 80 characters or fewer.')
       .nullable()
       .optional(),
+    scheduledStartTime: z.string().trim().nullable().optional(),
+    scheduledEndTime: z.string().trim().nullable().optional(),
+    timerMode: z.enum(STUDY_TIMER_MODES).optional(),
     allocatedMinutes: z
       .number()
       .int('Duration must be a whole number of minutes.')
@@ -61,20 +186,57 @@ export const updateStudyTimerSchema = z
       .max(MAX_TIMER_MINUTES, `Timer duration must be ${MAX_TIMER_MINUTES} minutes or fewer.`)
       .optional()
   })
-  .refine((val) => val.name !== undefined || val.allocatedMinutes !== undefined, {
-    message: 'Provide at least a timer name or duration to update.'
+  .superRefine((val, ctx) => {
+    const hasAnyField =
+      val.name !== undefined ||
+      val.allocatedMinutes !== undefined ||
+      val.scheduledStartTime !== undefined ||
+      val.scheduledEndTime !== undefined ||
+      val.timerMode !== undefined;
+    if (!hasAnyField) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide at least one field to update.'
+      });
+      return;
+    }
+
+    const startProvided = val.scheduledStartTime !== undefined;
+    const endProvided = val.scheduledEndTime !== undefined;
+    if (startProvided !== endProvided) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [startProvided ? 'scheduledEndTime' : 'scheduledStartTime'],
+        message: 'Update both start time and end time together.'
+      });
+      return;
+    }
+
+    if (val.scheduledStartTime && val.scheduledEndTime) {
+      const calc = calculateScheduledBlockMinutes(val.scheduledStartTime, val.scheduledEndTime);
+      if (!calc.ok) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['scheduledEndTime'],
+          message: calc.error
+        });
+      }
+    }
   });
 
 export type UpdateStudyTimerInput = z.infer<typeof updateStudyTimerSchema>;
 
-export const completeStudyTimerSchema = z
+export const logTimerSegmentSchema = z
   .object({
     idempotencyKey: optionalIdempotencyKeySchema
   })
   .optional()
   .default({});
 
-export type CompleteStudyTimerInput = z.infer<typeof completeStudyTimerSchema>;
+export type LogTimerSegmentInput = z.infer<typeof logTimerSegmentSchema>;
+
+export const completeStudyTimerSchema = logTimerSegmentSchema;
+export type CompleteStudyTimerInput = LogTimerSegmentInput;
 
 export const createStudySessionSchema = z
   .object({
@@ -167,15 +329,22 @@ export interface StudyTimerResponse {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  timerMode: StudyTimerMode;
   allocatedMinutes: number;
   allocatedSeconds: number;
   status: StudyTimerStatus;
+  loggedSeconds: number;
   accumulatedSeconds: number;
+  unloggedElapsedSeconds: number;
   elapsedSeconds: number;
   remainingSeconds: number;
+  completedSegmentsCount: number;
   startedAt: string | null;
   pausedAt: string | null;
   completedAt: string | null;
+  abandonedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -230,9 +399,17 @@ export interface StudyTierProgressResponse {
   };
 }
 
-export interface CompleteTimerResponse {
+export interface LogTimerSegmentResponse {
   timer: StudyTimerResponse;
   session: StudySessionResponse;
+  tier: StudyTierProgressResponse;
+  duplicate: boolean;
+  blockCompleted: boolean;
+}
+
+export interface CompleteTimerResponse {
+  timer: StudyTimerResponse;
+  session: StudySessionResponse | null;
   tier: StudyTierProgressResponse;
   duplicate: boolean;
 }

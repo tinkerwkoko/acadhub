@@ -1,39 +1,51 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
+  Ban,
+  CalendarClock,
   CheckCircle2,
   Clock,
+  Layers,
   Pause,
   Pencil,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Timer as TimerIcon,
   Trash2,
   X
 } from 'lucide-react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { StudyTimerSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
   isApiConfigured,
   type StudyTimerApiResponse,
+  type StudyTimerModeApi,
   type StudyTimerStatusApi
 } from '../../lib/apiClient';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
-  MAX_STUDY_TIMER_MINUTES,
-  MIN_STUDY_TIMER_MINUTES,
+  CLOCK_HOURS_12,
+  CLOCK_MINUTES_STEP,
+  CLOCK_PERIODS,
+  calculateScheduledBlockDuration,
   computeLiveTimerDisplay,
   createStudyIdempotencyKey,
+  format12HourClock,
   formatDurationReadable,
   formatFlipParts,
-  validateCreateTimerForm
+  formatMinutesReadable,
+  parse12HourClock,
+  validateScheduledStudyBlockForm,
+  type ClockPeriod
 } from './studyController';
 
-type TimerMode = 'course' | 'stopwatch';
+type WorkspaceViewMode = 'scheduled' | 'stopwatch';
 
 const STOPWATCH_SESSION_STORAGE_KEY = 'acadhub_open_stopwatch_v1';
 
@@ -42,6 +54,12 @@ interface PersistedStopwatchState {
   accumulatedSeconds: number;
   startedAtMs: number | null;
   courseOfferingId: string;
+}
+
+interface TimeSelectorValue {
+  hour: number;
+  minute: string;
+  period: ClockPeriod;
 }
 
 function readStopwatchState(): PersistedStopwatchState {
@@ -80,14 +98,32 @@ function writeStopwatchState(state: PersistedStopwatchState): void {
 function getStatusBadge(status: StudyTimerStatusApi): { label: string; className: string } {
   switch (status) {
     case 'running':
-      return { label: 'Running', className: 'bg-wine text-white' };
+      return { label: 'In Progress', className: 'bg-wine text-white' };
     case 'paused':
-      return { label: 'Paused', className: 'bg-wineSoft text-wineSoftInk' };
+      return { label: 'Paused · Resumable', className: 'bg-wineSoft text-wineSoftInk' };
     case 'completed':
       return { label: 'Completed', className: 'bg-oat text-ink' };
+    case 'abandoned':
+      return { label: 'Cancelled', className: 'bg-body text-stoneWarm border border-divider/60' };
     default:
-      return { label: 'Ready', className: 'bg-body text-slateWarm' };
+      return { label: 'Scheduled', className: 'bg-body text-slateWarm' };
   }
+}
+
+function selectorToString(val: TimeSelectorValue): string {
+  return format12HourClock(val.hour, Number.parseInt(val.minute, 10) || 0, val.period);
+}
+
+function stringToSelector(raw: string | null | undefined, fallback: TimeSelectorValue): TimeSelectorValue {
+  if (!raw) return fallback;
+  const parsed = parse12HourClock(raw);
+  if (!parsed) return fallback;
+  const minStr = String(parsed.minute).padStart(2, '0');
+  return {
+    hour: parsed.hour12,
+    minute: CLOCK_MINUTES_STEP.includes(minStr as (typeof CLOCK_MINUTES_STEP)[number]) ? minStr : '00',
+    period: parsed.period
+  };
 }
 
 export function StudyTimerPage() {
@@ -107,53 +143,75 @@ export function StudyTimerPage() {
   } = useSession();
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialMode: TimerMode = searchParams.get('mode') === 'stopwatch' ? 'stopwatch' : 'course';
+  const initialView: WorkspaceViewMode =
+    searchParams.get('mode') === 'stopwatch' ? 'stopwatch' : 'scheduled';
 
-  const [mode, setMode] = useState<TimerMode>(initialMode);
+  const [viewMode, setViewMode] = useState<WorkspaceViewMode>(initialView);
   const [selectedTimerId, setSelectedTimerId] = useState<string>('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Lightweight inline action state — NEVER triggers a full-page skeleton on pause/resume
+  const [syncingTimerId, setSyncingTimerId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Stable per-attempt idempotency keys prevent double-click/retry stat inflation
-  const pendingCompleteKeyRef = useRef<{ timerId: string; key: string } | null>(null);
+  // Stable per-attempt idempotency keys prevent duplicate study duration on double-clicks/retries
+  const pendingSegmentKeyRef = useRef<{ timerId: string; key: string } | null>(null);
   const pendingStopwatchKeyRef = useRef<string | null>(null);
 
-  // Create form state (uses enrolled courses dropdown; preserves input on failure)
+  // Create Scheduled Study Block form state (default: 10:00 AM -> 12:00 PM = 2 hrs, Countdown)
   const [showAddForm, setShowAddForm] = useState(false);
   const [createCourseId, setCreateCourseId] = useState('');
   const [createName, setCreateName] = useState('');
-  const [createMinutes, setCreateMinutes] = useState(45);
+  const [createStart, setCreateStart] = useState<TimeSelectorValue>({
+    hour: 10,
+    minute: '00',
+    period: 'AM'
+  });
+  const [createEnd, setCreateEnd] = useState<TimeSelectorValue>({
+    hour: 12,
+    minute: '00',
+    period: 'PM'
+  });
+  const [createTimerMode, setCreateTimerMode] = useState<StudyTimerModeApi>('countdown');
   const [createError, setCreateError] = useState<string | null>(null);
 
-  // Edit timer inline modal/panel state
+  // Edit study block modal state
   const [editingTimer, setEditingTimer] = useState<StudyTimerApiResponse | null>(null);
   const [editName, setEditName] = useState('');
-  const [editMinutes, setEditMinutes] = useState(45);
+  const [editStart, setEditStart] = useState<TimeSelectorValue>({
+    hour: 10,
+    minute: '00',
+    period: 'AM'
+  });
+  const [editEnd, setEditEnd] = useState<TimeSelectorValue>({
+    hour: 12,
+    minute: '00',
+    period: 'PM'
+  });
+  const [editTimerMode, setEditTimerMode] = useState<StudyTimerModeApi>('countdown');
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Delete confirmation dialog state
+  // Confirmation dialogs
   const [deleteTarget, setDeleteTarget] = useState<StudyTimerApiResponse | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [abandonTarget, setAbandonTarget] = useState<StudyTimerApiResponse | null>(null);
 
-  // Open Stopwatch persistent session state (backed by POST /api/v1/study/sessions)
+  // Optional unscheduled Open Stopwatch state
   const [stopwatch, setStopwatch] = useState<PersistedStopwatchState>(() => readStopwatchState());
 
-  // Keep local createCourseId synced to first enrolled course when available
   useEffect(() => {
     if (!createCourseId && enrolledCoursesWithProgress.length > 0) {
       setCreateCourseId(enrolledCoursesWithProgress[0]!.courseOfferingId);
     }
   }, [createCourseId, enrolledCoursesWithProgress]);
 
-  // Refresh timers from backend when visiting page
   useEffect(() => {
     if (isApiConfigured && !studyTimersLoaded && !studyTimersLoading) {
       void refreshStudyTimers();
     }
   }, [studyTimersLoaded, studyTimersLoading, refreshStudyTimers]);
 
-  // Auto-select running timer first, then paused, then first available timer
   const activeTimer = useMemo(() => {
     if (liveStudyTimers.length === 0) return null;
     if (selectedTimerId) {
@@ -163,6 +221,7 @@ export function StudyTimerPage() {
     return (
       liveStudyTimers.find((t) => t.status === 'running') ??
       liveStudyTimers.find((t) => t.status === 'paused') ??
+      liveStudyTimers.find((t) => t.status === 'idle') ??
       liveStudyTimers[0] ??
       null
     );
@@ -173,7 +232,6 @@ export function StudyTimerPage() {
     [liveStudyTimers]
   );
 
-  // Tick every second strictly to recompute display from persisted server timestamps
   useEffect(() => {
     if (!anyCourseTimerRunning && !stopwatch.running) return;
     setNowMs(Date.now());
@@ -183,7 +241,6 @@ export function StudyTimerPage() {
     return () => window.clearInterval(id);
   }, [anyCourseTimerRunning, stopwatch.running]);
 
-  // Re-sync clock immediately when tab becomes visible after background sleep
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -211,12 +268,33 @@ export function StudyTimerPage() {
     return computeLiveTimerDisplay(activeTimer, nowMs, studyTimersServerOffsetMs);
   }, [activeTimer, nowMs, studyTimersServerOffsetMs]);
 
-  const displaySeconds =
-    mode === 'stopwatch'
-      ? stopwatchElapsedSeconds
-      : activeTimerDisplay
-        ? activeTimerDisplay.remainingSeconds
-        : 0;
+  const createDurationPreview = useMemo(
+    () =>
+      calculateScheduledBlockDuration(
+        selectorToString(createStart),
+        selectorToString(createEnd)
+      ),
+    [createStart, createEnd]
+  );
+
+  const editDurationPreview = useMemo(
+    () =>
+      calculateScheduledBlockDuration(selectorToString(editStart), selectorToString(editEnd)),
+    [editStart, editEnd]
+  );
+
+  // Countdown is the default for scheduled study blocks; stopwatch mode counts up
+  const displaySeconds = useMemo(() => {
+    if (viewMode === 'stopwatch') {
+      return stopwatchElapsedSeconds;
+    }
+    if (!activeTimer || !activeTimerDisplay) {
+      return createDurationPreview.ok ? createDurationPreview.allocatedMinutes * 60 : 7200;
+    }
+    return activeTimer.timerMode === 'stopwatch'
+      ? activeTimerDisplay.elapsedSeconds
+      : activeTimerDisplay.remainingSeconds;
+  }, [viewMode, stopwatchElapsedSeconds, activeTimer, activeTimerDisplay, createDurationPreview]);
 
   const { hh, mm, ss } = formatFlipParts(displaySeconds);
 
@@ -231,9 +309,9 @@ export function StudyTimerPage() {
     [liveStudyTimers, syncLiveStudyTimers]
   );
 
-  const switchMode = (nextMode: TimerMode) => {
+  const switchViewMode = (nextMode: WorkspaceViewMode) => {
     setActionError(null);
-    setMode(nextMode);
+    setViewMode(nextMode);
     if (nextMode === 'stopwatch') {
       setSearchParams({ mode: 'stopwatch' }, { replace: true });
     } else {
@@ -241,18 +319,20 @@ export function StudyTimerPage() {
     }
   };
 
-  // --- Course Timer Mutations ---
+  // --- Scheduled Study Block Mutations ---
 
-  const handleCreateTimer = async (e: React.FormEvent) => {
+  const handleCreateBlock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (actionBusy) return;
     setCreateError(null);
     setActionError(null);
 
-    const validated = validateCreateTimerForm({
+    const validated = validateScheduledStudyBlockForm({
       courseOfferingId: createCourseId,
       name: createName,
-      allocatedMinutes: createMinutes,
+      scheduledStartTime: selectorToString(createStart),
+      scheduledEndTime: selectorToString(createEnd),
+      timerMode: createTimerMode,
       currentTimerCount: liveStudyTimers.length,
       maxTimers: ACADHUB_CONFIG.maxAllocatedCourseTimers
     });
@@ -267,9 +347,10 @@ export function StudyTimerPage() {
       upsertTimerInList(created);
       setSelectedTimerId(created.id);
       setCreateName('');
-      setCreateMinutes(45);
       setShowAddForm(false);
-      showToast(`Created ${created.courseCode} study timer (${created.allocatedMinutes} min)`);
+      showToast(
+        `Scheduled ${created.courseCode} (${created.scheduledStartTime} – ${created.scheduledEndTime} · ${formatMinutesReadable(created.allocatedMinutes)})`
+      );
     } catch (err) {
       setCreateError(formatApiErrorForUi(err).error);
     } finally {
@@ -277,20 +358,118 @@ export function StudyTimerPage() {
     }
   };
 
+  /**
+   * Lightweight, immediate optimistic Start / Resume — updates clock instantly
+   * without full-page loading states and reconciles cleanly with server state.
+   */
   const handleStartOrResume = async (timer: StudyTimerApiResponse) => {
-    if (actionBusy) return;
+    if (syncingTimerId || actionBusy) return;
     setActionError(null);
     const isResume = timer.status === 'paused';
-    setActionBusy(isResume ? `resume:${timer.id}` : `start:${timer.id}`);
+    const snapshot = liveStudyTimers;
+    const optimisticNow = new Date(Date.now() + studyTimersServerOffsetMs).toISOString();
+
+    // Optimistic transition for zero-latency play feel
+    const optimisticTimer: StudyTimerApiResponse = {
+      ...timer,
+      status: 'running',
+      startedAt: optimisticNow,
+      pausedAt: null,
+      loggedSeconds: isResume ? timer.loggedSeconds : 0,
+      accumulatedSeconds: isResume ? timer.accumulatedSeconds : 0,
+      completedAt: isResume ? timer.completedAt : null,
+      abandonedAt: null
+    };
+    upsertTimerInList(optimisticTimer);
+    setSelectedTimerId(timer.id);
+    setNowMs(Date.now());
+    setSyncingTimerId(timer.id);
+
     try {
       const updated = isResume
         ? await apiClient.resumeStudyTimer(timer.id)
         : await apiClient.startStudyTimer(timer.id);
       upsertTimerInList(updated);
-      setSelectedTimerId(updated.id);
       setNowMs(Date.now());
-      pendingCompleteKeyRef.current = null;
-      showToast(isResume ? `Resumed ${updated.courseCode} timer` : `Started ${updated.courseCode} timer`);
+      pendingSegmentKeyRef.current = null;
+    } catch (err) {
+      syncLiveStudyTimers(snapshot);
+      setActionError(formatApiErrorForUi(err).error);
+    } finally {
+      setSyncingTimerId(null);
+    }
+  };
+
+  /**
+   * Lightweight, immediate optimistic Pause — freezes countdown immediately
+   * preserving exact remaining time and syncs accumulated seconds to backend.
+   */
+  const handlePauseTimer = async (timer: StudyTimerApiResponse) => {
+    if (syncingTimerId || actionBusy) return;
+    setActionError(null);
+    const snapshot = liveStudyTimers;
+    const live = computeLiveTimerDisplay(timer, Date.now(), studyTimersServerOffsetMs);
+
+    const optimisticPaused: StudyTimerApiResponse = {
+      ...timer,
+      status: 'paused',
+      accumulatedSeconds: live.unloggedElapsedSeconds,
+      unloggedElapsedSeconds: live.unloggedElapsedSeconds,
+      elapsedSeconds: live.elapsedSeconds,
+      remainingSeconds: live.remainingSeconds,
+      startedAt: null,
+      pausedAt: new Date().toISOString()
+    };
+    upsertTimerInList(optimisticPaused);
+    setSyncingTimerId(timer.id);
+
+    try {
+      const updated = await apiClient.pauseStudyTimer(timer.id);
+      upsertTimerInList(updated);
+    } catch (err) {
+      syncLiveStudyTimers(snapshot);
+      setActionError(formatApiErrorForUi(err).error);
+    } finally {
+      setSyncingTimerId(null);
+    }
+  };
+
+  /**
+   * Logs the current completed study segment while KEEPING the parent study block
+   * paused and resumable with its remaining allocated time intact.
+   */
+  const handleLogSegment = async (timer: StudyTimerApiResponse) => {
+    if (actionBusy || syncingTimerId) return;
+    setActionError(null);
+    setActionBusy(`segment:${timer.id}`);
+
+    if (
+      !pendingSegmentKeyRef.current ||
+      pendingSegmentKeyRef.current.timerId !== timer.id
+    ) {
+      pendingSegmentKeyRef.current = {
+        timerId: timer.id,
+        key: createStudyIdempotencyKey('segment')
+      };
+    }
+    const idempotencyKey = pendingSegmentKeyRef.current.key;
+
+    try {
+      const res = await apiClient.logStudyTimerSegment(timer.id, idempotencyKey);
+      pendingSegmentKeyRef.current = null;
+      upsertTimerInList(res.timer);
+      syncVerifiedStudyTier(res.tier.currentTier);
+      void refreshStudyAnalytics();
+
+      if (res.blockCompleted) {
+        showToast(
+          `Logged ${formatDurationReadable(res.session.durationSeconds)} — full ${res.timer.courseCode} study block completed!`
+        );
+      } else {
+        showToast(
+          `Logged ${formatDurationReadable(res.session.durationSeconds)} for ${res.session.courseCode} · ${formatDurationReadable(res.timer.remainingSeconds)} remaining`
+        );
+      }
     } catch (err) {
       setActionError(formatApiErrorForUi(err).error);
     } finally {
@@ -298,14 +477,52 @@ export function StudyTimerPage() {
     }
   };
 
-  const handlePauseTimer = async (timer: StudyTimerApiResponse) => {
-    if (actionBusy) return;
+  /** Explicitly closes/completes the parent study block (recording any unlogged active time first). */
+  const handleFinishBlock = async (timer: StudyTimerApiResponse) => {
+    if (actionBusy || syncingTimerId) return;
     setActionError(null);
-    setActionBusy(`pause:${timer.id}`);
+    setActionBusy(`complete:${timer.id}`);
+
+    if (
+      !pendingSegmentKeyRef.current ||
+      pendingSegmentKeyRef.current.timerId !== timer.id
+    ) {
+      pendingSegmentKeyRef.current = {
+        timerId: timer.id,
+        key: createStudyIdempotencyKey('timer')
+      };
+    }
+
     try {
-      const updated = await apiClient.pauseStudyTimer(timer.id);
+      const res = await apiClient.completeStudyTimer(timer.id, pendingSegmentKeyRef.current.key);
+      pendingSegmentKeyRef.current = null;
+      upsertTimerInList(res.timer);
+      syncVerifiedStudyTier(res.tier.currentTier);
+      void refreshStudyAnalytics();
+      showToast(
+        res.session
+          ? `Completed ${res.timer.courseCode} study block (+${formatDurationReadable(res.session.durationSeconds)} logged)`
+          : `Marked ${res.timer.courseCode} study block completed (${formatDurationReadable(res.timer.loggedSeconds)} total logged)`
+      );
+    } catch (err) {
+      setActionError(formatApiErrorForUi(err).error);
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const handleConfirmAbandon = async () => {
+    if (!abandonTarget || actionBusy) return;
+    setActionBusy(`abandon:${abandonTarget.id}`);
+    setActionError(null);
+    try {
+      const updated = await apiClient.abandonStudyTimer(abandonTarget.id);
       upsertTimerInList(updated);
-      showToast(`Paused ${updated.courseCode} timer`);
+      pendingSegmentKeyRef.current = null;
+      setAbandonTarget(null);
+      showToast(
+        `Cancelled ${updated.courseCode} study block. Unlogged time was discarded; previously logged segments remain saved.`
+      );
     } catch (err) {
       setActionError(formatApiErrorForUi(err).error);
     } finally {
@@ -314,47 +531,14 @@ export function StudyTimerPage() {
   };
 
   const handleResetTimer = async (timer: StudyTimerApiResponse) => {
-    if (actionBusy) return;
+    if (actionBusy || syncingTimerId) return;
     setActionError(null);
     setActionBusy(`reset:${timer.id}`);
     try {
       const updated = await apiClient.resetStudyTimer(timer.id);
       upsertTimerInList(updated);
-      pendingCompleteKeyRef.current = null;
-      showToast(`Reset ${updated.courseCode} timer without logging a session`);
-    } catch (err) {
-      setActionError(formatApiErrorForUi(err).error);
-    } finally {
-      setActionBusy(null);
-    }
-  };
-
-  const handleCompleteTimer = async (timer: StudyTimerApiResponse) => {
-    if (actionBusy) return;
-    setActionError(null);
-    setActionBusy(`complete:${timer.id}`);
-
-    // Reuse same idempotency key on retry for this timer completion
-    if (
-      !pendingCompleteKeyRef.current ||
-      pendingCompleteKeyRef.current.timerId !== timer.id
-    ) {
-      pendingCompleteKeyRef.current = {
-        timerId: timer.id,
-        key: createStudyIdempotencyKey('timer')
-      };
-    }
-    const idempotencyKey = pendingCompleteKeyRef.current.key;
-
-    try {
-      const res = await apiClient.completeStudyTimer(timer.id, idempotencyKey);
-      pendingCompleteKeyRef.current = null;
-      upsertTimerInList(res.timer);
-      syncVerifiedStudyTier(res.tier.currentTier);
-      void refreshStudyAnalytics();
-      showToast(
-        `Logged ${formatDurationReadable(res.session.durationSeconds)} for ${res.session.courseCode}`
-      );
+      pendingSegmentKeyRef.current = null;
+      showToast(`Reset ${updated.courseCode} study block back to ${formatMinutesReadable(updated.allocatedMinutes)}`);
     } catch (err) {
       setActionError(formatApiErrorForUi(err).error);
     } finally {
@@ -366,15 +550,20 @@ export function StudyTimerPage() {
     setEditError(null);
     setEditingTimer(timer);
     setEditName(timer.name ?? '');
-    setEditMinutes(timer.allocatedMinutes);
+    setEditStart(stringToSelector(timer.scheduledStartTime, { hour: 10, minute: '00', period: 'AM' }));
+    setEditEnd(stringToSelector(timer.scheduledEndTime, { hour: 12, minute: '00', period: 'PM' }));
+    setEditTimerMode(timer.timerMode ?? 'countdown');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTimer || actionBusy) return;
-    const mins = Number(editMinutes);
-    if (!Number.isInteger(mins) || mins < MIN_STUDY_TIMER_MINUTES || mins > MAX_STUDY_TIMER_MINUTES) {
-      setEditError(`Duration must be between ${MIN_STUDY_TIMER_MINUTES} and ${MAX_STUDY_TIMER_MINUTES} minutes.`);
+    const calc = calculateScheduledBlockDuration(
+      selectorToString(editStart),
+      selectorToString(editEnd)
+    );
+    if (!calc.ok) {
+      setEditError(calc.error);
       return;
     }
 
@@ -383,11 +572,16 @@ export function StudyTimerPage() {
     try {
       const updated = await apiClient.updateStudyTimer(editingTimer.id, {
         name: editName.trim() ? editName.trim() : null,
-        allocatedMinutes: mins
+        scheduledStartTime: calc.normalizedStart,
+        scheduledEndTime: calc.normalizedEnd,
+        timerMode: editTimerMode,
+        allocatedMinutes: calc.allocatedMinutes
       });
       upsertTimerInList(updated);
       setEditingTimer(null);
-      showToast(`Updated ${updated.courseCode} timer`);
+      showToast(
+        `Updated ${updated.courseCode} block (${calc.normalizedStart} – ${calc.normalizedEnd})`
+      );
     } catch (err) {
       setEditError(formatApiErrorForUi(err).error);
     } finally {
@@ -407,7 +601,7 @@ export function StudyTimerPage() {
         setSelectedTimerId(remaining[0]?.id ?? '');
       }
       setDeleteTarget(null);
-      showToast(`Deleted ${deleteTarget.courseCode} timer`);
+      showToast(`Deleted ${deleteTarget.courseCode} study block`);
     } catch (err) {
       setDeleteError(formatApiErrorForUi(err).error);
     } finally {
@@ -415,7 +609,7 @@ export function StudyTimerPage() {
     }
   };
 
-  // --- Open Stopwatch Controls ---
+  // --- Optional Open Stopwatch Controls ---
 
   const handleToggleStopwatch = () => {
     setActionError(null);
@@ -496,6 +690,10 @@ export function StudyTimerPage() {
   };
 
   const atTimerLimit = liveStudyTimers.length >= ACADHUB_CONFIG.maxAllocatedCourseTimers;
+  const activeHasUnlogged = Boolean(
+    activeTimerDisplay && activeTimerDisplay.unloggedElapsedSeconds >= 1
+  );
+  const activeHasLogged = Boolean(activeTimerDisplay && activeTimerDisplay.loggedSeconds >= 1);
 
   return (
     <div className="space-y-8">
@@ -505,33 +703,33 @@ export function StudyTimerPage() {
             Study Timer
           </h1>
           <p className="text-sm text-slateWarm mt-1">
-            Run up to {ACADHUB_CONFIG.maxAllocatedCourseTimers} persistent course timers synced across devices, or log an open study session anytime.
+            Schedule focused study blocks with start and end times (12-hour AM/PM), pause anytime, log segments, and continue right where you left off.
           </p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Study timer mode"
+          aria-label="Study timer workspace mode"
           className="inline-flex items-center gap-1 p-1 rounded-full bg-oat text-xs font-semibold"
         >
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'course'}
-            onClick={() => switchMode('course')}
+            aria-selected={viewMode === 'scheduled'}
+            onClick={() => switchViewMode('scheduled')}
             className={`px-4 py-2 rounded-full cursor-pointer transition-colors ${
-              mode === 'course' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
+              viewMode === 'scheduled' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
             }`}
           >
-            Course Timers ({liveStudyTimers.length}/{ACADHUB_CONFIG.maxAllocatedCourseTimers})
+            Study Blocks ({liveStudyTimers.length}/{ACADHUB_CONFIG.maxAllocatedCourseTimers})
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'stopwatch'}
-            onClick={() => switchMode('stopwatch')}
+            aria-selected={viewMode === 'stopwatch'}
+            onClick={() => switchViewMode('stopwatch')}
             className={`px-4 py-2 rounded-full cursor-pointer transition-colors ${
-              mode === 'stopwatch' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
+              viewMode === 'stopwatch' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
             }`}
           >
             Open Stopwatch
@@ -577,14 +775,32 @@ export function StudyTimerPage() {
       <section className="card-float p-6 sm:p-10 text-center space-y-6 bg-white">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
-            <TimerIcon size={14} aria-hidden="true" />
-            {mode === 'stopwatch'
-              ? 'Open Stopwatch · Persists until you log or reset'
-              : activeTimer
-                ? `${activeTimer.courseCode} · ${activeTimer.name ?? activeTimer.courseTitle} (${activeTimer.allocatedMinutes} min)`
-                : 'Create or select a course timer below'}
+            {viewMode === 'stopwatch' ? (
+              <>
+                <TimerIcon size={14} aria-hidden="true" />
+                <span>Open Stopwatch · Optional count-up mode</span>
+              </>
+            ) : activeTimer ? (
+              <>
+                <CalendarClock size={14} aria-hidden="true" />
+                <span>
+                  {activeTimer.courseCode} · {activeTimer.name ?? activeTimer.courseTitle}
+                  {activeTimer.scheduledStartTime && activeTimer.scheduledEndTime
+                    ? ` · ${activeTimer.scheduledStartTime} – ${activeTimer.scheduledEndTime}`
+                    : ''}
+                  {' · '}
+                  {formatMinutesReadable(activeTimer.allocatedMinutes)} (
+                  {activeTimer.timerMode === 'stopwatch' ? 'Count Up' : 'Countdown'})
+                </span>
+              </>
+            ) : (
+              <>
+                <CalendarClock size={14} aria-hidden="true" />
+                <span>Schedule a study block below to begin your countdown</span>
+              </>
+            )}
           </div>
-          {mode === 'course' && activeTimer ? (
+          {viewMode === 'scheduled' && activeTimer ? (
             <span
               className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusBadge(activeTimer.status).className}`}
             >
@@ -615,17 +831,56 @@ export function StudyTimerPage() {
           ))}
         </div>
 
-        {mode === 'course' && activeTimer && activeTimerDisplay ? (
-          <p className="text-xs text-slateWarm">
-            Elapsed: <strong className="text-ink font-mono">{formatDurationReadable(activeTimerDisplay.elapsedSeconds)}</strong>{' '}
-            of {activeTimer.allocatedMinutes} min goal
-            {activeTimerDisplay.remainingSeconds === 0 && activeTimer.status === 'running'
-              ? ' · Goal reached — finish & log whenever you are ready.'
-              : ''}
-          </p>
+        {/* Study Block Progress & Continuity Summary */}
+        {viewMode === 'scheduled' && activeTimer && activeTimerDisplay ? (
+          <div className="max-w-xl mx-auto space-y-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slateWarm">
+              <span>
+                Allocated:{' '}
+                <strong className="text-ink font-mono">
+                  {formatMinutesReadable(activeTimer.allocatedMinutes)}
+                </strong>
+              </span>
+              <span>
+                Logged:{' '}
+                <strong className="text-wine font-mono">
+                  {formatDurationReadable(activeTimerDisplay.loggedSeconds)}
+                </strong>
+              </span>
+              {activeTimerDisplay.unloggedElapsedSeconds > 0 ? (
+                <span>
+                  Current segment:{' '}
+                  <strong className="text-ink font-mono">
+                    {formatDurationReadable(activeTimerDisplay.unloggedElapsedSeconds)}
+                  </strong>
+                </span>
+              ) : null}
+              <span>
+                Remaining:{' '}
+                <strong className="text-ink font-mono">
+                  {formatDurationReadable(activeTimerDisplay.remainingSeconds)}
+                </strong>
+              </span>
+              {activeTimer.completedSegmentsCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-wine font-semibold">
+                  <Layers size={12} aria-hidden="true" />
+                  <span>
+                    {activeTimer.completedSegmentsCount}{' '}
+                    {activeTimer.completedSegmentsCount === 1 ? 'segment' : 'segments'} logged
+                  </span>
+                </span>
+              ) : null}
+            </div>
+            <div className="w-full h-2 rounded-full bg-oat overflow-hidden">
+              <div
+                className="h-full rounded-full bg-wine transition-all duration-300 motion-reduce:transition-none"
+                style={{ width: `${activeTimerDisplay.progressPercent}%` }}
+              />
+            </div>
+          </div>
         ) : null}
 
-        {mode === 'stopwatch' ? (
+        {viewMode === 'stopwatch' ? (
           <div className="max-w-xs mx-auto text-left">
             <label
               htmlFor="stopwatch-course-select"
@@ -655,7 +910,7 @@ export function StudyTimerPage() {
 
         {/* Clock Controls */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          {mode === 'course' ? (
+          {viewMode === 'scheduled' ? (
             activeTimer ? (
               <>
                 {activeTimer.status === 'running' ? (
@@ -666,7 +921,7 @@ export function StudyTimerPage() {
                     className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
                   >
                     <Pause size={16} aria-hidden="true" />
-                    <span>{actionBusy === `pause:${activeTimer.id}` ? 'Pausing...' : 'Pause'}</span>
+                    <span>Pause</span>
                   </button>
                 ) : (
                   <button
@@ -677,43 +932,80 @@ export function StudyTimerPage() {
                   >
                     <Play size={16} aria-hidden="true" />
                     <span>
-                      {actionBusy?.startsWith('start:') || actionBusy?.startsWith('resume:')
-                        ? 'Starting...'
-                        : activeTimer.status === 'paused'
-                          ? 'Resume'
-                          : activeTimer.status === 'completed'
-                            ? 'Start New Session'
-                            : 'Start Focus'}
+                      {activeTimer.status === 'paused'
+                        ? activeHasLogged && !activeHasUnlogged
+                          ? 'Continue Studying'
+                          : 'Resume Study Block'
+                        : activeTimer.status === 'completed' || activeTimer.status === 'abandoned'
+                          ? 'Start Fresh Block'
+                          : 'Start Study Block'}
                     </span>
                   </button>
                 )}
 
+                {/* Log current segment WITHOUT closing the parent study block */}
                 <button
                   type="button"
                   disabled={
                     actionBusy !== null ||
+                    syncingTimerId !== null ||
+                    !activeHasUnlogged ||
                     (activeTimer.status !== 'running' && activeTimer.status !== 'paused')
                   }
-                  onClick={() => void handleCompleteTimer(activeTimer)}
-                  className="px-6 py-3 rounded-full bg-wineSoft hover:bg-wineSoft/80 text-wineSoftInk text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  onClick={() => void handleLogSegment(activeTimer)}
+                  className="px-5 py-3 rounded-full bg-wineSoft hover:bg-wineSoft/80 text-wineSoftInk text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <Save size={15} aria-hidden="true" />
                   <span>
-                    {actionBusy === `complete:${activeTimer.id}`
-                      ? 'Logging session...'
-                      : 'Finish & Log Session'}
+                    {actionBusy === `segment:${activeTimer.id}`
+                      ? 'Logging segment...'
+                      : 'Log Study Segment'}
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={actionBusy !== null || activeTimer.status === 'idle'}
-                  onClick={() => void handleResetTimer(activeTimer)}
-                  className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <RotateCcw size={15} aria-hidden="true" />
-                  <span>{actionBusy === `reset:${activeTimer.id}` ? 'Resetting...' : 'Reset'}</span>
-                </button>
+                {/* Explicitly complete the study block */}
+                {activeTimer.status === 'running' || activeTimer.status === 'paused' ? (
+                  <button
+                    type="button"
+                    disabled={
+                      actionBusy !== null ||
+                      syncingTimerId !== null ||
+                      (!activeHasUnlogged && !activeHasLogged)
+                    }
+                    onClick={() => void handleFinishBlock(activeTimer)}
+                    className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    <span>
+                      {actionBusy === `complete:${activeTimer.id}`
+                        ? 'Completing...'
+                        : 'Complete Block'}
+                    </span>
+                  </button>
+                ) : null}
+
+                {/* Cancel/Abandon or Reset */}
+                {activeTimer.status === 'running' || activeTimer.status === 'paused' ? (
+                  <button
+                    type="button"
+                    disabled={actionBusy !== null || syncingTimerId !== null}
+                    onClick={() => setAbandonTarget(activeTimer)}
+                    className="px-4 py-3 rounded-full bg-body border border-divider hover:bg-oatSoft text-slateWarm text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Ban size={14} aria-hidden="true" />
+                    <span>Cancel Block</span>
+                  </button>
+                ) : activeTimer.status !== 'idle' ? (
+                  <button
+                    type="button"
+                    disabled={actionBusy !== null}
+                    onClick={() => void handleResetTimer(activeTimer)}
+                    className="px-4 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                    <span>Reset to Full Duration</span>
+                  </button>
+                ) : null}
               </>
             ) : (
               <button
@@ -722,7 +1014,7 @@ export function StudyTimerPage() {
                 className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
                 <Plus size={16} aria-hidden="true" />
-                <span>Create Your First Course Timer</span>
+                <span>Schedule Your First Study Block</span>
               </button>
             )
           ) : (
@@ -733,7 +1025,11 @@ export function StudyTimerPage() {
                 onClick={handleToggleStopwatch}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
               >
-                {stopwatch.running ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                {stopwatch.running ? (
+                  <Pause size={16} aria-hidden="true" />
+                ) : (
+                  <Play size={16} aria-hidden="true" />
+                )}
                 <span>
                   {stopwatch.running
                     ? 'Pause'
@@ -751,7 +1047,7 @@ export function StudyTimerPage() {
               >
                 <CheckCircle2 size={16} aria-hidden="true" />
                 <span>
-                  {actionBusy === 'stopwatch:finish' ? 'Logging session...' : 'Finish & Log Session'}
+                  {actionBusy === 'stopwatch:finish' ? 'Logging session...' : 'Log Session'}
                 </span>
               </button>
 
@@ -769,15 +1065,15 @@ export function StudyTimerPage() {
         </div>
       </section>
 
-      {/* Allocated Course Timers Grid */}
+      {/* Scheduled Study Blocks Grid */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-ink">
-              Allocated Course Timers ({liveStudyTimers.length}/{ACADHUB_CONFIG.maxAllocatedCourseTimers})
+              Scheduled Study Blocks ({liveStudyTimers.length}/{ACADHUB_CONFIG.maxAllocatedCourseTimers})
             </h2>
             <p className="text-xs text-slateWarm mt-0.5">
-              Select a timer card to control it above. Completed sessions update your Study Analytics and Study Tier automatically.
+              Allocate a course and time period (12-hour AM/PM). Log segments as you study and continue the same block until your target is done.
             </p>
           </div>
           {!atTimerLimit ? (
@@ -790,11 +1086,11 @@ export function StudyTimerPage() {
               className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus size={14} aria-hidden="true" />
-              <span>{showAddForm ? 'Close Form' : 'Add Course Timer'}</span>
+              <span>{showAddForm ? 'Close Form' : 'Schedule Study Block'}</span>
             </button>
           ) : (
             <span className="px-3.5 py-1.5 rounded-full bg-oat text-xs font-semibold text-slateWarm">
-              Maximum 5 of 5 timers allocated
+              Maximum 5 of 5 study blocks allocated
             </span>
           )}
         </div>
@@ -804,7 +1100,7 @@ export function StudyTimerPage() {
             <div className="card-float p-6 text-center space-y-2.5">
               <p className="text-sm font-bold text-ink">Enroll in a course first</p>
               <p className="text-xs text-slateWarm max-w-md mx-auto">
-                Course timers are linked to your enrolled courses so your study hours roll up accurately by course.
+                Scheduled study blocks link directly to your enrolled courses so your study hours roll up accurately in Analytics.
               </p>
               <Link
                 to="/app/courses"
@@ -814,15 +1110,15 @@ export function StudyTimerPage() {
               </Link>
             </div>
           ) : (
-            <form onSubmit={(e) => void handleCreateTimer(e)} className="card-float p-5 space-y-4">
+            <form onSubmit={(e) => void handleCreateBlock(e)} className="card-float p-5 sm:p-6 space-y-4">
               {createError ? (
                 <div role="alert" className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink">
                   {createError}
                 </div>
               ) : null}
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                <div className="sm:col-span-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
                   <label htmlFor="timer-course-select" className="block text-xs font-semibold text-ink mb-1">
                     Enrolled Course
                   </label>
@@ -844,7 +1140,7 @@ export function StudyTimerPage() {
 
                 <div>
                   <label htmlFor="timer-label-input" className="block text-xs font-semibold text-ink mb-1">
-                    Label (optional)
+                    Focus Topic / Label (optional)
                   </label>
                   <input
                     id="timer-label-input"
@@ -853,65 +1149,180 @@ export function StudyTimerPage() {
                     maxLength={80}
                     value={createName}
                     onChange={(e) => setCreateName(e.target.value)}
-                    placeholder="e.g. Past Questions"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="timer-minutes-input" className="block text-xs font-semibold text-ink mb-1">
-                    Duration ({MIN_STUDY_TIMER_MINUTES}–{MAX_STUDY_TIMER_MINUTES} min)
-                  </label>
-                  <input
-                    id="timer-minutes-input"
-                    name="allocatedMinutes"
-                    type="number"
-                    min={MIN_STUDY_TIMER_MINUTES}
-                    max={MAX_STUDY_TIMER_MINUTES}
-                    required
-                    value={createMinutes}
-                    onChange={(e) => setCreateMinutes(Number(e.target.value))}
+                    placeholder="e.g. Recursion & Past Questions"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={actionBusy === 'create'}
-                  onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionBusy !== null || atTimerLimit}
-                  className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {actionBusy === 'create' ? 'Saving...' : 'Save Timer'}
-                </button>
+              {/* 12-Hour AM/PM Start & End Time Pickers + Mode */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                <fieldset className="border-0 p-0 m-0 min-w-0">
+                  <legend className="block text-xs font-semibold text-ink mb-1">
+                    Start Time (12-hour)
+                  </legend>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      aria-label="Start hour"
+                      value={createStart.hour}
+                      onChange={(e) =>
+                        setCreateStart((p) => ({ ...p, hour: Number(e.target.value) }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_HOURS_12.map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Start minute"
+                      value={createStart.minute}
+                      onChange={(e) =>
+                        setCreateStart((p) => ({ ...p, minute: e.target.value }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_MINUTES_STEP.map((m) => (
+                        <option key={m} value={m}>
+                          :{m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Start AM or PM"
+                      value={createStart.period}
+                      onChange={(e) =>
+                        setCreateStart((p) => ({ ...p, period: e.target.value as ClockPeriod }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_PERIODS.map((period) => (
+                        <option key={period} value={period}>
+                          {period}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+
+                <fieldset className="border-0 p-0 m-0 min-w-0">
+                  <legend className="block text-xs font-semibold text-ink mb-1">
+                    End Time (12-hour)
+                  </legend>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      aria-label="End hour"
+                      value={createEnd.hour}
+                      onChange={(e) =>
+                        setCreateEnd((p) => ({ ...p, hour: Number(e.target.value) }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_HOURS_12.map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="End minute"
+                      value={createEnd.minute}
+                      onChange={(e) =>
+                        setCreateEnd((p) => ({ ...p, minute: e.target.value }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_MINUTES_STEP.map((m) => (
+                        <option key={m} value={m}>
+                          :{m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="End AM or PM"
+                      value={createEnd.period}
+                      onChange={(e) =>
+                        setCreateEnd((p) => ({ ...p, period: e.target.value as ClockPeriod }))
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-body border border-divider text-xs font-semibold"
+                    >
+                      {CLOCK_PERIODS.map((period) => (
+                        <option key={period} value={period}>
+                          {period}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label htmlFor="timer-mode-select" className="block text-xs font-semibold text-ink mb-1">
+                    Timer Mode
+                  </label>
+                  <select
+                    id="timer-mode-select"
+                    name="timerMode"
+                    value={createTimerMode}
+                    onChange={(e) => setCreateTimerMode(e.target.value as StudyTimerModeApi)}
+                    className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs font-semibold focus:outline-none focus:border-wine"
+                  >
+                    <option value="countdown">Countdown (Default)</option>
+                    <option value="stopwatch">Stopwatch (Count Up)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-divider/60">
+                <div className="text-xs">
+                  {createDurationPreview.ok ? (
+                    <span className="text-slateWarm">
+                      Allocated study block:{' '}
+                      <strong className="text-wine font-mono">
+                        {formatMinutesReadable(createDurationPreview.allocatedMinutes)}
+                      </strong>{' '}
+                      ({createDurationPreview.normalizedStart} – {createDurationPreview.normalizedEnd})
+                    </span>
+                  ) : (
+                    <span role="alert" className="text-wine font-semibold">
+                      {createDurationPreview.error}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={actionBusy === 'create'}
+                    onClick={() => setShowAddForm(false)}
+                    className="px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionBusy !== null || atTimerLimit || !createDurationPreview.ok}
+                    className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {actionBusy === 'create' ? 'Saving...' : 'Create Study Block'}
+                  </button>
+                </div>
               </div>
             </form>
           )
         ) : null}
 
         {studyTimersLoading && !studyTimersLoaded ? (
-          <div role="status" aria-live="polite" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            <span className="sr-only">Loading your study timers...</span>
-            {[1, 2, 3].map((idx) => (
-              <div key={idx} className="h-40 rounded-2xl bg-white border border-divider/60 animate-pulse motion-reduce:animate-none" />
-            ))}
-          </div>
+          <StudyTimerSkeleton />
         ) : liveStudyTimers.length === 0 ? (
           <div className="card-float p-8 text-center space-y-3">
             <div className="w-10 h-10 mx-auto rounded-full bg-wineSoft text-wine flex items-center justify-center">
               <Clock size={18} aria-hidden="true" />
             </div>
-            <p className="font-serif text-xl font-semibold text-ink">No course timers created yet</p>
+            <p className="font-serif text-xl font-semibold text-ink">No study blocks scheduled yet</p>
             <p className="text-xs text-slateWarm max-w-md mx-auto">
-              Create up to {ACADHUB_CONFIG.maxAllocatedCourseTimers} course timers linked to your enrolled courses, or use Open Stopwatch above to start tracking immediately.
+              Allocate a course study period (such as 10:00 AM – 12:00 PM) with countdown tracking, pause/resume continuity, and multi-segment logging.
             </p>
             <button
               type="button"
@@ -919,7 +1330,7 @@ export function StudyTimerPage() {
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
             >
               <Plus size={14} aria-hidden="true" />
-              <span>Add Your First Course Timer</span>
+              <span>Schedule Your First Study Block</span>
             </button>
           </div>
         ) : (
@@ -927,7 +1338,10 @@ export function StudyTimerPage() {
             {liveStudyTimers.map((timer) => {
               const live = computeLiveTimerDisplay(timer, nowMs, studyTimersServerOffsetMs);
               const badge = getStatusBadge(timer.status);
-              const isSelected = mode === 'course' && activeTimer?.id === timer.id;
+              const isSelected = viewMode === 'scheduled' && activeTimer?.id === timer.id;
+              const shownParts = formatFlipParts(
+                timer.timerMode === 'stopwatch' ? live.elapsedSeconds : live.remainingSeconds
+              );
               return (
                 <div
                   key={timer.id}
@@ -940,7 +1354,7 @@ export function StudyTimerPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setMode('course');
+                      setViewMode('scheduled');
                       setSelectedTimerId(timer.id);
                       setSearchParams({}, { replace: true });
                     }}
@@ -957,11 +1371,24 @@ export function StudyTimerPage() {
                     <h3 className="font-serif text-lg font-semibold text-ink mt-1.5 leading-snug">
                       {timer.name ?? timer.courseTitle}
                     </h3>
-                    {timer.name ? (
-                      <p className="text-[11px] text-stoneWarm mt-0.5 truncate">{timer.courseTitle}</p>
-                    ) : null}
+                    {timer.scheduledStartTime && timer.scheduledEndTime ? (
+                      <p className="text-[11px] font-medium text-wine mt-0.5">
+                        {timer.scheduledStartTime} – {timer.scheduledEndTime} ·{' '}
+                        {formatMinutesReadable(timer.allocatedMinutes)}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-stoneWarm mt-0.5">
+                        {formatMinutesReadable(timer.allocatedMinutes)} allocated
+                      </p>
+                    )}
                     <p className="text-xs text-slateWarm mt-2">
-                      {formatDurationReadable(live.elapsedSeconds)} elapsed · {timer.allocatedMinutes} min goal ({live.progressPercent}%)
+                      {formatDurationReadable(live.loggedSeconds)} logged
+                      {live.unloggedElapsedSeconds > 0
+                        ? ` · +${formatDurationReadable(live.unloggedElapsedSeconds)} active`
+                        : ''}
+                      {timer.completedSegmentsCount > 0
+                        ? ` · ${timer.completedSegmentsCount} ${timer.completedSegmentsCount === 1 ? 'segment' : 'segments'}`
+                        : ''}
                     </p>
                     <div className="w-full h-2 rounded-full bg-oat mt-3 overflow-hidden">
                       <div
@@ -973,19 +1400,19 @@ export function StudyTimerPage() {
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-divider/60">
                     <span className="font-mono text-xs font-semibold text-ink">
-                      {formatFlipParts(live.remainingSeconds).hh}:{formatFlipParts(live.remainingSeconds).mm}:
-                      {formatFlipParts(live.remainingSeconds).ss} left
+                      {shownParts.hh}:{shownParts.mm}:{shownParts.ss}{' '}
+                      {timer.timerMode === 'stopwatch' ? 'elapsed' : 'left'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         disabled={timer.status === 'running' || actionBusy !== null}
                         onClick={() => handleOpenEdit(timer)}
-                        aria-label={`Edit ${timer.courseCode} timer`}
+                        aria-label={`Edit ${timer.courseCode} study block`}
                         title={
                           timer.status === 'running'
-                            ? 'Pause timer before editing'
-                            : 'Edit timer'
+                            ? 'Pause study block before editing'
+                            : 'Edit study block'
                         }
                         className="p-2 rounded-full bg-body hover:bg-oat text-slateWarm hover:text-ink cursor-pointer disabled:opacity-40"
                       >
@@ -998,8 +1425,8 @@ export function StudyTimerPage() {
                           setDeleteError(null);
                           setDeleteTarget(timer);
                         }}
-                        aria-label={`Delete ${timer.courseCode} timer`}
-                        title="Delete timer"
+                        aria-label={`Delete ${timer.courseCode} study block`}
+                        title="Delete study block"
                         className="p-2 rounded-full bg-body hover:bg-wineSoft text-slateWarm hover:text-wine cursor-pointer disabled:opacity-40"
                       >
                         <Trash2 size={13} aria-hidden="true" />
@@ -1013,7 +1440,7 @@ export function StudyTimerPage() {
         )}
       </section>
 
-      {/* Edit Timer Modal */}
+      {/* Edit Scheduled Study Block Modal */}
       {editingTimer ? (
         <div
           role="dialog"
@@ -1026,12 +1453,12 @@ export function StudyTimerPage() {
               <div>
                 <p className="font-mono text-xs font-bold text-wine">{editingTimer.courseCode}</p>
                 <h3 id="edit-timer-dialog-title" className="font-serif text-xl font-semibold text-ink">
-                  Edit Study Timer
+                  Edit Scheduled Study Block
                 </h3>
               </div>
               <button
                 type="button"
-                aria-label="Close edit timer dialog"
+                aria-label="Close edit study block dialog"
                 onClick={() => setEditingTimer(null)}
                 className="text-stoneWarm hover:text-ink cursor-pointer"
               >
@@ -1062,22 +1489,124 @@ export function StudyTimerPage() {
                 />
               </div>
 
-              <div>
-                <label htmlFor="edit-timer-minutes" className="block text-xs font-semibold text-ink mb-1">
-                  Duration ({MIN_STUDY_TIMER_MINUTES}–{MAX_STUDY_TIMER_MINUTES} minutes)
-                </label>
-                <input
-                  id="edit-timer-minutes"
-                  name="editTimerMinutes"
-                  type="number"
-                  min={MIN_STUDY_TIMER_MINUTES}
-                  max={MAX_STUDY_TIMER_MINUTES}
-                  required
-                  value={editMinutes}
-                  onChange={(e) => setEditMinutes(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <fieldset className="border-0 p-0 m-0">
+                  <legend className="block text-xs font-semibold text-ink mb-1">Start Time</legend>
+                  <div className="grid grid-cols-3 gap-1">
+                    <select
+                      aria-label="Edit start hour"
+                      value={editStart.hour}
+                      onChange={(e) => setEditStart((p) => ({ ...p, hour: Number(e.target.value) }))}
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_HOURS_12.map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Edit start minute"
+                      value={editStart.minute}
+                      onChange={(e) => setEditStart((p) => ({ ...p, minute: e.target.value }))}
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_MINUTES_STEP.map((m) => (
+                        <option key={m} value={m}>
+                          :{m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Edit start AM/PM"
+                      value={editStart.period}
+                      onChange={(e) =>
+                        setEditStart((p) => ({ ...p, period: e.target.value as ClockPeriod }))
+                      }
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_PERIODS.map((period) => (
+                        <option key={period} value={period}>
+                          {period}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+
+                <fieldset className="border-0 p-0 m-0">
+                  <legend className="block text-xs font-semibold text-ink mb-1">End Time</legend>
+                  <div className="grid grid-cols-3 gap-1">
+                    <select
+                      aria-label="Edit end hour"
+                      value={editEnd.hour}
+                      onChange={(e) => setEditEnd((p) => ({ ...p, hour: Number(e.target.value) }))}
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_HOURS_12.map((h) => (
+                        <option key={h} value={h}>
+                          {String(h).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Edit end minute"
+                      value={editEnd.minute}
+                      onChange={(e) => setEditEnd((p) => ({ ...p, minute: e.target.value }))}
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_MINUTES_STEP.map((m) => (
+                        <option key={m} value={m}>
+                          :{m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Edit end AM/PM"
+                      value={editEnd.period}
+                      onChange={(e) =>
+                        setEditEnd((p) => ({ ...p, period: e.target.value as ClockPeriod }))
+                      }
+                      className="px-2 py-2 rounded-lg bg-body border border-divider text-xs"
+                    >
+                      {CLOCK_PERIODS.map((period) => (
+                        <option key={period} value={period}>
+                          {period}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
               </div>
+
+              <div>
+                <label htmlFor="edit-timer-mode" className="block text-xs font-semibold text-ink mb-1">
+                  Timer Mode
+                </label>
+                <select
+                  id="edit-timer-mode"
+                  name="editTimerMode"
+                  value={editTimerMode}
+                  onChange={(e) => setEditTimerMode(e.target.value as StudyTimerModeApi)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs font-semibold"
+                >
+                  <option value="countdown">Countdown (Default)</option>
+                  <option value="stopwatch">Stopwatch (Count Up)</option>
+                </select>
+              </div>
+
+              <p className="text-xs text-slateWarm">
+                {editDurationPreview.ok ? (
+                  <>
+                    New allocated duration:{' '}
+                    <strong className="text-wine font-mono">
+                      {formatMinutesReadable(editDurationPreview.allocatedMinutes)}
+                    </strong>
+                  </>
+                ) : (
+                  <span className="text-wine font-semibold">{editDurationPreview.error}</span>
+                )}
+              </p>
 
               <div className="flex justify-end gap-2 pt-1">
                 <button
@@ -1090,7 +1619,7 @@ export function StudyTimerPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={actionBusy !== null}
+                  disabled={actionBusy !== null || !editDurationPreview.ok}
                   className="px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {actionBusy === `edit:${editingTimer.id}` ? 'Saving...' : 'Save Changes'}
@@ -1101,13 +1630,25 @@ export function StudyTimerPage() {
         </div>
       ) : null}
 
-      {/* Delete Timer Confirmation Dialog */}
+      {/* Abandon / Cancel Study Block Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(abandonTarget)}
+        title={abandonTarget ? `Cancel ${abandonTarget.courseCode} study block?` : 'Cancel study block?'}
+        description="Cancelling marks this study block as abandoned and discards any unlogged active time. Segments you already logged remain safely recorded in Study Analytics."
+        confirmLabel="Cancel Study Block"
+        cancelLabel="Keep Studying"
+        submitting={Boolean(abandonTarget && actionBusy === `abandon:${abandonTarget.id}`)}
+        onCancel={() => setAbandonTarget(null)}
+        onConfirm={() => void handleConfirmAbandon()}
+      />
+
+      {/* Delete Study Block Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title={deleteTarget ? `Delete ${deleteTarget.courseCode} timer?` : 'Delete timer?'}
-        description="Deleting this timer frees one of your 5 timer slots. Any completed study sessions already recorded will remain in your Study Analytics history."
-        confirmLabel="Delete Timer"
-        cancelLabel="Keep Timer"
+        title={deleteTarget ? `Delete ${deleteTarget.courseCode} study block?` : 'Delete study block?'}
+        description="Deleting this study block frees one of your 5 slots. Any completed study segments already recorded will remain in your Study Analytics history."
+        confirmLabel="Delete Study Block"
+        cancelLabel="Keep Block"
         submitting={Boolean(deleteTarget && actionBusy === `delete:${deleteTarget.id}`)}
         error={deleteError}
         onCancel={() => {
