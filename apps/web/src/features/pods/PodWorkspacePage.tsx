@@ -65,6 +65,7 @@ import {
   buildPodOfflinePrefix,
   formatPodFileTypeLabel,
   shouldEnablePodFileUploads,
+  triggerAuthenticatedBlobDownload,
   validateSelectedPodFile
 } from './podFilesController';
 import {
@@ -583,11 +584,15 @@ export function PodWorkspacePage() {
   };
 
   const handleDownloadPodFile = async (file: PodSharedFileItem) => {
-    if (!podId || downloadingFileId) return;
+    if (!podId || downloadingFileId || !file.canDownloadOriginal) return;
     setDownloadingFileId(file.id);
     try {
-      const access = await apiClient.getPodFileAccessUrl(podId, file.id, true);
-      window.open(access.url, '_blank', 'noopener,noreferrer');
+      const { blob, filename } = await apiClient.downloadPodFileOriginal(
+        podId,
+        file.id,
+        file.originalFilename
+      );
+      triggerAuthenticatedBlobDownload(blob, filename);
     } catch (err) {
       showToast(formatApiErrorForUi(err).error);
     } finally {
@@ -640,10 +645,7 @@ export function PodWorkspacePage() {
           kind: 'handout',
           sizeBytes: file.fileSizeBytes
         },
-        requestSignedUrl: async () => {
-          const access = await apiClient.getPodFileAccessUrl(podId, file.id, true);
-          return { url: access.url, expiresAt: access.expiresAt };
-        },
+        fetchOfflineResponse: () => apiClient.fetchPodFileOfflineResponse(podId, file.id),
         onProgress: (pct) => setSavingOfflinePodProgress(pct)
       });
       setSavedOfflinePodFileIds((prev) => ({ ...prev, [file.id]: true }));
@@ -1791,15 +1793,17 @@ export function PodWorkspacePage() {
                             <Eye size={12} aria-hidden="true" />
                             <span>View</span>
                           </button>
-                          <button
-                            type="button"
-                            disabled={isDownloading}
-                            onClick={() => void handleDownloadPodFile(file)}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            <Download size={12} aria-hidden="true" />
-                            <span>{isDownloading ? 'Opening...' : 'Download'}</span>
-                          </button>
+                          {file.canDownloadOriginal ? (
+                            <button
+                              type="button"
+                              disabled={isDownloading}
+                              onClick={() => void handleDownloadPodFile(file)}
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              <Download size={12} aria-hidden="true" />
+                              <span>{isDownloading ? 'Downloading...' : 'Download Original'}</span>
+                            </button>
+                          ) : null}
                           {isPdf && fileUploadConfigured ? (
                             <button
                               type="button"

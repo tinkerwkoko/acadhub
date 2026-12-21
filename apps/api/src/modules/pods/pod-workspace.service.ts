@@ -25,7 +25,9 @@ import {
   ALLOWED_POD_FILE_EXTENSIONS,
   inspectAndValidatePodFileBuffer,
   MAX_POD_FILE_SIZE_BYTES,
-  PodFilesStorageService
+  PodFilesStorageService,
+  sanitizeHeaderFilename,
+  type FetchedMediaObject
 } from './pod-files-storage.service';
 import type {
   CreatePodLinkInput,
@@ -48,6 +50,12 @@ import type {
   UpdatePodLinkInput,
   UpdatePodNoteInput
 } from './pod-workspace.types';
+
+export interface StreamedPodFileResult {
+  media: FetchedMediaObject;
+  filename: string;
+  accessMode: 'view' | 'offline' | 'download';
+}
 
 interface AuthorProfileRow {
   user_id: string;
@@ -123,20 +131,28 @@ export class PodWorkspaceService {
         rows.map((r) => r.uploadedBy)
       );
 
+      const uploadConfigured = this.podFilesStorage.isConfigured();
       return {
-        items: rows.map((row) => ({
-          id: row.id,
-          podId: row.podId,
-          title: row.title,
-          originalFilename: row.originalFilename,
-          mimeType: row.mimeType,
-          fileSizeBytes: row.fileSizeBytes,
-          description: row.description,
-          uploadedBy: authorMap.get(row.uploadedBy) ?? fallbackAuthor(row.uploadedBy),
-          canDelete: row.uploadedBy === user.id || access.isCreator,
-          createdAt: toIsoString(row.createdAt)
-        })),
-        uploadConfigured: this.podFilesStorage.isConfigured(),
+        items: rows.map((row) => {
+          const isOwner = row.uploadedBy === user.id;
+          return {
+            id: row.id,
+            podId: row.podId,
+            title: row.title,
+            originalFilename: row.originalFilename,
+            mimeType: row.mimeType,
+            fileSizeBytes: row.fileSizeBytes,
+            description: row.description,
+            uploadedBy: authorMap.get(row.uploadedBy) ?? fallbackAuthor(row.uploadedBy),
+            isOwner,
+            canView: uploadConfigured,
+            canSaveOffline: uploadConfigured && row.mimeType === 'application/pdf',
+            canDownloadOriginal: isOwner && uploadConfigured,
+            canDelete: isOwner || access.isCreator,
+            createdAt: toIsoString(row.createdAt)
+          };
+        }),
+        uploadConfigured,
         maxFileSizeBytes: MAX_POD_FILE_SIZE_BYTES,
         allowedExtensions: ALLOWED_POD_FILE_EXTENSIONS
       };
@@ -207,6 +223,7 @@ export class PodWorkspaceService {
         }
 
         const authorMap = await this.loadAuthorProfiles(tx, podId, [user.id]);
+        const uploadConfigured = this.podFilesStorage.isConfigured();
         return {
           id: created.id,
           podId: created.podId,
@@ -216,6 +233,10 @@ export class PodWorkspaceService {
           fileSizeBytes: created.fileSizeBytes,
           description: created.description,
           uploadedBy: authorMap.get(user.id) ?? fallbackAuthor(user.id),
+          isOwner: true,
+          canView: uploadConfigured,
+          canSaveOffline: uploadConfigured && created.mimeType === 'application/pdf',
+          canDownloadOriginal: uploadConfigured,
           canDelete: true,
           createdAt: toIsoString(created.createdAt)
         };
@@ -227,12 +248,19 @@ export class PodWorkspaceService {
     }
   }
 
-  async getFileAccessUrl(
+  private async authorizePodFile(
     user: AuthenticatedUser,
     podId: string,
     fileId: string,
-    download = true
-  ): Promise<PodFileAccessResponse> {
+    options: { requireOwner: boolean; requirePdf?: boolean }
+  ): Promise<{
+    id: string;
+    originalFilename: string;
+    storageObjectKey: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    uploadedBy: string;
+  }> {
     return this.databaseService.withUserContext(user, async (tx) => {
       await this.requirePodMember(tx, user.id, podId);
 
@@ -242,7 +270,8 @@ export class PodWorkspaceService {
           originalFilename: podSharedFiles.originalFilename,
           storageObjectKey: podSharedFiles.storageObjectKey,
           mimeType: podSharedFiles.mimeType,
-          fileSizeBytes: podSharedFiles.fileSizeBytes
+          fileSizeBytes: podSharedFiles.fileSizeBytes,
+          uploadedBy: podSharedFiles.uploadedBy
         })
         .from(podSharedFiles)
         .where(and(eq(podSharedFiles.id, fileId), eq(podSharedFiles.podId, podId)))
@@ -252,21 +281,102 @@ export class PodWorkspaceService {
         throw new NotFoundException('Shared file not found in this pod.');
       }
 
-      const signed = this.podFilesStorage.createSignedDownloadUrl({
-        objectKey: fileRow.storageObjectKey,
-        filename: fileRow.originalFilename,
-        download
-      });
+      if (options.requireOwner && fileRow.uploadedBy !== user.id) {
+        throw new ForbiddenException(
+          'Only the member who uploaded this file can download the original copy.'
+        );
+      }
 
-      return {
-        fileId: fileRow.id,
-        url: signed.url,
-        expiresAt: signed.expiresAt,
-        filename: fileRow.originalFilename,
-        mimeType: fileRow.mimeType,
-        fileSizeBytes: fileRow.fileSizeBytes
-      };
+      if (options.requirePdf && fileRow.mimeType !== 'application/pdf') {
+        throw new BadRequestException('Only verified PDF files can be saved for offline reading.');
+      }
+
+      return fileRow;
     });
+  }
+
+  async streamFileForView(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string,
+    rangeHeader?: string
+  ): Promise<StreamedPodFileResult> {
+    const fileRow = await this.authorizePodFile(user, podId, fileId, { requireOwner: false });
+    const media = await this.podFilesStorage.fetchObjectBytes({
+      objectKey: fileRow.storageObjectKey,
+      rangeHeader,
+      fallbackContentType: fileRow.mimeType
+    });
+    return {
+      media,
+      filename: sanitizeHeaderFilename(fileRow.originalFilename),
+      accessMode: 'view'
+    };
+  }
+
+  async streamFileForOffline(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string
+  ): Promise<StreamedPodFileResult> {
+    const fileRow = await this.authorizePodFile(user, podId, fileId, {
+      requireOwner: false,
+      requirePdf: true
+    });
+    const media = await this.podFilesStorage.fetchObjectBytes({
+      objectKey: fileRow.storageObjectKey,
+      fallbackContentType: fileRow.mimeType
+    });
+    return {
+      media,
+      filename: sanitizeHeaderFilename(fileRow.originalFilename),
+      accessMode: 'offline'
+    };
+  }
+
+  async streamFileForOwnerDownload(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string
+  ): Promise<StreamedPodFileResult> {
+    const fileRow = await this.authorizePodFile(user, podId, fileId, { requireOwner: true });
+    const media = await this.podFilesStorage.fetchObjectBytes({
+      objectKey: fileRow.storageObjectKey,
+      fallbackContentType: fileRow.mimeType
+    });
+    return {
+      media,
+      filename: sanitizeHeaderFilename(fileRow.originalFilename),
+      accessMode: 'download'
+    };
+  }
+
+  /**
+   * Legacy signed-URL endpoint hardened to strictly enforce uploader-only ownership
+   * so non-uploaders cannot bypass ownership checks or obtain reusable R2 URLs.
+   */
+  async getFileAccessUrl(
+    user: AuthenticatedUser,
+    podId: string,
+    fileId: string,
+    download = true
+  ): Promise<PodFileAccessResponse> {
+    const fileRow = await this.authorizePodFile(user, podId, fileId, { requireOwner: true });
+
+    const signed = this.podFilesStorage.createSignedDownloadUrl({
+      objectKey: fileRow.storageObjectKey,
+      filename: fileRow.originalFilename,
+      download
+    });
+
+    return {
+      fileId: fileRow.id,
+      url: signed.url,
+      expiresAt: signed.expiresAt,
+      filename: fileRow.originalFilename,
+      mimeType: fileRow.mimeType,
+      fileSizeBytes: fileRow.fileSizeBytes
+    };
   }
 
   async deleteFile(
@@ -332,6 +442,7 @@ export class PodWorkspaceService {
           kind: courseMaterials.kind,
           academicSession: courseMaterials.academicSession,
           r2ObjectKey: courseMaterials.r2ObjectKey,
+          uploadedBy: courseMaterials.uploadedBy,
           mimeType: courseMaterials.mimeType,
           fileSizeBytes: courseMaterials.fileSizeBytes,
           offlineTtlDays: courseMaterials.offlineTtlDays,
@@ -357,6 +468,10 @@ export class PodWorkspaceService {
           Boolean(row.r2ObjectKey?.trim()) &&
           !row.r2ObjectKey.includes('..') &&
           !row.r2ObjectKey.startsWith('/');
+        const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
+        const isOwner = row.uploadedBy !== null && row.uploadedBy === user.id;
+        const streamablePdf = storageConfigured && hasValidKey && isPdf;
+        const canDownloadOriginal = isOwner && streamablePdf;
         return {
           id: row.id,
           podId: row.podId,
@@ -367,10 +482,11 @@ export class PodWorkspaceService {
           mimeType: row.mimeType,
           fileSizeBytes: Number(row.fileSizeBytes),
           offlineTtlDays: row.offlineTtlDays,
-          downloadAvailable:
-            storageConfigured &&
-            hasValidKey &&
-            row.mimeType.toLowerCase().includes('application/pdf'),
+          isOwner,
+          canView: streamablePdf,
+          canSaveOffline: streamablePdf,
+          canDownloadOriginal,
+          downloadAvailable: canDownloadOriginal,
           topicId: row.topicId,
           topicTitle: row.topicTitle ?? null,
           note: row.note,
@@ -433,6 +549,8 @@ export class PodWorkspaceService {
           title: courseMaterials.title,
           kind: courseMaterials.kind,
           academicSession: courseMaterials.academicSession,
+          r2ObjectKey: courseMaterials.r2ObjectKey,
+          uploadedBy: courseMaterials.uploadedBy,
           mimeType: courseMaterials.mimeType,
           fileSizeBytes: courseMaterials.fileSizeBytes,
           offlineTtlDays: courseMaterials.offlineTtlDays,
@@ -508,6 +626,15 @@ export class PodWorkspaceService {
       }
 
       const authorMap = await this.loadAuthorProfiles(tx, podId, [user.id]);
+      const storageConfigured = this.podFilesStorage.isConfigured();
+      const hasValidKey =
+        Boolean(material.r2ObjectKey?.trim()) &&
+        !material.r2ObjectKey.includes('..') &&
+        !material.r2ObjectKey.startsWith('/');
+      const isPdf = material.mimeType.toLowerCase().includes('application/pdf');
+      const isOwner = material.uploadedBy !== null && material.uploadedBy === user.id;
+      const streamablePdf = storageConfigured && hasValidKey && isPdf;
+      const canDownloadOriginal = isOwner && streamablePdf;
       return {
         id: created.id,
         podId,
@@ -518,7 +645,11 @@ export class PodWorkspaceService {
         mimeType: material.mimeType,
         fileSizeBytes: Number(material.fileSizeBytes),
         offlineTtlDays: material.offlineTtlDays,
-        downloadAvailable: false,
+        isOwner,
+        canView: streamablePdf,
+        canSaveOffline: streamablePdf,
+        canDownloadOriginal,
+        downloadAvailable: canDownloadOriginal,
         topicId: input.topicId ?? null,
         topicTitle,
         note: input.note?.trim() || null,

@@ -12,9 +12,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards
 } from '@nestjs/common';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -136,9 +137,88 @@ export class PodWorkspaceController {
     });
   }
 
+  @Get('files/:fileId/view')
+  @ApiOperation({
+    summary: 'Stream a pod file inline for protected in-app viewing (current pod members only, supports Range)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'fileId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Inline file stream for authenticated pod members.' })
+  async viewPodFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('fileId', new ZodValidationPipe(workspaceResourceIdParamSchema)) fileId: string,
+    @Headers('range') rangeHeader: string | undefined,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.workspaceService.streamFileForView(user, podId, fileId, rangeHeader);
+    reply
+      .code(streamed.media.status)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Accept-Ranges', streamed.media.acceptRanges)
+      .header('X-AcadHub-Access-Mode', 'view');
+    if (streamed.media.contentRange) {
+      reply.header('Content-Range', streamed.media.contentRange);
+    }
+    if (streamed.media.status !== 416) {
+      reply.header('Content-Length', String(streamed.media.contentLength));
+    }
+    reply.send(streamed.media.status === 416 ? null : streamed.media.buffer);
+  }
+
+  @Get('files/:fileId/offline')
+  @ApiOperation({
+    summary: 'Stream a pod PDF for controlled user-scoped offline reading in IndexedDB (current pod members only)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'fileId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Controlled inline PDF stream for app-managed offline reading.' })
+  async streamPodFileOffline(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('fileId', new ZodValidationPipe(workspaceResourceIdParamSchema)) fileId: string,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.workspaceService.streamFileForOffline(user, podId, fileId);
+    reply
+      .code(200)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Length', String(streamed.media.contentLength))
+      .header('X-AcadHub-Access-Mode', 'offline')
+      .send(streamed.media.buffer);
+  }
+
+  @Get('files/:fileId/download')
+  @ApiOperation({
+    summary: 'Download the original uploaded pod file (strictly uploader/owner only)'
+  })
+  @ApiParam({ name: 'podId', format: 'uuid' })
+  @ApiParam({ name: 'fileId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Original uploaded pod file stream (uploader only).' })
+  async downloadOriginalPodFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('podId', new ZodValidationPipe(podIdParamSchema)) podId: string,
+    @Param('fileId', new ZodValidationPipe(workspaceResourceIdParamSchema)) fileId: string,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.workspaceService.streamFileForOwnerDownload(user, podId, fileId);
+    reply
+      .code(200)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', `attachment; filename="${streamed.filename}"`)
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Length', String(streamed.media.contentLength))
+      .header('X-AcadHub-Access-Mode', 'download')
+      .send(streamed.media.buffer);
+  }
+
   @Get('files/:fileId/access')
   @ApiOperation({
-    summary: 'Issue a short-lived signed download URL for a pod file (current members only)'
+    summary: 'Issue a short-lived signed download URL for a pod file (strictly uploader/owner only)'
   })
   @ApiParam({ name: 'podId', format: 'uuid' })
   @ApiParam({ name: 'fileId', format: 'uuid' })

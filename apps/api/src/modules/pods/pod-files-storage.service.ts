@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   PayloadTooLargeException,
   ServiceUnavailableException
 } from '@nestjs/common';
@@ -21,6 +22,26 @@ export type VerifiedPodFileMimeType =
   | 'image/jpeg'
   | 'image/webp'
   | 'text/plain';
+
+export interface FetchedMediaObject {
+  status: 200 | 206 | 416;
+  buffer: Buffer;
+  contentType: string;
+  contentLength: number;
+  contentRange: string | null;
+  acceptRanges: string;
+}
+
+const SAFE_BYTE_RANGE_REGEX = /^bytes=(\d*-\d*)$/i;
+
+export function sanitizeHeaderFilename(raw: string): string {
+  const clean = raw
+    .replace(/[\r\n"\\/:*?<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return clean || 'document.pdf';
+}
 
 export interface ValidatedPodFilePayload {
   sanitizedFilename: string;
@@ -285,6 +306,82 @@ export class PodFilesStorageService {
     } catch {
       this.logger.warn(`Private storage cleanup failed for ${objectKey}`);
     }
+  }
+
+  /**
+   * Fetches private object bytes server-to-server from the Cloudflare Worker R2
+   * proxy using a short-lived internal HMAC signature. Never exposes signed R2
+   * URLs or object keys to browsers. Supports authorized HTTP Range requests.
+   */
+  async fetchObjectBytes(params: {
+    objectKey: string;
+    rangeHeader?: string | undefined;
+    fallbackContentType?: string;
+  }): Promise<FetchedMediaObject> {
+    const { baseUrl } = this.requireStorageConfig();
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    const token = this.signPayload(`${params.objectKey}:${exp}`);
+    const encodedKey = encodeURIComponent(params.objectKey);
+    const url = `${baseUrl}/api/media/${encodedKey}?exp=${exp}&token=${token}`;
+
+    const headers: Record<string, string> = {};
+    const trimmedRange = params.rangeHeader?.trim();
+    if (trimmedRange && SAFE_BYTE_RANGE_REGEX.test(trimmedRange)) {
+      headers.Range = trimmedRange;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers
+      });
+    } catch {
+      this.logger.error('Failed to reach private storage endpoint while streaming media object.');
+      throw new ServiceUnavailableException({
+        code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Private file storage is temporarily unavailable. Please try again later.'
+      });
+    }
+
+    if (response.status === 404) {
+      throw new NotFoundException('The requested document file is currently unavailable.');
+    }
+
+    if (response.status === 416) {
+      return {
+        status: 416,
+        buffer: Buffer.alloc(0),
+        contentType: params.fallbackContentType ?? 'application/octet-stream',
+        contentLength: 0,
+        contentRange: response.headers.get('content-range'),
+        acceptRanges: 'bytes'
+      };
+    }
+
+    if (!response.ok) {
+      this.logger.error(`Private storage stream returned HTTP ${response.status}.`);
+      throw new ServiceUnavailableException({
+        code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Private file storage could not serve this file right now. Please try again.'
+      });
+    }
+
+    const arrayBuf = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    const contentType =
+      response.headers.get('content-type') ??
+      params.fallbackContentType ??
+      'application/octet-stream';
+
+    return {
+      status: response.status === 206 ? 206 : 200,
+      buffer,
+      contentType,
+      contentLength: buffer.byteLength,
+      contentRange: response.headers.get('content-range'),
+      acceptRanges: response.headers.get('accept-ranges') ?? 'bytes'
+    };
   }
 
   createSignedDownloadUrl(params: {

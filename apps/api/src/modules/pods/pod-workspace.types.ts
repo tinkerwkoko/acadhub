@@ -172,6 +172,10 @@ export interface PodSharedMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner: boolean;
+  canView: boolean;
+  canSaveOffline: boolean;
+  canDownloadOriginal: boolean;
   downloadAvailable: boolean;
   topicId: string | null;
   topicTitle: string | null;
@@ -239,6 +243,10 @@ export interface PodSharedFileItem {
   fileSizeBytes: number;
   description: string | null;
   uploadedBy: PodAuthorSummary;
+  isOwner: boolean;
+  canView: boolean;
+  canSaveOffline: boolean;
+  canDownloadOriginal: boolean;
   canDelete: boolean;
   createdAt: string;
 }
