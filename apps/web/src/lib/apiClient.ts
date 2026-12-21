@@ -811,8 +811,8 @@ export function createApiClient(deps: ApiClientDeps) {
     if (!baseUrl) {
       throw new ApiClientError({
         statusCode: 0,
-        error: 'Configuration Error',
-        messages: ['API base URL (VITE_API_BASE_URL) is not configured.'],
+        error: 'Service Unavailable',
+        messages: ['Unable to reach the AcadHub server right now. Please refresh or try again shortly.'],
         isNetworkError: true
       });
     }
