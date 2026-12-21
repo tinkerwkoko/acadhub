@@ -167,6 +167,20 @@ export function PodWorkspacePage() {
       : 'overview';
 
   const [activeTab, setActiveTab] = useState<WorkspaceTabKey>(initialTab);
+
+  useEffect(() => {
+    const requested = searchParams.get('tab');
+    if (
+      requested === 'overview' ||
+      requested === 'materials' ||
+      requested === 'links' ||
+      requested === 'notes' ||
+      requested === 'messages' ||
+      requested === 'members'
+    ) {
+      setActiveTab(requested);
+    }
+  }, [searchParams]);
   const [pod, setPod] = useState<CoursePodDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
   const [notFound, setNotFound] = useState(false);
@@ -833,6 +847,10 @@ export function PodWorkspacePage() {
       setBusyResourceId(null);
     }
   };
+
+  const handleMembershipRevoked = useCallback(() => {
+    void loadPod();
+  }, [loadPod]);
 
   if (loading) {
     return <PodWorkspaceSkeleton />;
@@ -2192,9 +2210,8 @@ export function PodWorkspacePage() {
           currentUserId={profile.id ?? ''}
           onShowToast={showToast}
           onMessageCountChange={setRecentMessageCount}
-          onMembershipRevoked={() => {
-            void loadPod();
-          }}
+          onMembershipRevoked={handleMembershipRevoked}
+          heightClassName="h-[min(62dvh,540px)] min-h-[360px]"
         />
       ) : null}
 

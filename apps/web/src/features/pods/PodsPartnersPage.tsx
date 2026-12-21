@@ -30,6 +30,7 @@ export function PodsPartnersPage() {
   const {
     profile,
     partners,
+    refreshPods: refreshSessionPods,
     togglePartnerRequest,
     completeMatchingOnboarding,
     showToast
@@ -143,7 +144,8 @@ export function PodsPartnersPage() {
 
   const refreshPods = useCallback(() => {
     setReloadTick((t) => t + 1);
-  }, []);
+    void refreshSessionPods();
+  }, [refreshSessionPods]);
 
   // Load Pod Details when a pod is opened
   useEffect(() => {
@@ -268,6 +270,7 @@ export function PodsPartnersPage() {
         )
       );
       setMyPods((prev) => [joined, ...prev.filter((pod) => pod.id !== joined.id)]);
+      void refreshSessionPods();
       showToast(`Joined ${joined.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;

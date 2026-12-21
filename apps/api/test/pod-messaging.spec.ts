@@ -27,6 +27,7 @@ import {
   PodFilesStorageService
 } from '../src/modules/pods/pod-files-storage.service';
 import { PodWorkspaceService } from '../src/modules/pods/pod-workspace.service';
+import { PodsService } from '../src/modules/pods/pods.service';
 import { editPodMessageSchema, sendPodMessageSchema } from '../src/modules/pods/pod-workspace.types';
 
 const MEMBER_A = '11111111-1111-4111-8111-111111111111';
@@ -403,6 +404,170 @@ describe('Module 4: Course Pod Messaging Media Validation, Schemas & Authorizati
 
     uploadSpy.mockRestore();
     deleteSpy.mockRestore();
+  });
+
+  it('enriches My Pods list with latestMessage previews and sorts active conversations by most recent message', async () => {
+    const POD_OLDER = '44444444-4444-4444-8444-444444444441';
+    const POD_NEWER = '44444444-4444-4444-8444-444444444442';
+
+    const dbStub = {
+      withUserContext: vi.fn(async (_user: AuthenticatedUser, fn: (tx: unknown) => Promise<unknown>) => {
+        let selectCall = 0;
+        let executeCall = 0;
+        const tx = {
+          select: () => {
+            selectCall += 1;
+            const idx = selectCall;
+            const chain = {
+              from: () => chain,
+              innerJoin: () => chain,
+              where: () => {
+                if (idx === 1) {
+                  return Promise.resolve([
+                    { podId: POD_OLDER, role: 'leader' },
+                    { podId: POD_NEWER, role: 'member' }
+                  ]);
+                }
+                return chain;
+              },
+              orderBy: () => chain,
+              limit: () =>
+                Promise.resolve([
+                  {
+                    id: POD_OLDER,
+                    courseOfferingId: OFFERING_ID,
+                    name: 'CSC 301 Morning Pod',
+                    agenda: 'DSA',
+                    checkInSlot: 'Tue 10am',
+                    joinPolicy: 'open',
+                    maxMembers: 5,
+                    createdBy: MEMBER_A,
+                    status: 'active',
+                    lastActivityAt: new Date('2026-12-21T10:00:00.000Z'),
+                    createdAt: new Date('2026-12-20T10:00:00.000Z'),
+                    courseCode: 'CSC 301',
+                    courseTitle: 'Data Structures & Algorithms',
+                    academicLevel: '300L',
+                    semester: 'first'
+                  },
+                  {
+                    id: POD_NEWER,
+                    courseOfferingId: OFFERING_ID,
+                    name: 'CSC 305 Evening Pod',
+                    agenda: 'OS',
+                    checkInSlot: 'Wed 6pm',
+                    joinPolicy: 'open',
+                    maxMembers: 5,
+                    createdBy: MEMBER_B,
+                    status: 'active',
+                    lastActivityAt: new Date('2026-12-21T09:00:00.000Z'),
+                    createdAt: new Date('2026-12-20T09:00:00.000Z'),
+                    courseCode: 'CSC 305',
+                    courseTitle: 'Operating Systems',
+                    academicLevel: '300L',
+                    semester: 'first'
+                  }
+                ])
+            };
+            return chain;
+          },
+          execute: () => {
+            executeCall += 1;
+            if (executeCall === 1) {
+              return Promise.resolve({
+                rows: [
+                  { pod_id: POD_OLDER, member_count: 2 },
+                  { pod_id: POD_NEWER, member_count: 3 }
+                ]
+              });
+            }
+            if (executeCall === 2) {
+              return Promise.resolve({
+                rows: [
+                  {
+                    pod_id: POD_OLDER,
+                    creator_id: MEMBER_A,
+                    full_name: 'Adaeze Okafor',
+                    first_name: 'Adaeze',
+                    study_tier: 'Silver'
+                  },
+                  {
+                    pod_id: POD_NEWER,
+                    creator_id: MEMBER_B,
+                    full_name: 'Tunde Bello',
+                    first_name: 'Tunde',
+                    study_tier: 'Bronze'
+                  }
+                ]
+              });
+            }
+            if (executeCall === 3) {
+              return Promise.resolve({
+                rows: [
+                  {
+                    pod_id: POD_OLDER,
+                    message_id: '88888888-8888-4888-8888-888888888801',
+                    sender_id: MEMBER_A,
+                    kind: 'text',
+                    body: 'See you at 10am',
+                    voice_duration_sec: null,
+                    deleted_at: null,
+                    created_at: new Date('2026-12-21T11:00:00.000Z')
+                  },
+                  {
+                    pod_id: POD_NEWER,
+                    message_id: '88888888-8888-4888-8888-888888888802',
+                    sender_id: MEMBER_B,
+                    kind: 'voice_note',
+                    body: null,
+                    voice_duration_sec: 14,
+                    deleted_at: null,
+                    created_at: new Date('2026-12-21T15:30:00.000Z')
+                  }
+                ]
+              });
+            }
+            // Directory lookup for POD_NEWER sender name
+            return Promise.resolve({
+              rows: [
+                {
+                  user_id: MEMBER_B,
+                  full_name: 'Tunde Bello',
+                  first_name: 'Tunde',
+                  study_tier: 'Bronze',
+                  role: 'leader',
+                  joined_at: new Date('2026-12-20T09:00:00.000Z'),
+                  is_creator: true
+                }
+              ]
+            });
+          }
+        };
+        return fn(tx);
+      })
+    } as unknown as DatabaseService;
+
+    const podsService = new PodsService(dbStub);
+    const res = await podsService.listPods(makeUser(MEMBER_A), {
+      scope: 'mine',
+      limit: 50
+    });
+
+    expect(res.items.map((p) => p.id)).toEqual([POD_NEWER, POD_OLDER]);
+    expect(res.items[0]?.latestMessage).toMatchObject({
+      kind: 'voice_note',
+      bodyPreview: 'Voice note (0:14)',
+      senderFirstName: 'Tunde',
+      isMine: false,
+      isDeleted: false
+    });
+    expect(res.items[1]?.latestMessage).toMatchObject({
+      kind: 'text',
+      bodyPreview: 'See you at 10am',
+      senderFirstName: 'You',
+      isMine: true,
+      isDeleted: false
+    });
   });
 });
 

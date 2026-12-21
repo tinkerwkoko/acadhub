@@ -5,7 +5,6 @@ import {
   Copy,
   Loader2,
   MessageSquare,
-  MoreHorizontal,
   Pencil,
   RefreshCw,
   Reply,
@@ -19,6 +18,7 @@ import {
   ApiClientError,
   apiClient,
   isApiConfigured,
+  type PodLatestMessagePreview,
   type PodMessageAttachmentItem,
   type PodMessageItem
 } from '../../lib/apiClient';
@@ -33,6 +33,7 @@ import {
   canEditPodMessage,
   createClientMutationId,
   formatMessageTimestamp,
+  formatReplyTargetSnippet,
   isScrollContainerNearBottom,
   MAX_POD_CHAT_IMAGE_BYTES,
   MAX_POD_CHAT_IMAGES,
@@ -60,8 +61,22 @@ export interface PodConversationPanelProps {
   onShowToast: (message: string) => void;
   onMembershipRevoked?: () => void;
   onMessageCountChange?: (count: number) => void;
+  onLatestMessageChange?: (podId: string, latest: PodLatestMessagePreview | null) => void;
   /** Optional height class override (e.g. inside Messages inbox vs Pod Workspace tab) */
   heightClassName?: string;
+}
+
+function toLatestPreview(msg: PodMessageItem | undefined): PodLatestMessagePreview | null {
+  if (!msg) return null;
+  return {
+    id: msg.id,
+    kind: msg.kind,
+    bodyPreview: msg.isDeleted ? 'Message deleted' : formatReplyTargetSnippet(msg),
+    senderFirstName: msg.isMine ? 'You' : msg.sender.firstName,
+    isMine: msg.isMine,
+    isDeleted: msg.isDeleted,
+    createdAt: msg.createdAt
+  };
 }
 
 export function PodConversationPanel({
@@ -73,14 +88,26 @@ export function PodConversationPanel({
   onShowToast,
   onMembershipRevoked,
   onMessageCountChange,
-  heightClassName = 'h-[min(70dvh,640px)] min-h-[420px]'
+  onLatestMessageChange,
+  heightClassName = 'h-[min(64dvh,560px)] min-h-[360px]'
 }: PodConversationPanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const highlightTimerRef = useRef<number | null>(null);
   const isNearBottomRef = useRef<boolean>(true);
-  const initialScrolledRef = useRef<boolean>(false);
+  const loadSeqRef = useRef<number>(0);
+  const lastReportedCountRef = useRef<number>(-1);
+  const lastReportedLatestKeyRef = useRef<string>('');
+
+  // Keep parent callbacks in refs so unstable inline props NEVER re-trigger fetches or blinking loops!
+  const onShowToastRef = useRef(onShowToast);
+  const onMembershipRevokedRef = useRef(onMembershipRevoked);
+  const onMessageCountChangeRef = useRef(onMessageCountChange);
+  const onLatestMessageChangeRef = useRef(onLatestMessageChange);
+  onShowToastRef.current = onShowToast;
+  onMembershipRevokedRef.current = onMembershipRevoked;
+  onMessageCountChangeRef.current = onMessageCountChange;
+  onLatestMessageChangeRef.current = onLatestMessageChange;
 
   const [messages, setMessages] = useState<PodMessageItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,6 +132,7 @@ export function PodConversationPanel({
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [unreadBelowCount, setUnreadBelowCount] = useState(0);
+  const [visualViewportMaxHeight, setVisualViewportMaxHeight] = useState<number | null>(null);
 
   const [replyTarget, setReplyTarget] = useState<PodMessageItem | null>(null);
   const [editingMessage, setEditingMessage] = useState<PodMessageItem | null>(null);
@@ -114,7 +142,6 @@ export function PodConversationPanel({
   const [sending, setSending] = useState(false);
   const [pendingOutbound, setPendingOutbound] = useState<OptimisticFailedMessage[]>([]);
 
-  const [openMenuMessageId, setOpenMenuMessageId] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{
@@ -140,24 +167,21 @@ export function PodConversationPanel({
     };
   }, []);
 
-  // Close message action menu on outside click or Escape
+  // Adapt panel max-height when mobile on-screen keyboard opens or window resizes
   useEffect(() => {
-    if (!openMenuMessageId) return;
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-message-actions-menu]')) return;
-      setOpenMenuMessageId(null);
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const updateHeight = () => {
+      // Only constrain tightly when viewport height shrinks (e.g. mobile keyboard or short viewport)
+      const available = Math.floor(vv.height - 120);
+      setVisualViewportMaxHeight(available > 260 ? available : 260);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuMessageId(null);
-    };
-    document.addEventListener('mousedown', onClick);
-    document.addEventListener('keydown', onKey);
+    updateHeight();
+    vv.addEventListener('resize', updateHeight);
     return () => {
-      document.removeEventListener('mousedown', onClick);
-      document.removeEventListener('keydown', onKey);
+      vv.removeEventListener('resize', updateHeight);
     };
-  }, [openMenuMessageId]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -167,9 +191,22 @@ export function PodConversationPanel({
     };
   }, []);
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+  /**
+   * Scrolls ONLY the internal message list container — NEVER calls scrollIntoView(),
+   * which would jerk the outer browser window and push the composer behind the taskbar.
+   */
+  const scrollListToBottom = useCallback((smooth: boolean = false) => {
     window.requestAnimationFrame(() => {
-      endRef.current?.scrollIntoView({ behavior, block: 'end' });
+      const container = listRef.current;
+      if (!container) return;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (smooth && !prefersReducedMotion && typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        container.scrollTop = container.scrollHeight;
+      }
       isNearBottomRef.current = true;
       setUnreadBelowCount(0);
     });
@@ -203,9 +240,12 @@ export function PodConversationPanel({
   );
 
   const loadLatestMessages = useCallback(
-    async (options?: { signal?: AbortSignal; scrollAfter?: boolean }) => {
+    async (options?: { signal?: AbortSignal; scrollAfter?: boolean; silent?: boolean }) => {
       if (!podId || !isMember || !isApiConfigured || !currentUserId) return;
-      setLoading(true);
+      const seq = ++loadSeqRef.current;
+      if (!options?.silent) {
+        setLoading(true);
+      }
       setError(null);
       setMembershipLost(false);
       try {
@@ -213,7 +253,7 @@ export function PodConversationPanel({
           limit: 30,
           signal: options?.signal
         });
-        if (options?.signal?.aborted) return;
+        if (options?.signal?.aborted || loadSeqRef.current !== seq) return;
         setMessages(page.items);
         setHasMoreOlder(page.hasMoreOlder);
         setHasMoreNewer(false);
@@ -221,42 +261,41 @@ export function PodConversationPanel({
         applyPageMetadata(page);
         setUnreadBelowCount(0);
         if (options?.scrollAfter !== false) {
-          initialScrolledRef.current = true;
-          scrollToBottom('instant' as ScrollBehavior);
+          scrollListToBottom(false);
         }
       } catch (err) {
-        if (options?.signal?.aborted) return;
+        if (options?.signal?.aborted || loadSeqRef.current !== seq) return;
         if (err instanceof ApiClientError && err.statusCode === 403) {
           setMembershipLost(true);
           setMessages([]);
-          onMembershipRevoked?.();
+          onMembershipRevokedRef.current?.();
           return;
         }
         setError(formatApiErrorForUi(err).error);
       } finally {
-        if (!options?.signal?.aborted) {
+        if (!options?.signal?.aborted && loadSeqRef.current === seq) {
           setLoading(false);
         }
       }
     },
-    [podId, isMember, currentUserId, applyPageMetadata, scrollToBottom, onMembershipRevoked]
+    [podId, isMember, currentUserId, applyPageMetadata, scrollListToBottom]
   );
 
-  // Reset & load when switching pod or account
+  // Reset & load ONLY when podId, isMember, or currentUserId actually changes (prevents blinking!)
   useEffect(() => {
     setMessages([]);
     setReplyTarget(null);
     setEditingMessage(null);
     setDeleteTarget(null);
     setPendingOutbound([]);
-    setOpenMenuMessageId(null);
     setActiveAudioId(null);
     setLightboxImage(null);
     setHasMoreNewer(false);
     setHasMoreOlder(false);
     setNextBeforeCursor(null);
     setUnreadBelowCount(0);
-    initialScrolledRef.current = false;
+    lastReportedCountRef.current = -1;
+    lastReportedLatestKeyRef.current = '';
 
     if (!isMember || !podId || !currentUserId) {
       setLoading(false);
@@ -268,7 +307,7 @@ export function PodConversationPanel({
     return () => controller.abort();
   }, [podId, isMember, currentUserId, loadLatestMessages]);
 
-  // Background polling for new messages, edits, and deletions (pauses when offline, hidden, or jumped into old window)
+  // Background polling for new messages, edits, and deletions (silent — never flickers skeleton!)
   useEffect(() => {
     if (!isMember || membershipLost || !podId || !isApiConfigured || !isOnline || hasMoreNewer) {
       return;
@@ -286,7 +325,7 @@ export function PodConversationPanel({
             const merged = mergePolledMessages(prev, page.items);
             if (newlyArrived.length > 0) {
               if (isNearBottomRef.current) {
-                scrollToBottom('smooth');
+                scrollListToBottom(true);
               } else {
                 setUnreadBelowCount((c) => c + newlyArrived.length);
               }
@@ -298,22 +337,13 @@ export function PodConversationPanel({
           if (err instanceof ApiClientError && err.statusCode === 403) {
             setMembershipLost(true);
             setMessages([]);
-            onMembershipRevoked?.();
+            onMembershipRevokedRef.current?.();
           }
         });
     }, 6000);
 
     return () => window.clearInterval(timer);
-  }, [
-    isMember,
-    membershipLost,
-    podId,
-    isOnline,
-    hasMoreNewer,
-    applyPageMetadata,
-    scrollToBottom,
-    onMembershipRevoked
-  ]);
+  }, [isMember, membershipLost, podId, isOnline, hasMoreNewer, applyPageMetadata, scrollListToBottom]);
 
   const handleLoadOlderMessages = useCallback(async () => {
     if (!podId || !hasMoreOlder || !nextBeforeCursor || loadingOlder) return;
@@ -342,14 +372,14 @@ export function PodConversationPanel({
     } catch (err) {
       if (err instanceof ApiClientError && err.statusCode === 403) {
         setMembershipLost(true);
-        onMembershipRevoked?.();
+        onMembershipRevokedRef.current?.();
         return;
       }
       setError(formatApiErrorForUi(err).error);
     } finally {
       setLoadingOlder(false);
     }
-  }, [podId, hasMoreOlder, nextBeforeCursor, loadingOlder, onMembershipRevoked]);
+  }, [podId, hasMoreOlder, nextBeforeCursor, loadingOlder]);
 
   const handleScroll = () => {
     const container = listRef.current;
@@ -368,10 +398,35 @@ export function PodConversationPanel({
     }
   };
 
+  /**
+   * Scrolls ONLY the internal message list to center the target message without
+   * scrolling the outer browser window or shifting the composer.
+   */
   const highlightTargetMessage = useCallback((targetId: string) => {
+    const container = listRef.current;
     const el = messageRefs.current.get(targetId);
-    if (!el) return false;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!container || !el) return false;
+
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const relativeTop = elRect.top - containerRect.top + container.scrollTop;
+    const targetTop = Math.max(
+      0,
+      relativeTop - Math.max(0, (container.clientHeight - elRect.height) / 2)
+    );
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof container.scrollTo === 'function') {
+      container.scrollTo({
+        top: targetTop,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth'
+      });
+    } else {
+      container.scrollTop = targetTop;
+    }
+
     setHighlightedMessageId(targetId);
     if (highlightTimerRef.current !== null) {
       window.clearTimeout(highlightTimerRef.current);
@@ -386,7 +441,7 @@ export function PodConversationPanel({
     async (reply: NonNullable<PodMessageItem['replyTo']>) => {
       if (!podId || jumpingQuoteId) return;
       if (reply.unavailable) {
-        onShowToast('Original message is no longer available.');
+        onShowToastRef.current('Original message is no longer available.');
         return;
       }
 
@@ -401,7 +456,7 @@ export function PodConversationPanel({
           aroundMessageId: reply.id
         });
         if (!around.items.some((m) => m.id === reply.id)) {
-          onShowToast('Original message is no longer available.');
+          onShowToastRef.current('Original message is no longer available.');
           return;
         }
         setMessages(around.items);
@@ -415,15 +470,15 @@ export function PodConversationPanel({
         });
       } catch (err) {
         if (err instanceof ApiClientError && err.statusCode === 404) {
-          onShowToast('Original message is no longer available.');
+          onShowToastRef.current('Original message is no longer available.');
           return;
         }
-        onShowToast(formatApiErrorForUi(err).error);
+        onShowToastRef.current(formatApiErrorForUi(err).error);
       } finally {
         setJumpingQuoteId(null);
       }
     },
-    [podId, jumpingQuoteId, highlightTargetMessage, onShowToast]
+    [podId, jumpingQuoteId, highlightTargetMessage]
   );
 
   const executeSend = async (params: {
@@ -452,7 +507,7 @@ export function PodConversationPanel({
         }
       ];
     });
-    scrollToBottom('smooth');
+    scrollListToBottom(true);
 
     try {
       const sent = await apiClient.sendPodMessage(podId, {
@@ -465,11 +520,10 @@ export function PodConversationPanel({
         prev.filter((p) => p.clientMutationId !== params.clientMutationId)
       );
       if (hasMoreNewer) {
-        // Reload latest window so newly sent message is shown in natural bottom order
-        await loadLatestMessages({ scrollAfter: true });
+        await loadLatestMessages({ scrollAfter: true, silent: true });
       } else {
         setMessages((prev) => mergePolledMessages(prev, [sent]));
-        scrollToBottom('smooth');
+        scrollListToBottom(true);
       }
       setReplyTarget(null);
       return true;
@@ -479,7 +533,7 @@ export function PodConversationPanel({
           prev.filter((p) => p.clientMutationId !== params.clientMutationId)
         );
         setMembershipLost(true);
-        onMembershipRevoked?.();
+        onMembershipRevokedRef.current?.();
         return false;
       }
       const msg = formatApiErrorForUi(err).error;
@@ -516,10 +570,10 @@ export function PodConversationPanel({
       const updated = await apiClient.editPodMessage(podId, messageId, { body });
       setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
       setEditingMessage(null);
-      onShowToast('Message updated');
+      onShowToastRef.current('Message updated');
       return true;
     } catch (err) {
-      onShowToast(formatApiErrorForUi(err).error);
+      onShowToastRef.current(formatApiErrorForUi(err).error);
       return false;
     } finally {
       setSending(false);
@@ -535,9 +589,9 @@ export function PodConversationPanel({
       if (editingMessage?.id === deleted.id) setEditingMessage(null);
       if (replyTarget?.id === deleted.id) setReplyTarget(null);
       setDeleteTarget(null);
-      onShowToast('Message deleted');
+      onShowToastRef.current('Message deleted');
     } catch (err) {
-      onShowToast(formatApiErrorForUi(err).error);
+      onShowToastRef.current(formatApiErrorForUi(err).error);
     } finally {
       setDeletingMessage(false);
     }
@@ -548,21 +602,33 @@ export function PodConversationPanel({
     try {
       await navigator.clipboard.writeText(msg.body);
       setCopiedMessageId(msg.id);
-      setOpenMenuMessageId(null);
-      onShowToast('Message copied');
+      onShowToastRef.current('Message copied');
       window.setTimeout(() => {
         setCopiedMessageId((curr) => (curr === msg.id ? null : curr));
       }, 1500);
     } catch {
-      onShowToast('Unable to copy text in this browser.');
+      onShowToastRef.current('Unable to copy text in this browser.');
     }
   };
 
   const displayEntries = useMemo(() => buildChatDisplayEntries(messages), [messages]);
 
+  // Notify parent of message count & latest preview ONLY when values genuinely change
   useEffect(() => {
-    onMessageCountChange?.(messages.length);
-  }, [messages.length, onMessageCountChange]);
+    if (loading) return;
+    if (lastReportedCountRef.current !== messages.length) {
+      lastReportedCountRef.current = messages.length;
+      onMessageCountChangeRef.current?.(messages.length);
+    }
+    const latestMsg = messages.length > 0 ? messages[messages.length - 1] : undefined;
+    const latestKey = latestMsg
+      ? `${latestMsg.id}:${latestMsg.editedAt ?? ''}:${latestMsg.deletedAt ?? ''}`
+      : 'empty';
+    if (lastReportedLatestKeyRef.current !== latestKey) {
+      lastReportedLatestKeyRef.current = latestKey;
+      onLatestMessageChangeRef.current?.(podId, toLatestPreview(latestMsg));
+    }
+  }, [loading, messages, podId]);
 
   if (!isMember || membershipLost) {
     return (
@@ -584,10 +650,13 @@ export function PodConversationPanel({
 
   return (
     <div
+      style={
+        visualViewportMaxHeight !== null ? { maxHeight: `${visualViewportMaxHeight}px` } : undefined
+      }
       className={`card-float overflow-hidden flex flex-col min-w-0 max-w-full ${heightClassName}`}
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-divider/60 bg-white flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 sm:px-5 py-3 border-b border-divider/60 bg-white flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold text-ink truncate">Pod Conversation</h2>
           <p className="text-[11px] sm:text-xs text-slateWarm truncate">
@@ -597,7 +666,7 @@ export function PodConversationPanel({
         <button
           type="button"
           disabled={loading}
-          onClick={() => void loadLatestMessages({ scrollAfter: true })}
+          onClick={() => void loadLatestMessages({ scrollAfter: true, silent: true })}
           aria-label="Refresh pod conversation"
           className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0"
         >
@@ -685,11 +754,10 @@ export function PodConversationPanel({
                 const isHighlighted = highlightedMessageId === msg.id;
                 const imageAttachments = msg.attachments.filter((a) => a.kind === 'image');
                 const voiceAttachment = msg.attachments.find((a) => a.kind === 'voice_note') ?? null;
-                const menuOpen = openMenuMessageId === msg.id;
                 const allowCopy = canCopyMessageText(msg);
                 const allowEdit = canEditPodMessage(msg, canPostToPod);
                 const allowDelete = canDeletePodMessage(msg);
-                const hasAnyActions = !msg.isDeleted && (canPostToPod || allowCopy || allowDelete);
+                const hasAnyActions = !msg.isDeleted && (canPostToPod || allowCopy || allowEdit || allowDelete);
 
                 return (
                   <div
@@ -704,7 +772,7 @@ export function PodConversationPanel({
                     }`}
                   >
                     <div
-                      className={`relative max-w-[90%] sm:max-w-[78%] min-w-0 rounded-2xl px-3.5 py-2.5 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
+                      className={`relative max-w-[92%] sm:max-w-[78%] min-w-0 rounded-2xl px-3.5 py-2.5 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
                         msg.isDeleted
                           ? 'bg-oatSoft/90 border border-divider/60 text-stoneWarm italic'
                           : msg.isMine
@@ -716,7 +784,7 @@ export function PodConversationPanel({
                           : ''
                       }`}
                     >
-                      {/* Sender + Timestamp + Touch-Friendly Action Menu */}
+                      {/* Sender + Timestamp Header */}
                       {showSenderHeader || msg.isDeleted ? (
                         <div className="flex items-center justify-between gap-3 text-[11px]">
                           <span
@@ -751,94 +819,6 @@ export function PodConversationPanel({
                             >
                               {formatMessageTimestamp(msg.createdAt)}
                             </span>
-                            {hasAnyActions ? (
-                              <div className="relative" data-message-actions-menu>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setOpenMenuMessageId((curr) => (curr === msg.id ? null : msg.id))
-                                  }
-                                  aria-label={`Message actions for ${msg.isMine ? 'your message' : msg.sender.firstName}`}
-                                  aria-expanded={menuOpen}
-                                  className={`p-1 rounded-full transition-colors cursor-pointer ${
-                                    msg.isMine
-                                      ? 'text-white/80 hover:bg-white/15 hover:text-white'
-                                      : 'text-stoneWarm hover:bg-oat hover:text-ink'
-                                  }`}
-                                >
-                                  <MoreHorizontal size={14} aria-hidden="true" />
-                                </button>
-
-                                {menuOpen ? (
-                                  <div
-                                    role="menu"
-                                    className={`absolute z-30 mt-1 w-40 rounded-2xl bg-white border border-divider/80 shadow-lg py-1.5 text-xs text-ink ${
-                                      msg.isMine ? 'right-0' : 'left-0'
-                                    }`}
-                                  >
-                                    {canPostToPod ? (
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setEditingMessage(null);
-                                          setReplyTarget(msg);
-                                          setOpenMenuMessageId(null);
-                                        }}
-                                        className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                      >
-                                        <Reply size={13} className="text-wine" aria-hidden="true" />
-                                        <span>Reply</span>
-                                      </button>
-                                    ) : null}
-                                    {allowCopy ? (
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => void handleCopyMessage(msg)}
-                                        className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                      >
-                                        {copiedMessageId === msg.id ? (
-                                          <Check size={13} className="text-wine" aria-hidden="true" />
-                                        ) : (
-                                          <Copy size={13} className="text-slateWarm" aria-hidden="true" />
-                                        )}
-                                        <span>Copy text</span>
-                                      </button>
-                                    ) : null}
-                                    {allowEdit ? (
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setReplyTarget(null);
-                                          setEditingMessage(msg);
-                                          setOpenMenuMessageId(null);
-                                        }}
-                                        className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                      >
-                                        <Pencil size={13} className="text-slateWarm" aria-hidden="true" />
-                                        <span>Edit</span>
-                                      </button>
-                                    ) : null}
-                                    {allowDelete ? (
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setDeleteTarget(msg);
-                                          setOpenMenuMessageId(null);
-                                        }}
-                                        className="w-full px-3.5 py-2 text-left hover:bg-wineSoft/60 text-wine flex items-center gap-2 font-semibold cursor-pointer"
-                                      >
-                                        <Trash2 size={13} aria-hidden="true" />
-                                        <span>Delete</span>
-                                      </button>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-                              </div>
-                            ) : null}
                           </div>
                         </div>
                       ) : null}
@@ -919,100 +899,80 @@ export function PodConversationPanel({
                             </p>
                           ) : null}
 
-                          {/* Compact Footer for Grouped Messages (timestamp + actions) */}
-                          {!showSenderHeader ? (
-                            <div className="flex items-center justify-end gap-2 pt-0.5 text-[10px]">
-                              {msg.editedAt ? (
-                                <span className={msg.isMine ? 'text-white/75' : 'text-stoneWarm'}>
-                                  Edited
-                                </span>
-                              ) : null}
-                              <span className={msg.isMine ? 'text-white/75' : 'text-stoneWarm'}>
-                                {formatMessageTimestamp(msg.createdAt)}
-                              </span>
-                              {hasAnyActions ? (
-                                <div className="relative" data-message-actions-menu>
+                          {/* Always-Accessible Inline Touch & Keyboard Action Strip */}
+                          {hasAnyActions || !showSenderHeader ? (
+                            <div
+                              role="group"
+                              aria-label={`Actions for ${msg.isMine ? 'your message' : msg.sender.firstName}'s message`}
+                              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-[11px] ${
+                                msg.isMine ? 'text-white/80' : 'text-stoneWarm'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                {canPostToPod ? (
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setOpenMenuMessageId((curr) =>
-                                        curr === msg.id ? null : msg.id
-                                      )
-                                    }
-                                    aria-label="Message actions"
-                                    aria-expanded={menuOpen}
-                                    className={`p-0.5 rounded-full cursor-pointer ${
-                                      msg.isMine
-                                        ? 'text-white/80 hover:bg-white/15'
-                                        : 'text-stoneWarm hover:bg-oat'
+                                    onClick={() => {
+                                      setEditingMessage(null);
+                                      setReplyTarget(msg);
+                                    }}
+                                    aria-label={`Reply to ${msg.isMine ? 'your message' : msg.sender.firstName}`}
+                                    className={`inline-flex items-center gap-1 min-h-[26px] font-semibold transition-colors cursor-pointer ${
+                                      msg.isMine ? 'hover:text-white' : 'hover:text-wine'
                                     }`}
                                   >
-                                    <MoreHorizontal size={13} aria-hidden="true" />
+                                    <Reply size={11} aria-hidden="true" />
+                                    <span>Reply</span>
                                   </button>
-                                  {menuOpen ? (
-                                    <div
-                                      role="menu"
-                                      className={`absolute bottom-6 z-30 w-40 rounded-2xl bg-white border border-divider/80 shadow-lg py-1.5 text-xs text-ink ${
-                                        msg.isMine ? 'right-0' : 'left-0'
-                                      }`}
-                                    >
-                                      {canPostToPod ? (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setEditingMessage(null);
-                                            setReplyTarget(msg);
-                                            setOpenMenuMessageId(null);
-                                          }}
-                                          className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                        >
-                                          <Reply size={13} className="text-wine" aria-hidden="true" />
-                                          <span>Reply</span>
-                                        </button>
-                                      ) : null}
-                                      {allowCopy ? (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => void handleCopyMessage(msg)}
-                                          className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                        >
-                                          <Copy size={13} className="text-slateWarm" aria-hidden="true" />
-                                          <span>Copy text</span>
-                                        </button>
-                                      ) : null}
-                                      {allowEdit ? (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setReplyTarget(null);
-                                            setEditingMessage(msg);
-                                            setOpenMenuMessageId(null);
-                                          }}
-                                          className="w-full px-3.5 py-2 text-left hover:bg-body flex items-center gap-2 font-medium cursor-pointer"
-                                        >
-                                          <Pencil size={13} className="text-slateWarm" aria-hidden="true" />
-                                          <span>Edit</span>
-                                        </button>
-                                      ) : null}
-                                      {allowDelete ? (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setDeleteTarget(msg);
-                                            setOpenMenuMessageId(null);
-                                          }}
-                                          className="w-full px-3.5 py-2 text-left hover:bg-wineSoft/60 text-wine flex items-center gap-2 font-semibold cursor-pointer"
-                                        >
-                                          <Trash2 size={13} aria-hidden="true" />
-                                          <span>Delete</span>
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
+                                ) : null}
+                                {allowCopy ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyMessage(msg)}
+                                    aria-label="Copy message text"
+                                    className={`inline-flex items-center gap-1 min-h-[26px] font-medium transition-colors cursor-pointer ${
+                                      msg.isMine ? 'hover:text-white' : 'hover:text-ink'
+                                    }`}
+                                  >
+                                    {copiedMessageId === msg.id ? (
+                                      <Check size={11} aria-hidden="true" />
+                                    ) : (
+                                      <Copy size={11} aria-hidden="true" />
+                                    )}
+                                    <span>{copiedMessageId === msg.id ? 'Copied' : 'Copy'}</span>
+                                  </button>
+                                ) : null}
+                                {allowEdit ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReplyTarget(null);
+                                      setEditingMessage(msg);
+                                    }}
+                                    aria-label="Edit message"
+                                    className="inline-flex items-center gap-1 min-h-[26px] font-semibold hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <Pencil size={11} aria-hidden="true" />
+                                    <span>Edit</span>
+                                  </button>
+                                ) : null}
+                                {allowDelete ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(msg)}
+                                    aria-label="Delete message"
+                                    className="inline-flex items-center gap-1 min-h-[26px] font-semibold hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 size={11} aria-hidden="true" />
+                                    <span>Delete</span>
+                                  </button>
+                                ) : null}
+                              </div>
+
+                              {!showSenderHeader ? (
+                                <div className="flex items-center gap-1.5 text-[10px] shrink-0">
+                                  {msg.editedAt ? <span>Edited</span> : null}
+                                  <span>{formatMessageTimestamp(msg.createdAt)}</span>
                                 </div>
                               ) : null}
                             </div>
@@ -1027,7 +987,7 @@ export function PodConversationPanel({
               {/* Optimistic Sending / Failed Outbound Bubbles */}
               {pendingOutbound.map((item) => (
                 <div key={item.clientMutationId} className="flex flex-col items-end pt-1">
-                  <div className="max-w-[90%] sm:max-w-[78%] rounded-2xl rounded-br-md px-3.5 py-2.5 bg-wine/85 text-white space-y-1.5">
+                  <div className="max-w-[92%] sm:max-w-[78%] rounded-2xl rounded-br-md px-3.5 py-2.5 bg-wine/85 text-white space-y-1.5">
                     <p className="text-xs sm:text-sm whitespace-pre-wrap break-words leading-relaxed">
                       {item.body ||
                         (item.attachmentIds.length > 0 ? 'Sending attachment...' : 'Sending...')}
@@ -1079,8 +1039,6 @@ export function PodConversationPanel({
               </p>
             </div>
           )}
-
-          <div ref={endRef} />
         </div>
 
         {/* Jump to Latest Pill (when reading older history or after jumping to an older quoted message) */}
@@ -1090,9 +1048,9 @@ export function PodConversationPanel({
               type="button"
               onClick={() => {
                 if (hasMoreNewer) {
-                  void loadLatestMessages({ scrollAfter: true });
+                  void loadLatestMessages({ scrollAfter: true, silent: true });
                 } else {
-                  scrollToBottom('smooth');
+                  scrollListToBottom(true);
                 }
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold shadow-md cursor-pointer"
