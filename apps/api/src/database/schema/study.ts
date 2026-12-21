@@ -15,12 +15,17 @@ export const courseTimers = pgTable('course_timers', {
   courseCode: text('course_code').notNull(),
   courseTitle: text('course_title').notNull(),
   name: text('name'),
+  scheduledStartTime: text('scheduled_start_time'),
+  scheduledEndTime: text('scheduled_end_time'),
+  timerMode: text('timer_mode').notNull().default('countdown'),
   allocatedMinutes: integer('allocated_minutes').notNull(),
   status: text('status').notNull().default('idle'),
+  loggedSeconds: integer('logged_seconds').notNull().default(0),
   accumulatedSeconds: integer('accumulated_seconds').notNull().default(0),
   startedAt: timestamp('started_at', { withTimezone: true }),
   pausedAt: timestamp('paused_at', { withTimezone: true }),
   completedAt: timestamp('completed_at', { withTimezone: true }),
+  abandonedAt: timestamp('abandoned_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
