@@ -4,6 +4,8 @@ import {
   FileText,
   HardDrive,
   Lock,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   X,
   ZoomIn,
@@ -15,6 +17,7 @@ import {
   fetchAuthenticatedPodFileContent,
   formatPodFileTypeLabel,
   PodFileAccessError,
+  resolvePodViewerEscapeAction,
   type LoadedPodFileContent
 } from '../features/pods/podFilesController';
 import { WatermarkedPdfReader } from './WatermarkedPdfReader';
@@ -57,19 +60,32 @@ export function PodFileViewerModal({
   const [content, setContent] = useState<LoadedPodFileContent | null>(null);
   const [imageObjectUrl, setImageObjectUrl] = useState<string | null>(null);
   const [imageZoom, setImageZoom] = useState(1);
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Escape key closes the viewer cleanly
+  // Restore normal layout whenever viewer closes or switches file
+  useEffect(() => {
+    if (!open) {
+      setIsFullScreen(false);
+    }
+  }, [open]);
+
+  // Escape exits full screen first (preserving the open document), then closes the viewer
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        const action = resolvePodViewerEscapeAction(isFullScreen);
+        if (action === 'exit_fullscreen') {
+          setIsFullScreen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, isFullScreen, onClose]);
 
   // Fetch file via authenticated short-lived access URL into memory
   useEffect(() => {
@@ -133,17 +149,25 @@ export function PodFileViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-ink/55 backdrop-blur-[2px]"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-ink/55 backdrop-blur-[2px] ${
+        isFullScreen ? 'p-0' : 'p-3 sm:p-6'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pod-file-viewer-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!isFullScreen && e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bg-white shadow-2xl border border-divider/60 flex flex-col overflow-hidden">
+      <div
+        className={`bg-white shadow-2xl flex flex-col overflow-hidden motion-reduce:transition-none ${
+          isFullScreen
+            ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0'
+            : 'w-full max-w-4xl max-h-[90vh] rounded-3xl border border-divider/60'
+        }`}
+      >
         {/* Viewer Header */}
-        <div className="px-5 py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
@@ -159,7 +183,7 @@ export function PodFileViewerModal({
             </div>
             <h2
               id="pod-file-viewer-title"
-              className="font-serif text-lg font-semibold text-ink truncate"
+              className="font-serif text-base sm:text-lg font-semibold text-ink truncate"
             >
               {file.title}
             </h2>
@@ -169,6 +193,26 @@ export function PodFileViewerModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-pressed={isFullScreen}
+              aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
+              onClick={() => setIsFullScreen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+            >
+              {isFullScreen ? (
+                <>
+                  <Minimize2 size={13} aria-hidden="true" />
+                  <span>Exit Full Screen</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 size={13} aria-hidden="true" />
+                  <span>Full Screen</span>
+                </>
+              )}
+            </button>
+
             {isPdf && onSaveOffline ? (
               <button
                 type="button"
@@ -210,7 +254,11 @@ export function PodFileViewerModal({
         </div>
 
         {/* Viewer Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-body/40">
+        <div
+          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-body/40 ${
+            isFullScreen ? 'p-3 sm:p-5' : 'p-4 sm:p-6'
+          }`}
+        >
           {loading ? (
             <div role="status" aria-label="Loading pod file" className="space-y-4 p-4">
               <div className="h-5 w-48 rounded-lg skeleton-shimmer motion-reduce:animate-none" />
@@ -247,16 +295,19 @@ export function PodFileViewerModal({
               </div>
             </div>
           ) : content?.kind === 'pdf' ? (
-            <WatermarkedPdfReader
-              courseCode={courseCode}
-              documentTitle={file.title}
-              pdfBlob={content.blob}
-              watermarkOwner={watermarkOwner}
-              watermarkEmail={watermarkEmail}
-            />
+            <div className={isFullScreen ? 'w-full max-w-6xl mx-auto' : undefined}>
+              <WatermarkedPdfReader
+                courseCode={courseCode}
+                documentTitle={file.title}
+                pdfBlob={content.blob}
+                watermarkOwner={watermarkOwner}
+                watermarkEmail={watermarkEmail}
+                fullScreen={isFullScreen}
+              />
+            </div>
           ) : content?.kind === 'image' && imageObjectUrl ? (
             <div className="space-y-3" onContextMenu={(e) => e.preventDefault()}>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-slateWarm">
                   Authenticated private image preview · Short-lived session access
                 </span>
@@ -280,7 +331,11 @@ export function PodFileViewerModal({
                   </button>
                 </div>
               </div>
-              <div className="rounded-2xl bg-white border border-divider/60 p-4 overflow-auto flex justify-center items-center min-h-[320px]">
+              <div
+                className={`rounded-2xl bg-white border border-divider/60 p-4 overflow-auto flex justify-center items-center ${
+                  isFullScreen ? 'min-h-[calc(100dvh-185px)]' : 'min-h-[320px]'
+                }`}
+              >
                 <img
                   src={imageObjectUrl}
                   alt={file.title}
@@ -288,17 +343,27 @@ export function PodFileViewerModal({
                     transform: `scale(${imageZoom})`,
                     transformOrigin: 'top center'
                   }}
-                  className="max-w-full max-h-[65vh] rounded-xl object-contain transition-transform motion-reduce:transition-none"
+                  className={`max-w-full rounded-xl object-contain transition-transform motion-reduce:transition-none ${
+                    isFullScreen ? 'max-h-[calc(100dvh-215px)]' : 'max-h-[65vh]'
+                  }`}
                 />
               </div>
             </div>
           ) : content?.kind === 'text' ? (
-            <div className="rounded-2xl bg-white border border-divider/60 p-5 space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-stoneWarm pb-2 border-b border-divider/50">
+            <div
+              className={`rounded-2xl bg-white border border-divider/60 space-y-2 ${
+                isFullScreen ? 'max-w-4xl mx-auto p-5 sm:p-8' : 'p-5'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stoneWarm pb-2 border-b border-divider/50">
                 <span>Plain text preview (read-only)</span>
-                <span className="font-mono">{file.originalFilename}</span>
+                <span className="font-mono truncate">{file.originalFilename}</span>
               </div>
-              <pre className="whitespace-pre-wrap break-words font-mono text-xs text-ink leading-relaxed max-h-[62vh] overflow-y-auto">
+              <pre
+                className={`whitespace-pre-wrap break-words font-mono text-xs sm:text-[13px] text-ink leading-relaxed overflow-y-auto ${
+                  isFullScreen ? 'max-h-[calc(100dvh-195px)]' : 'max-h-[62vh]'
+                }`}
+              >
                 {content.textContent ?? ''}
               </pre>
             </div>

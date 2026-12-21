@@ -14,6 +14,7 @@ import {
   fetchAuthenticatedPodFileContent,
   formatPodFileTypeLabel,
   PodFileAccessError,
+  resolvePodViewerEscapeAction,
   shouldEnablePodFileUploads,
   validateSelectedPodFile
 } from './podFilesController';
@@ -248,5 +249,61 @@ describe('Course Pod File Sharing, Availability, Validation & In-App Viewer', ()
 
     // General Library stays separate and never exposes student uploads
     expect(librarySource).not.toContain('type="file"');
+  });
+
+  it('supports full-screen document viewing, Escape-key precedence, zero-refetch toggling, and cleanup', () => {
+    // Escape exits full screen first (preserving open document), then closes viewer
+    expect(resolvePodViewerEscapeAction(true)).toBe('exit_fullscreen');
+    expect(resolvePodViewerEscapeAction(false)).toBe('close_viewer');
+
+    const viewerSource = readFileSync(
+      resolve(process.cwd(), 'src/components/PodFileViewerModal.tsx'),
+      'utf8'
+    );
+    const pdfReaderSource = readFileSync(
+      resolve(process.cwd(), 'src/components/WatermarkedPdfReader.tsx'),
+      'utf8'
+    );
+
+    // Full-screen toggle toolbar controls & responsive viewport classes
+    expect(viewerSource).toContain('Maximize2');
+    expect(viewerSource).toContain('Minimize2');
+    expect(viewerSource).toContain('Full Screen');
+    expect(viewerSource).toContain('Exit Full Screen');
+    expect(viewerSource).toContain('aria-pressed={isFullScreen}');
+    expect(viewerSource).toContain('resolvePodViewerEscapeAction(isFullScreen)');
+    expect(viewerSource).toContain('100dvh');
+    expect(viewerSource).toContain('overflow-x-hidden');
+    expect(viewerSource).toContain('motion-reduce:transition-none');
+    expect(viewerSource).toContain('fullScreen={isFullScreen}');
+
+    // Closing viewer restores normal layout (resets isFullScreen to false)
+    expect(viewerSource).toMatch(/if\s*\(!open\)\s*\{\s*setIsFullScreen\(false\);/);
+
+    // Reliability: toggling full screen MUST NOT trigger document refetch or recreate/revoke object URLs
+    const fetchEffectDeps = viewerSource.match(
+      /fetchAuthenticatedPodFileContent[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(fetchEffectDeps?.[1]).toBeDefined();
+    expect(fetchEffectDeps?.[1]).not.toContain('isFullScreen');
+
+    const objectUrlEffectDeps = viewerSource.match(
+      /URL\.createObjectURL\(content\.blob\)[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(objectUrlEffectDeps?.[1]).toBeDefined();
+    expect(objectUrlEffectDeps?.[1]).not.toContain('isFullScreen');
+
+    // WatermarkedPdfReader preserves pdfBlob object URL & render task without depending on fullScreen
+    const pdfBlobEffectDeps = pdfReaderSource.match(
+      /URL\.createObjectURL\(pdfBlob\)[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(pdfBlobEffectDeps?.[1]).toBeDefined();
+    expect(pdfBlobEffectDeps?.[1]).not.toContain('fullScreen');
+
+    const pdfRenderEffectDeps = pdfReaderSource.match(
+      /pdfjsLib\.getDocument[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(pdfRenderEffectDeps?.[1]).toBeDefined();
+    expect(pdfRenderEffectDeps?.[1]).not.toContain('fullScreen');
   });
 });
