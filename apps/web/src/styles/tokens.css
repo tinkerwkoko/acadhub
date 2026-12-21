@@ -120,6 +120,41 @@ body {
   50% { transform: translateY(-10px) rotate(1deg); }
 }
 
+@keyframes acadhubShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #F3ECDA 0%,
+    #FAF6EC 45%,
+    #F3ECDA 90%
+  );
+  background-size: 220% 100%;
+  animation: acadhubShimmer 1.8s ease-in-out infinite;
+}
+
+.skeleton-shimmer-wine {
+  background: linear-gradient(
+    90deg,
+    #F5E3E7 0%,
+    #FBF1F3 45%,
+    #F5E3E7 90%
+  );
+  background-size: 220% 100%;
+  animation: acadhubShimmer 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer,
+  .skeleton-shimmer-wine {
+    animation: none;
+    background-size: 100% 100%;
+  }
+}
+
 @keyframes floatAlt {
   0%, 100% { transform: translateY(0px) rotate(1.5deg); }
   50% { transform: translateY(10px) rotate(-1deg); }
