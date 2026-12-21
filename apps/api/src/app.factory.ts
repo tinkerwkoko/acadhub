@@ -27,6 +27,7 @@ export const ALLOWED_CORS_HEADERS = [
   'Authorization',
   'Content-Type',
   'Accept',
+  'Range',
   'X-Request-Id',
   'X-AcadHub-Filename',
   'X-AcadHub-Title',
@@ -37,7 +38,13 @@ export const EXPOSED_CORS_HEADERS = [
   'Retry-After',
   'RateLimit-Limit',
   'RateLimit-Remaining',
-  'RateLimit-Reset'
+  'RateLimit-Reset',
+  'Content-Disposition',
+  'Content-Length',
+  'Content-Range',
+  'Accept-Ranges',
+  'X-AcadHub-Access-Mode',
+  'X-AcadHub-Offline-Ttl-Days'
 ];
 
 export interface ConfigureApiAppOptions {

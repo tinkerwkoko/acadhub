@@ -3,19 +3,23 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
   Query,
+  Res,
   UseGuards
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -76,14 +80,106 @@ export class LibraryController {
     return this.libraryService.getOverview(user);
   }
 
+  @Get('materials/:materialId/view')
+  @ApiOperation({
+    summary:
+      'Stream a published course material inline for protected in-app reading (enrolled students only, supports Range)'
+  })
+  @ApiParam({ name: 'materialId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Inline PDF stream for authenticated in-app reading.' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  @ApiForbiddenResponse({ description: 'Student is not enrolled in this course.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Course material not found.', type: ApiErrorResponseDto })
+  async viewMaterial(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('materialId', new ZodValidationPipe(libraryMaterialIdParamSchema)) materialId: string,
+    @Headers('range') rangeHeader: string | undefined,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.libraryService.streamMaterialForView(user, materialId, rangeHeader);
+    reply
+      .code(streamed.media.status)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Accept-Ranges', streamed.media.acceptRanges)
+      .header('X-AcadHub-Access-Mode', 'view');
+    if (streamed.media.contentRange) {
+      reply.header('Content-Range', streamed.media.contentRange);
+    }
+    if (streamed.media.status !== 416) {
+      reply.header('Content-Length', String(streamed.media.contentLength));
+    }
+    reply.send(streamed.media.status === 416 ? null : streamed.media.buffer);
+  }
+
+  @Get('materials/:materialId/offline')
+  @ApiOperation({
+    summary:
+      'Stream a published course PDF for controlled user-scoped offline reading in IndexedDB (enrolled students only)'
+  })
+  @ApiParam({ name: 'materialId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Controlled inline PDF stream for app-managed offline reading.' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  @ApiForbiddenResponse({ description: 'Student is not enrolled in this course.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Course material not found.', type: ApiErrorResponseDto })
+  async streamOfflineMaterial(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('materialId', new ZodValidationPipe(libraryMaterialIdParamSchema)) materialId: string,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.libraryService.streamMaterialForOffline(user, materialId);
+    reply
+      .code(200)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', 'inline')
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Length', String(streamed.media.contentLength))
+      .header('X-AcadHub-Access-Mode', 'offline')
+      .header('X-AcadHub-Offline-Ttl-Days', String(streamed.offlineTtlDays))
+      .send(streamed.media.buffer);
+  }
+
+  @Get('materials/:materialId/download')
+  @ApiOperation({
+    summary: 'Download the original published course material (strictly uploader/owner only)'
+  })
+  @ApiParam({ name: 'materialId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Original course material attachment stream (uploader only).' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  @ApiForbiddenResponse({
+    description: 'Only the original uploader enrolled in this course can download the original file.',
+    type: ApiErrorResponseDto
+  })
+  @ApiNotFoundResponse({ description: 'Course material not found.', type: ApiErrorResponseDto })
+  async downloadOriginalMaterial(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('materialId', new ZodValidationPipe(libraryMaterialIdParamSchema)) materialId: string,
+    @Res() reply: FastifyReply
+  ): Promise<void> {
+    const streamed = await this.libraryService.streamMaterialForOwnerDownload(user, materialId);
+    reply
+      .code(200)
+      .header('Content-Type', streamed.media.contentType)
+      .header('Content-Disposition', `attachment; filename="${streamed.filename}"`)
+      .header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Length', String(streamed.media.contentLength))
+      .header('X-AcadHub-Access-Mode', 'download')
+      .send(streamed.media.buffer);
+  }
+
   @Get('materials/:materialId/access')
   @ApiOperation({
-    summary: 'Issue a short-lived signed download URL for an authorized course material (enrolled students only)'
+    summary: 'Issue a short-lived signed download URL for an authorized course material (strictly uploader/owner only)'
   })
   @ApiParam({ name: 'materialId', format: 'uuid' })
   @ApiQuery({ name: 'download', required: false, type: String })
-  @ApiOkResponse({ description: 'Short-lived signed material access URL.' })
+  @ApiOkResponse({ description: 'Short-lived signed material access URL (uploader only).' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  @ApiForbiddenResponse({
+    description: 'Only the original uploader can request direct download access.',
+    type: ApiErrorResponseDto
+  })
   @ApiNotFoundResponse({ description: 'Course material not found.', type: ApiErrorResponseDto })
   getMaterialAccessUrl(
     @CurrentUser() user: AuthenticatedUser,

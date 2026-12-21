@@ -1,4 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException
+} from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { API_ERROR_CODES } from '../../common/api-errors';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
@@ -12,7 +18,11 @@ import {
   studentTopicNotes
 } from '../../database/schema';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { PodFilesStorageService } from '../pods/pod-files-storage.service';
+import {
+  PodFilesStorageService,
+  sanitizeHeaderFilename,
+  type FetchedMediaObject
+} from '../pods/pod-files-storage.service';
 import type {
   CreateBookmarkInput,
   CreateTopicNoteInput,
@@ -30,6 +40,29 @@ function toIsoString(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+function buildSafeMaterialFilename(title: string, mimeType: string): string {
+  const base = title.replace(/[^\w\s.-]+/g, '').trim() || 'course-material';
+  const ext = mimeType.toLowerCase().includes('pdf') && !base.toLowerCase().endsWith('.pdf') ? '.pdf' : '';
+  return sanitizeHeaderFilename(`${base.slice(0, 120)}${ext}`);
+}
+
+export interface StreamedLibraryMaterialResult {
+  media: FetchedMediaObject;
+  filename: string;
+  offlineTtlDays: number;
+  accessMode: 'view' | 'offline' | 'download';
+}
+
+interface AuthorizedMaterialRecord {
+  id: string;
+  title: string;
+  r2ObjectKey: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  offlineTtlDays: number;
+  uploadedBy: string | null;
+  isOwner: boolean;
+}
 function toCourseSlug(code: string): string {
   return code
     .trim()
@@ -157,6 +190,7 @@ export class LibraryService {
             r2ObjectKey: courseMaterials.r2ObjectKey,
             mimeType: courseMaterials.mimeType,
             fileSizeBytes: courseMaterials.fileSizeBytes,
+            uploadedBy: courseMaterials.uploadedBy,
             offlineTtlDays: courseMaterials.offlineTtlDays,
             createdAt: courseMaterials.createdAt
           })
@@ -177,7 +211,14 @@ export class LibraryService {
           .map((row) => {
             const enrolled = enrolledByCanonical.get(row.canonicalCourseId);
             const hasValidObjectKey =
-              Boolean(row.r2ObjectKey?.trim()) && !row.r2ObjectKey.includes('..');
+              Boolean(row.r2ObjectKey?.trim()) &&
+              !row.r2ObjectKey.includes('..') &&
+              !row.r2ObjectKey.startsWith('/');
+            const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
+            // Strictly require a non-null uploader matching the verified JWT user UUID.
+            const isOwner = row.uploadedBy !== null && row.uploadedBy === user.id;
+            const streamablePdf = offlineStorageConfigured && hasValidObjectKey && isPdf;
+            const canDownloadOriginal = isOwner && streamablePdf;
             return {
               id: row.id,
               canonicalCourseId: row.canonicalCourseId,
@@ -191,10 +232,11 @@ export class LibraryService {
               mimeType: row.mimeType,
               fileSizeBytes: Number(row.fileSizeBytes),
               offlineTtlDays: row.offlineTtlDays,
-              downloadAvailable:
-                offlineStorageConfigured &&
-                hasValidObjectKey &&
-                row.mimeType.toLowerCase().includes('application/pdf'),
+              isOwner,
+              canView: streamablePdf,
+              canSaveOffline: streamablePdf,
+              canDownloadOriginal,
+              downloadAvailable: canDownloadOriginal,
               createdAt: toIsoString(row.createdAt)
             };
           });
@@ -216,19 +258,22 @@ export class LibraryService {
   }
 
   /**
-   * Issues a short-lived signed download URL for an authorized published course
-   * material strictly after verifying the authenticated student is enrolled in
-   * the relevant course. Never exposes permanent public URLs.
+   * Authorizes a published course material for the authenticated student:
+   * - Verifies storage readiness (`503` if unconfigured).
+   * - Verifies material exists and `is_published = true` (`404`).
+   * - Verifies student enrollment in the matching canonical course & offering (`403`).
+   * - Enforces uploader ownership (`uploaded_by !== null && uploaded_by === user.id`)
+   *   when `requireOwner` is true (`403` for non-owners or null `uploaded_by`).
    */
-  async getMaterialAccessUrl(
+  private async authorizeCourseMaterial(
     user: AuthenticatedUser,
     materialId: string,
-    download = true
-  ): Promise<LibraryMaterialAccessResponse> {
+    options: { requireOwner: boolean; requirePdf?: boolean }
+  ): Promise<AuthorizedMaterialRecord> {
     if (!this.mediaStorage.isConfigured()) {
       throw new ServiceUnavailableException({
         code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
-        message: 'Offline material downloads are not configured on this server yet.'
+        message: 'Course material storage is not configured on this server yet.'
       });
     }
 
@@ -242,6 +287,8 @@ export class LibraryService {
           r2ObjectKey: courseMaterials.r2ObjectKey,
           mimeType: courseMaterials.mimeType,
           fileSizeBytes: courseMaterials.fileSizeBytes,
+          offlineTtlDays: courseMaterials.offlineTtlDays,
+          uploadedBy: courseMaterials.uploadedBy,
           isPublished: courseMaterials.isPublished
         })
         .from(courseMaterials)
@@ -266,15 +313,27 @@ export class LibraryService {
           )
         );
 
-      const isAuthorized =
+      const isEnrolled =
         enrolledRows.length > 0 &&
         (material.courseOfferingId === null ||
           enrolledRows.some((r) => r.courseOfferingId === material.courseOfferingId));
 
-      if (!isAuthorized) {
+      if (!isEnrolled) {
         throw new ForbiddenException(
-          'You must be enrolled in this course to download or save this material offline.'
+          'You must be enrolled in this course to access its materials.'
         );
+      }
+
+      // Null `uploaded_by` NEVER grants download permission to anyone.
+      const isOwner = material.uploadedBy !== null && material.uploadedBy === user.id;
+      if (options.requireOwner && !isOwner) {
+        throw new ForbiddenException(
+          'Only the original uploader can download the original PDF for this material.'
+        );
+      }
+
+      if (options.requirePdf && !material.mimeType.toLowerCase().includes('application/pdf')) {
+        throw new BadRequestException('Only verified PDF course materials are supported for this action.');
       }
 
       const key = material.r2ObjectKey?.trim() ?? '';
@@ -282,25 +341,121 @@ export class LibraryService {
         throw new NotFoundException('File storage reference for this material is unavailable.');
       }
 
-      const safeFilename =
-        `${material.title.replace(/[^\w\s.-]+/g, '').trim() || 'course-material'}`.slice(0, 120) +
-        (material.mimeType.toLowerCase().includes('pdf') ? '.pdf' : '');
-
-      const signed = this.mediaStorage.createSignedDownloadUrl({
-        objectKey: key,
-        filename: safeFilename,
-        download
-      });
-
       return {
-        materialId: material.id,
-        url: signed.url,
-        expiresAt: signed.expiresAt,
-        filename: safeFilename,
+        id: material.id,
+        title: material.title,
+        r2ObjectKey: key,
         mimeType: material.mimeType,
-        fileSizeBytes: Number(material.fileSizeBytes)
+        fileSizeBytes: Number(material.fileSizeBytes),
+        offlineTtlDays: material.offlineTtlDays,
+        uploadedBy: material.uploadedBy,
+        isOwner
       };
     });
+  }
+
+  /**
+   * Protected inline viewing stream for owners and enrolled non-owners.
+   * Authorizes every request (including HTTP Range requests) and streams bytes
+   * through the API without ever exposing a signed R2 URL or object key.
+   */
+  async streamMaterialForView(
+    user: AuthenticatedUser,
+    materialId: string,
+    rangeHeader?: string
+  ): Promise<StreamedLibraryMaterialResult> {
+    const material = await this.authorizeCourseMaterial(user, materialId, {
+      requireOwner: false
+    });
+    const media = await this.mediaStorage.fetchObjectBytes({
+      objectKey: material.r2ObjectKey,
+      rangeHeader,
+      fallbackContentType: material.mimeType
+    });
+    return {
+      media,
+      filename: buildSafeMaterialFilename(material.title, material.mimeType),
+      offlineTtlDays: material.offlineTtlDays,
+      accessMode: 'view'
+    };
+  }
+
+  /**
+   * Controlled offline-reading stream for owners and enrolled non-owners.
+   * Streams PDF bytes strictly for user-scoped in-app IndexedDB reading
+   * (`Content-Disposition: inline`, no reusable signed R2 URL).
+   */
+  async streamMaterialForOffline(
+    user: AuthenticatedUser,
+    materialId: string
+  ): Promise<StreamedLibraryMaterialResult> {
+    const material = await this.authorizeCourseMaterial(user, materialId, {
+      requireOwner: false,
+      requirePdf: true
+    });
+    const media = await this.mediaStorage.fetchObjectBytes({
+      objectKey: material.r2ObjectKey,
+      fallbackContentType: material.mimeType
+    });
+    return {
+      media,
+      filename: buildSafeMaterialFilename(material.title, material.mimeType),
+      offlineTtlDays: material.offlineTtlDays,
+      accessMode: 'offline'
+    };
+  }
+
+  /**
+   * Original PDF download stream strictly restricted to the verified uploader
+   * (`uploaded_by === user.id`, non-null). Rejects non-owners and null-owner
+   * records with HTTP 403 Forbidden.
+   */
+  async streamMaterialForOwnerDownload(
+    user: AuthenticatedUser,
+    materialId: string
+  ): Promise<StreamedLibraryMaterialResult> {
+    const material = await this.authorizeCourseMaterial(user, materialId, {
+      requireOwner: true
+    });
+    const media = await this.mediaStorage.fetchObjectBytes({
+      objectKey: material.r2ObjectKey,
+      fallbackContentType: material.mimeType
+    });
+    return {
+      media,
+      filename: buildSafeMaterialFilename(material.title, material.mimeType),
+      offlineTtlDays: material.offlineTtlDays,
+      accessMode: 'download'
+    };
+  }
+
+  /**
+   * Legacy signed-URL endpoint hardened to strictly enforce uploader-only ownership
+   * so non-owners can never obtain a reusable signed R2 URL via `/access`.
+   */
+  async getMaterialAccessUrl(
+    user: AuthenticatedUser,
+    materialId: string,
+    download = true
+  ): Promise<LibraryMaterialAccessResponse> {
+    const material = await this.authorizeCourseMaterial(user, materialId, {
+      requireOwner: true
+    });
+    const safeFilename = buildSafeMaterialFilename(material.title, material.mimeType);
+    const signed = this.mediaStorage.createSignedDownloadUrl({
+      objectKey: material.r2ObjectKey,
+      filename: safeFilename,
+      download
+    });
+
+    return {
+      materialId: material.id,
+      url: signed.url,
+      expiresAt: signed.expiresAt,
+      filename: safeFilename,
+      mimeType: material.mimeType,
+      fileSizeBytes: material.fileSizeBytes
+    };
   }
 
   async addBookmark(

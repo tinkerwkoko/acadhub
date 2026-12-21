@@ -97,6 +97,10 @@ export interface LibraryMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner: boolean;
+  canView: boolean;
+  canSaveOffline: boolean;
+  canDownloadOriginal: boolean;
   downloadAvailable: boolean;
   createdAt: string;
 }
@@ -254,6 +258,18 @@ export class LibraryMaterialItemDto implements LibraryMaterialItem {
 
   @ApiProperty()
   offlineTtlDays!: number;
+
+  @ApiProperty()
+  isOwner!: boolean;
+
+  @ApiProperty()
+  canView!: boolean;
+
+  @ApiProperty()
+  canSaveOffline!: boolean;
+
+  @ApiProperty()
+  canDownloadOriginal!: boolean;
 
   @ApiProperty()
   downloadAvailable!: boolean;
