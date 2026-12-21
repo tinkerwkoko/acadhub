@@ -4,7 +4,7 @@ import {
   PASSWORD_MAX_BYTES,
   PASSWORD_MAX_LENGTH_COPY,
   PASSWORD_MIN_LENGTH
-} from './utils';
+} from './utils.js';
 
 export const passwordSchema = z
   .string()
