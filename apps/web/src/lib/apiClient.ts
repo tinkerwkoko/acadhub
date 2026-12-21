@@ -515,8 +515,11 @@ export interface StudyTimerApiResponse {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledDateWat?: string | null;
   scheduledStartTime: string | null;
   scheduledEndTime: string | null;
+  scheduledStartMinute?: number | null;
+  scheduledEndMinute?: number | null;
   timerMode: StudyTimerModeApi;
   allocatedMinutes: number;
   allocatedSeconds: number;
@@ -1760,6 +1763,7 @@ export function createApiClient(deps: ApiClientDeps) {
     createStudyTimer(payload: {
       courseOfferingId: string;
       name?: string;
+      scheduledDateWat?: string;
       scheduledStartTime?: string;
       scheduledEndTime?: string;
       timerMode?: StudyTimerModeApi;
@@ -1776,6 +1780,7 @@ export function createApiClient(deps: ApiClientDeps) {
       timerId: string,
       payload: {
         name?: string | null;
+        scheduledDateWat?: string | null;
         scheduledStartTime?: string | null;
         scheduledEndTime?: string | null;
         timerMode?: StudyTimerModeApi;
