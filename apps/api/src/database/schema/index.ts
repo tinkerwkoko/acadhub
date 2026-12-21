@@ -23,6 +23,7 @@ import {
   chatThreads,
   coursePodMembers,
   coursePods,
+  podSharedFiles,
   podSharedLinks,
   podSharedMaterials,
   podSharedNotes
@@ -43,6 +44,7 @@ export {
   examTimetableEntries,
   institutions,
   materialKindEnum,
+  podSharedFiles,
   podSharedLinks,
   podSharedMaterials,
   podSharedNotes,
@@ -76,6 +78,7 @@ export const databaseSchema = {
   coursePodMembers,
   chatThreads,
   chatMessages,
+  podSharedFiles,
   podSharedLinks,
   podSharedNotes,
   podSharedMaterials
