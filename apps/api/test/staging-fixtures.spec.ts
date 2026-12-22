@@ -3,11 +3,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_STAGING_PROJECT_REF,
+  FIXTURE_CATALOG,
   FIXTURE_EMAIL_DOMAIN,
   FIXTURE_MARKER,
   FIXTURE_MATCH_REQUESTS,
   FIXTURE_PODS,
   FIXTURE_STUDENTS,
+  FIXTURE_USER_BLOCKS,
   FORBIDDEN_PRODUCTION_PROJECT_REF,
   REQUIRED_CONFIRM_FLAG,
   isFixtureOwnedUser,
@@ -25,7 +27,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
   const prodKey = makeFakeJwt({ ref: FORBIDDEN_PRODUCTION_PROJECT_REF, role: 'service_role' });
 
   it('explicitly rejects the production project reference in projectRef, URL, DATABASE_URL, or service-role JWT', () => {
-    // 1. Production projectRef directly
     const byRef = validateStagingFixtureExecution({
       command: 'seed',
       projectRef: FORBIDDEN_PRODUCTION_PROJECT_REF,
@@ -36,7 +37,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     expect(byRef.ok).toBe(false);
     expect(byRef.code).toBe('PRODUCTION_REF_REJECTED');
 
-    // 2. Production SUPABASE_URL paired with staging flags
     const byUrl = validateStagingFixtureExecution({
       command: 'seed',
       projectRef: ALLOWED_STAGING_PROJECT_REF,
@@ -47,7 +47,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     expect(byUrl.ok).toBe(false);
     expect(byUrl.code).toBe('PRODUCTION_REF_REJECTED');
 
-    // 3. Production service_role JWT paired with staging URL and flags
     const byJwt = validateStagingFixtureExecution({
       command: 'cleanup',
       projectRef: ALLOWED_STAGING_PROJECT_REF,
@@ -58,9 +57,8 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     expect(byJwt.ok).toBe(false);
     expect(byJwt.code).toBe('PRODUCTION_REF_REJECTED');
 
-    // 4. Production DATABASE_URL paired with staging flags
     const byDb = validateStagingFixtureExecution({
-      command: 'seed',
+      command: 'verify',
       projectRef: ALLOWED_STAGING_PROJECT_REF,
       confirmFlag: REQUIRED_CONFIRM_FLAG,
       supabaseUrl: `https://${ALLOWED_STAGING_PROJECT_REF}.supabase.co`,
@@ -99,16 +97,18 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     });
     expect(badCmd.ok).toBe(false);
 
-    const validSeed = validateStagingFixtureExecution({
-      command: 'seed',
-      projectRef: ALLOWED_STAGING_PROJECT_REF,
-      confirmFlag: REQUIRED_CONFIRM_FLAG,
-      supabaseUrl: `https://${ALLOWED_STAGING_PROJECT_REF}.supabase.co`,
-      serviceRoleKey: validStagingKey
-    });
-    expect(validSeed.ok).toBe(true);
-    if (validSeed.ok) {
-      expect(validSeed.projectRef).toBe(ALLOWED_STAGING_PROJECT_REF);
+    for (const cmd of ['seed', 'verify', 'cleanup'] as const) {
+      const valid = validateStagingFixtureExecution({
+        command: cmd,
+        projectRef: ALLOWED_STAGING_PROJECT_REF,
+        confirmFlag: REQUIRED_CONFIRM_FLAG,
+        supabaseUrl: `https://${ALLOWED_STAGING_PROJECT_REF}.supabase.co`,
+        serviceRoleKey: validStagingKey
+      });
+      expect(valid.ok).toBe(true);
+      if (valid.ok) {
+        expect(valid.projectRef).toBe(ALLOWED_STAGING_PROJECT_REF);
+      }
     }
   });
 
@@ -120,7 +120,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
       })
     ).toBe(true);
 
-    // Genuine student email without marker -> never matched
     expect(
       isFixtureOwnedUser({
         email: 'student@acadhub.study',
@@ -128,7 +127,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
       })
     ).toBe(false);
 
-    // Non-fixture domain even with spoofed metadata -> never matched
     expect(
       isFixtureOwnedUser({
         email: 'student@acadhub.study',
@@ -136,7 +134,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
       })
     ).toBe(false);
 
-    // Fixture domain without marker -> never matched
     expect(
       isFixtureOwnedUser({
         email: `someone@${FIXTURE_EMAIL_DOMAIN}`,
@@ -145,22 +142,84 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     ).toBe(false);
   });
 
-  it('satisfies database pod constraints, single-active-pod-per-course rule, and realistic scenario coverage', () => {
-    const studentByKey = new Map(FIXTURE_STUDENTS.map((s) => [s.key, s]));
+  it('covers 12-20 fictional students and every Module 5 matching scenario cleanly', () => {
+    expect(FIXTURE_STUDENTS.length).toBeGreaterThanOrEqual(12);
+    expect(FIXTURE_STUDENTS.length).toBeLessThanOrEqual(20);
 
-    // At least 4 opted-in 300L FT students for matching privacy threshold + at least 1 opted-out + PT students
-    const optedIn300Ft = FIXTURE_STUDENTS.filter(
-      (s) => s.programmeType === 'full_time' && s.academicLevel === '300L' && s.optInMatching
+    const keys = new Set(FIXTURE_STUDENTS.map((s) => s.key));
+    const emails = new Set(FIXTURE_STUDENTS.map((s) => s.email.toLowerCase()));
+    expect(keys.size).toBe(FIXTURE_STUDENTS.length);
+    expect(emails.size).toBe(FIXTURE_STUDENTS.length);
+
+    for (const student of FIXTURE_STUDENTS) {
+      expect(student.email.endsWith(`@${FIXTURE_EMAIL_DOMAIN}`)).toBe(true);
+    }
+
+    // 1. Strong LASU CS 300L FT compatibility cohort (>= 4 opted-in) with varied study preferences
+    const optedInLasuCs300Ft = FIXTURE_STUDENTS.filter(
+      (s) =>
+        s.institutionSlug === 'lasu' &&
+        s.departmentSlug === 'computer-science' &&
+        s.programmeType === 'full_time' &&
+        s.academicLevel === '300L' &&
+        s.optInMatching
     );
-    const optedOut300Ft = FIXTURE_STUDENTS.filter(
-      (s) => s.programmeType === 'full_time' && s.academicLevel === '300L' && !s.optInMatching
+    expect(optedInLasuCs300Ft.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(optedInLasuCs300Ft.map((s) => s.studyStyle)).size).toBe(3);
+    expect(new Set(optedInLasuCs300Ft.map((s) => s.preferredSlot)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(optedInLasuCs300Ft.map((s) => s.studyTier)).size).toBe(4);
+
+    // 2. Excluded profiles: disabled matching + incomplete onboarding
+    const optedOutOnboarded = FIXTURE_STUDENTS.filter(
+      (s) => !s.optInMatching && s.onboardingCompletedSteps === 6
     );
+    const incompleteProfile = FIXTURE_STUDENTS.filter(
+      (s) => !s.optInMatching && s.onboardingCompletedSteps === 0 && s.courseSlugs.length === 0
+    );
+    expect(optedOutOnboarded.length).toBeGreaterThanOrEqual(1);
+    expect(incompleteProfile.length).toBeGreaterThanOrEqual(1);
+
+    // 3. Part-Time isolation & sub-threshold cohort (< 4 opted-in PT peers)
     const ptStudents = FIXTURE_STUDENTS.filter((s) => s.programmeType === 'part_time');
-    expect(optedIn300Ft.length).toBeGreaterThanOrEqual(4);
-    expect(optedOut300Ft.length).toBeGreaterThanOrEqual(1);
     expect(ptStudents.length).toBeGreaterThanOrEqual(2);
+    expect(ptStudents.length).toBeLessThan(4);
 
-    // Check migration 0009 (no user in >1 active pod per course) and pod member capacity trigger
+    // 4. Same institution (LASU), different department
+    const sameInstDiffDept = FIXTURE_STUDENTS.filter(
+      (s) => s.institutionSlug === 'lasu' && s.departmentSlug !== 'computer-science'
+    );
+    expect(sameInstDiffDept.length).toBeGreaterThanOrEqual(1);
+
+    // 5. Different institution (non-pilot fixture institution)
+    const diffInstitution = FIXTURE_STUDENTS.filter((s) => s.institutionSlug !== 'lasu');
+    expect(diffInstitution.length).toBeGreaterThanOrEqual(1);
+    for (const inst of FIXTURE_CATALOG.institutions) {
+      expect(inst.isPilotActive).toBe(false);
+      expect(inst.slug.startsWith('fixture-')).toBe(true);
+    }
+
+    // 6. Limited/no compatible matches across distinct academic levels (100L, 200L, 400L)
+    const levels = new Set(
+      FIXTURE_STUDENTS.filter(
+        (s) => s.institutionSlug === 'lasu' && s.departmentSlug === 'computer-science'
+      ).map((s) => s.academicLevel)
+    );
+    expect(levels.has('100L')).toBe(true);
+    expect(levels.has('200L')).toBe(true);
+    expect(levels.has('300L')).toBe(true);
+    expect(levels.has('400L')).toBe(true);
+
+    // 7. Partner match requests cover pending, accepted (+ DM), declined, expired, plus block
+    const statuses = new Set(FIXTURE_MATCH_REQUESTS.map((r) => r.status));
+    expect(statuses.has('pending')).toBe(true);
+    expect(statuses.has('accepted')).toBe(true);
+    expect(statuses.has('declined')).toBe(true);
+    expect(statuses.has('expired')).toBe(true);
+    expect(FIXTURE_USER_BLOCKS.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('satisfies database pod constraints and single-active-pod-per-course rule', () => {
+    const studentByKey = new Map(FIXTURE_STUDENTS.map((s) => [s.key, s]));
     const activeMembershipKeys = new Set<string>();
     let hasOpenJoinable = false;
     let hasFullPod = false;
@@ -199,12 +258,6 @@ describe('Staging-only Course Pods & Partner Matching fixture safeguards', () =>
     expect(hasCloseToCap).toBe(true);
     expect(hasApprovalRequired).toBe(true);
     expect(hasPartTimePod).toBe(true);
-
-    // Partner match requests cover pending, accepted (+ DM thread), and declined states
-    const statuses = new Set(FIXTURE_MATCH_REQUESTS.map((r) => r.status));
-    expect(statuses.has('pending')).toBe(true);
-    expect(statuses.has('accepted')).toBe(true);
-    expect(statuses.has('declined')).toBe(true);
   });
 
   it('is never invoked automatically by CI, startup scripts, or shared supabase/seed.sql', () => {
