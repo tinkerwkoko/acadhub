@@ -1,12 +1,14 @@
 /**
  * Pure staging-only fixture safeguards and deterministic synthetic dataset definitions
- * for Course Pods and 1-to-1 Partner Matching.
+ * for Course Pods and Module 5 1-to-1 Study Partner Matching.
  *
  * SECURITY INVARIANTS:
  * - Strictly bound to staging/dev Supabase project `lqxesyrmsezglgfmjjoi`.
  * - Explicitly refuses production Supabase project `ishahurxmwjfekoayhxe`.
  * - Never imported by apps/web, apps/api, packages/shared, or deployment workflows.
  * - All synthetic accounts use `.invalid` RFC 2606 addresses and `acadhub_staging_fixture` markers.
+ * - All synthetic catalog records use deterministic `f1700000-0000-4000-8000-0000000009xx` UUIDs
+ *   and `fixture-` slug prefixes so cleanup removes ONLY fixture records.
  */
 
 export const ALLOWED_STAGING_PROJECT_REF = 'lqxesyrmsezglgfmjjoi';
@@ -51,8 +53,8 @@ export function validateStagingFixtureExecution(params) {
     typeof params?.serviceRoleKey === 'string' ? params.serviceRoleKey.trim() : '';
   const databaseUrl = typeof params?.databaseUrl === 'string' ? params.databaseUrl.trim() : '';
 
-  if (command !== 'seed' && command !== 'cleanup') {
-    errors.push('Command must be explicitly set to "seed" or "cleanup".');
+  if (command !== 'seed' && command !== 'cleanup' && command !== 'verify') {
+    errors.push('Command must be explicitly set to "seed", "cleanup", or "verify".');
   }
 
   // 1. Explicit production refusal across EVERY supplied input (fail-closed)
@@ -137,17 +139,142 @@ export function isFixtureOwnedUser(user) {
 }
 
 /**
- * 10 synthetic staging test students covering:
- * - 6 opted-in 300L Full-Time students (exceeding the >= 4 matching cohort threshold)
- * - 1 opted-out 300L Full-Time student (tests matching ineligibility)
- * - 2 opted-in 300L Part-Time students (tests strict FT/PT isolation)
- * - 1 opted-in 200L Full-Time student (tests cross-level diversity)
+ * Deterministic, fixture-namespaced catalog extensions strictly for staging Module 5
+ * cross-department and cross-institution isolation tests.
+ *
+ * - `fixture-unilag` sets `isPilotActive: false` so it never appears in `?pilotOnly=true` onboarding.
+ * - All offerings reference existing `canonical_courses` (`CSC 301`, `CSC 305`, `CSC 307`, `MAT 101`)
+ *   without inventing fake canonical courses.
+ * - Removed cleanly by `cleanup` in reverse dependency order without touching LASU CS records.
+ */
+export const FIXTURE_CATALOG = {
+  institutions: [
+    {
+      id: 'f1700000-0000-4000-8000-000000000901',
+      slug: 'fixture-unilag',
+      name: 'University of Lagos (Staging Fixture)',
+      shortName: 'UNILAG-FIX',
+      isPilotActive: false
+    }
+  ],
+  departments: [
+    {
+      id: 'f1700000-0000-4000-8000-000000000911',
+      institutionSlug: 'lasu',
+      slug: 'fixture-lasu-mathematics',
+      name: 'Mathematics (Staging Fixture)'
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000912',
+      institutionSlug: 'fixture-unilag',
+      slug: 'fixture-unilag-cs',
+      name: 'Computer Science (Staging Fixture)'
+    }
+  ],
+  programmes: [
+    {
+      id: 'f1700000-0000-4000-8000-000000000921',
+      departmentSlug: 'fixture-lasu-mathematics',
+      slug: 'fixture-lasu-math-full-time',
+      name: 'B.Sc. Mathematics (Full-Time, Fixture)',
+      programmeType: 'full_time'
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000922',
+      departmentSlug: 'fixture-unilag-cs',
+      slug: 'fixture-unilag-cs-full-time',
+      name: 'B.Sc. Computer Science (Full-Time, Fixture)',
+      programmeType: 'full_time'
+    }
+  ],
+  courseOfferings: [
+    {
+      id: 'f1700000-0000-4000-8000-000000000931',
+      programmeSlug: 'fixture-lasu-math-full-time',
+      canonicalCourseCode: 'CSC 301',
+      slug: 'fixture-math-csc-301',
+      courseCode: 'CSC 301',
+      title: 'Data Structures & Algorithms (Math Dept Fixture)',
+      academicLevel: '300L',
+      semester: 'first',
+      units: 3
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000932',
+      programmeSlug: 'fixture-lasu-math-full-time',
+      canonicalCourseCode: 'CSC 305',
+      slug: 'fixture-math-csc-305',
+      courseCode: 'CSC 305',
+      title: 'Operating Systems (Math Dept Fixture)',
+      academicLevel: '300L',
+      semester: 'first',
+      units: 3
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000933',
+      programmeSlug: 'fixture-lasu-math-full-time',
+      canonicalCourseCode: 'MAT 101',
+      slug: 'fixture-math-mat-101',
+      courseCode: 'MAT 101',
+      title: 'Algebra & Trigonometry (Math Dept Fixture)',
+      academicLevel: '100L',
+      semester: 'first',
+      units: 3
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000934',
+      programmeSlug: 'fixture-unilag-cs-full-time',
+      canonicalCourseCode: 'CSC 301',
+      slug: 'fixture-unilag-csc-301',
+      courseCode: 'CSC 301',
+      title: 'Data Structures & Algorithms (UNILAG Fixture)',
+      academicLevel: '300L',
+      semester: 'first',
+      units: 3
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000935',
+      programmeSlug: 'fixture-unilag-cs-full-time',
+      canonicalCourseCode: 'CSC 305',
+      slug: 'fixture-unilag-csc-305',
+      courseCode: 'CSC 305',
+      title: 'Operating Systems (UNILAG Fixture)',
+      academicLevel: '300L',
+      semester: 'first',
+      units: 3
+    },
+    {
+      id: 'f1700000-0000-4000-8000-000000000936',
+      programmeSlug: 'fixture-unilag-cs-full-time',
+      canonicalCourseCode: 'CSC 307',
+      slug: 'fixture-unilag-csc-307',
+      courseCode: 'CSC 307',
+      title: 'Database Management Systems (UNILAG Fixture)',
+      academicLevel: '300L',
+      semester: 'second',
+      units: 3
+    }
+  ]
+};
+
+/**
+ * 18 synthetic staging test students covering Course Pods & Module 5 matching scenarios:
+ * - 8 opted-in LASU CS 300L Full-Time students (strong compatibility + contrasting preferences)
+ * - 1 opted-out LASU CS 300L Full-Time student (`femi`, `optInMatching: false`)
+ * - 1 incomplete-onboarding / inactive LASU CS 300L Full-Time student (`tobi`, 0/6 steps, no courses, opted out)
+ * - 3 opted-in LASU CS 300L Part-Time students (`kemi`, `ibrahim`, `sadiq` — FT/PT isolation & <4 privacy threshold)
+ * - 3 single-level LASU CS Full-Time students (`damilola` 100L, `ngozi` 200L, `adaeze` 400L — limited/no compatible course matches)
+ * - 1 same-institution different-department student (`chisom` — LASU Mathematics Fixture, 300L)
+ * - 1 different-institution student (`emeka` — UNILAG Fixture CS, 300L)
  */
 export const FIXTURE_STUDENTS = [
   {
     key: 'tunde',
     email: `fixture.tunde@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Tunde Adebayo',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -155,12 +282,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekday Evenings',
     optInMatching: true,
     studyTier: 'Gold',
+    contactHandle: '@fixture_tunde',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '23:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301', 'csc-305', 'csc-307', 'csc-309', 'csc-311']
   },
   {
     key: 'zainab',
     email: `fixture.zainab@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Zainab Bello',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -168,12 +302,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Early Mornings',
     optInMatching: true,
     studyTier: 'Silver',
+    contactHandle: '@fixture_zainab',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '21:30',
+    quietHoursEnd: '05:30',
     courseSlugs: ['csc-301', 'csc-305', 'csc-307']
   },
   {
     key: 'chidi',
     email: `fixture.chidi@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Chidi Okafor',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -181,12 +322,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekday Evenings',
     optInMatching: true,
     studyTier: 'Bronze',
+    contactHandle: '@fixture_chidi',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301', 'csc-305', 'csc-309', 'csc-311']
   },
   {
     key: 'amara',
     email: `fixture.amara@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Amara Nwosu',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'second',
@@ -194,12 +342,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekend Afternoons',
     optInMatching: true,
     studyTier: 'Silver',
+    contactHandle: '@fixture_amara',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:30',
     courseSlugs: ['csc-301', 'csc-307', 'csc-309']
   },
   {
     key: 'segun',
     email: `fixture.segun@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Segun Ogunleye',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -207,12 +362,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Late Nights',
     optInMatching: true,
     studyTier: 'Bronze',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '01:00',
+    quietHoursEnd: '08:00',
     courseSlugs: ['csc-301', 'csc-305', 'csc-311']
   },
   {
     key: 'hauwa',
     email: `fixture.hauwa@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Hauwa Danjuma',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'second',
@@ -220,12 +382,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekday Evenings',
     optInMatching: true,
     studyTier: 'New',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301', 'csc-305', 'csc-307', 'csc-309']
   },
   {
     key: 'femi',
     email: `fixture.femi@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Femi Ajayi',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -233,12 +402,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Early Mornings',
     optInMatching: false,
     studyTier: 'Bronze',
+    contactHandle: '@fixture_femi_private',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301', 'csc-305']
   },
   {
     key: 'kemi',
     email: `fixture.kemi@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Kemi Alabi',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-part-time',
     programmeType: 'part_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -246,12 +422,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekend Afternoons',
     optInMatching: true,
     studyTier: 'Silver',
+    contactHandle: '@fixture_kemi',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301-pt', 'csc-305-pt', 'csc-307-pt']
   },
   {
     key: 'ibrahim',
     email: `fixture.ibrahim@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Ibrahim Musa',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-part-time',
     programmeType: 'part_time',
     academicLevel: '300L',
     activeSemester: 'first',
@@ -259,12 +442,19 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Weekday Evenings',
     optInMatching: true,
     studyTier: 'Bronze',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:30',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-301-pt', 'csc-305-pt']
   },
   {
     key: 'ngozi',
     email: `fixture.ngozi@${FIXTURE_EMAIL_DOMAIN}`,
     fullName: 'Ngozi Eze',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
     programmeType: 'full_time',
     academicLevel: '200L',
     activeSemester: 'first',
@@ -272,7 +462,172 @@ export const FIXTURE_STUDENTS = [
     preferredSlot: 'Early Mornings',
     optInMatching: true,
     studyTier: 'Bronze',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
     courseSlugs: ['csc-201', 'csc-205', 'csc-212']
+  },
+  // --- Module 5 Matching Expansion (8 additional fictional profiles) ---
+  {
+    key: 'bola',
+    email: `fixture.bola@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Bola Adeyemi',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '300L',
+    activeSemester: 'first',
+    studyStyle: 'mixed',
+    preferredSlot: 'Weekday Evenings',
+    optInMatching: true,
+    studyTier: 'Silver',
+    contactHandle: '@fixture_bola',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: ['csc-301', 'csc-305', 'csc-307']
+  },
+  {
+    key: 'yusuf',
+    email: `fixture.yusuf@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Yusuf Garba',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '300L',
+    activeSemester: 'first',
+    studyStyle: 'quiet',
+    preferredSlot: 'Late Nights',
+    optInMatching: true,
+    studyTier: 'Gold',
+    contactHandle: '@fixture_yusuf',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '01:30',
+    quietHoursEnd: '07:30',
+    courseSlugs: ['csc-301', 'csc-305', 'csc-311']
+  },
+  {
+    key: 'adaeze',
+    email: `fixture.adaeze@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Adaeze Obi',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '400L',
+    activeSemester: 'first',
+    studyStyle: 'discussion',
+    preferredSlot: 'Weekday Evenings',
+    optInMatching: true,
+    studyTier: 'Gold',
+    contactHandle: '@fixture_adaeze',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: ['csc-401', 'csc-405', 'csc-411']
+  },
+  {
+    key: 'damilola',
+    email: `fixture.damilola@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Damilola Balogun',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '100L',
+    activeSemester: 'second',
+    studyStyle: 'mixed',
+    preferredSlot: 'Early Mornings',
+    optInMatching: true,
+    studyTier: 'New',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '21:00',
+    quietHoursEnd: '05:00',
+    courseSlugs: ['csc-101', 'csc-112', 'phy-102']
+  },
+  {
+    key: 'sadiq',
+    email: `fixture.sadiq@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Sadiq Bello',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-part-time',
+    programmeType: 'part_time',
+    academicLevel: '300L',
+    activeSemester: 'second',
+    studyStyle: 'quiet',
+    preferredSlot: 'Weekend Afternoons',
+    optInMatching: true,
+    studyTier: 'Bronze',
+    contactHandle: null,
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: ['csc-301-pt', 'csc-307-pt', 'csc-309-pt']
+  },
+  {
+    key: 'tobi',
+    email: `fixture.tobi@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Tobi Ogunbiyi',
+    institutionSlug: 'lasu',
+    departmentSlug: 'computer-science',
+    programmeSlug: 'lasu-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '300L',
+    activeSemester: 'first',
+    studyStyle: 'mixed',
+    preferredSlot: 'Weekday Evenings',
+    optInMatching: false,
+    studyTier: 'New',
+    contactHandle: '@fixture_tobi_inactive',
+    onboardingCompletedSteps: 0,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: []
+  },
+  {
+    key: 'chisom',
+    email: `fixture.chisom@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Chisom Nwankwo',
+    institutionSlug: 'lasu',
+    departmentSlug: 'fixture-lasu-mathematics',
+    programmeSlug: 'fixture-lasu-math-full-time',
+    programmeType: 'full_time',
+    academicLevel: '300L',
+    activeSemester: 'first',
+    studyStyle: 'mixed',
+    preferredSlot: 'Weekday Evenings',
+    optInMatching: true,
+    studyTier: 'Silver',
+    contactHandle: '@fixture_chisom',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: ['fixture-math-csc-301', 'fixture-math-csc-305']
+  },
+  {
+    key: 'emeka',
+    email: `fixture.emeka@${FIXTURE_EMAIL_DOMAIN}`,
+    fullName: 'Emeka Uche',
+    institutionSlug: 'fixture-unilag',
+    departmentSlug: 'fixture-unilag-cs',
+    programmeSlug: 'fixture-unilag-cs-full-time',
+    programmeType: 'full_time',
+    academicLevel: '300L',
+    activeSemester: 'first',
+    studyStyle: 'mixed',
+    preferredSlot: 'Weekday Evenings',
+    optInMatching: true,
+    studyTier: 'Gold',
+    contactHandle: '@fixture_emeka',
+    onboardingCompletedSteps: 6,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:00',
+    courseSlugs: ['fixture-unilag-csc-301', 'fixture-unilag-csc-305', 'fixture-unilag-csc-307']
   }
 ];
 
@@ -431,7 +786,7 @@ export const FIXTURE_PODS = [
 
 /**
  * Representative 1-to-1 Partner Matching fixture records exercising
- * pending, accepted (+ partner_dm thread/messages), declined, and blocked states.
+ * pending, accepted (+ partner_dm thread/messages), declined, expired, and blocked states.
  */
 export const FIXTURE_MATCH_REQUESTS = [
   {
@@ -470,6 +825,15 @@ export const FIXTURE_MATCH_REQUESTS = [
     courseSlug: 'csc-305',
     status: 'declined',
     introNote: 'Late-night CSC 305 concurrency drills?'
+  },
+  {
+    id: 'f1700000-0000-4000-8000-000000000404',
+    requesterKey: 'bola',
+    recipientKey: 'yusuf',
+    courseSlug: 'csc-301',
+    status: 'expired',
+    expiredDaysAgo: 2,
+    introNote: 'Interested in weekly CSC 301 complexity and tree drills?'
   }
 ];
 
