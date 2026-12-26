@@ -84,6 +84,8 @@ export interface StudentProfileApiResponse {
   studyStyle: StudyStyle | null;
   preferredSlot: string | null;
   optInMatching: boolean;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
   contactHandle: string | null;
   studyTier: StudyTierApi;
   onboardingCompletedSteps: number;
@@ -106,6 +108,8 @@ export interface UpdateProfileApiPayload {
   studyStyle?: StudyStyle | null;
   preferredSlot?: string | null;
   optInMatching?: boolean;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
   contactHandle?: string | null;
   ndpaAnalyticsConsent?: boolean;
   quietHoursStart?: string;
@@ -125,6 +129,177 @@ export interface CompleteOnboardingApiPayload {
 }
 
 export type PodScope = 'mine' | 'discover';
+
+export type MatchingScope = 'all' | 'programme' | 'institution';
+export type CompatibilityTier = 'high' | 'good' | 'partial';
+export type PartnerRequestStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'cancelled'
+  | 'expired'
+  | 'unmatched';
+
+export interface MatchingPreferencesApiResponse {
+  optInMatching: boolean;
+  studyStyle: StudyStyle;
+  preferredSlot: string;
+  matchingCrossInstitution: boolean;
+  matchingPreferredCourses: string[];
+  contactHandle: string | null;
+  onboardingComplete: boolean;
+}
+
+export interface UpdateMatchingPreferencesApiPayload {
+  optInMatching?: boolean;
+  studyStyle?: StudyStyle;
+  preferredSlot?: string;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
+  contactHandle?: string | null;
+}
+
+export interface PartnerSuggestionItem {
+  candidateId: string;
+  displayName: string;
+  firstName: string;
+  initials: string;
+  institutionName: string | null;
+  institutionShortName: string | null;
+  departmentName: string | null;
+  programmeType: ProgrammeType | null;
+  academicLevel: string | null;
+  activeSemester: AcademicSemester | null;
+  studyStyle: StudyStyle | null;
+  preferredSlot: string | null;
+  studyTier: StudyTierApi;
+  sameInstitution: boolean;
+  sameDepartment: boolean;
+  sameProgramme: boolean;
+  sharedCourses: string[];
+  preferredCourseMatches: string[];
+  compatibilityTier: CompatibilityTier;
+  compatibilityLabel: string;
+  compatibilityReasons: string[];
+}
+
+export interface PartnerSuggestionsApiResponse {
+  matchingEnabled: boolean;
+  onboardingComplete: boolean;
+  scope: MatchingScope;
+  totalCandidates: number;
+  hasMore: boolean;
+  items: PartnerSuggestionItem[];
+}
+
+export interface PartnerPersonSummary {
+  userId: string;
+  displayName: string;
+  firstName: string;
+  initials: string;
+  institutionShortName: string | null;
+  departmentName: string | null;
+  programmeType: ProgrammeType | null;
+  academicLevel: string | null;
+  studyStyle: StudyStyle | null;
+  preferredSlot: string | null;
+  studyTier: StudyTierApi;
+  contactHandle: string | null;
+}
+
+export interface PartnerLatestMessagePreview {
+  id: string;
+  bodyPreview: string;
+  senderFirstName: string;
+  isMine: boolean;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface PartnerRequestItem {
+  id: string;
+  direction: 'incoming' | 'outgoing';
+  status: PartnerRequestStatus;
+  introNote: string | null;
+  courseOfferingId: string | null;
+  courseCode: string | null;
+  threadId: string | null;
+  expiresAt: string;
+  respondedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  partner: PartnerPersonSummary;
+  latestMessage?: PartnerLatestMessagePreview | null;
+}
+
+export interface PartnerRequestsOverviewApiResponse {
+  incoming: PartnerRequestItem[];
+  outgoing: PartnerRequestItem[];
+  partners: PartnerRequestItem[];
+  history: PartnerRequestItem[];
+}
+
+export interface AcceptPartnerRequestApiResponse {
+  requestId: string;
+  status: 'accepted';
+  threadId: string;
+}
+
+export interface BlockedUserItem {
+  blockedUserId: string;
+  displayName: string;
+  initials: string;
+  institutionShortName: string | null;
+  academicLevel: string | null;
+  blockedAt: string;
+}
+
+export interface PartnerDmThreadSummary {
+  threadId: string;
+  matchRequestId: string;
+  courseCode: string | null;
+  partner: PartnerPersonSummary;
+  latestMessage: PartnerLatestMessagePreview | null;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
+export interface PartnerDmMessageReplyPreview {
+  id: string;
+  senderFirstName: string;
+  bodyPreview: string;
+  isDeleted: boolean;
+}
+
+export interface PartnerDmMessageItem {
+  id: string;
+  threadId: string;
+  senderId: string;
+  senderFirstName: string;
+  senderDisplayName: string;
+  senderInitials: string;
+  isMine: boolean;
+  body: string | null;
+  isDeleted: boolean;
+  editedAt: string | null;
+  deletedAt: string | null;
+  replyToMessageId: string | null;
+  replyTo: PartnerDmMessageReplyPreview | null;
+  clientMutationId: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface PartnerDmMessagesPageResponse {
+  threadId: string;
+  matchRequestId: string;
+  partner: PartnerPersonSummary;
+  items: PartnerDmMessageItem[];
+  hasMoreOlder: boolean;
+  hasMoreNewer: boolean;
+  nextBeforeCursor: { createdAt: string; id: string } | null;
+}
 export type PodJoinPolicy = 'open' | 'approval_required';
 export type PodStatus = 'active' | 'inactive';
 export type PodMemberRole = 'leader' | 'member';
@@ -2165,6 +2340,226 @@ export function createApiClient(deps: ApiClientDeps) {
         },
         signal
       });
+    },
+
+    // --- Module 5: 1-to-1 Study Partner Matching & Partner DMs ---
+
+    fetchMatchingSuggestions(
+      query: {
+        scope?: MatchingScope;
+        courseCode?: string;
+        studyStyle?: StudyStyle;
+        limit?: number;
+        offset?: number;
+        signal?: AbortSignal;
+      } = {}
+    ): Promise<PartnerSuggestionsApiResponse> {
+      return request<PartnerSuggestionsApiResponse>('/api/v1/matching/suggestions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          scope: query.scope,
+          courseCode: query.courseCode,
+          studyStyle: query.studyStyle,
+          limit: query.limit,
+          offset: query.offset
+        },
+        signal: query.signal
+      });
+    },
+
+    fetchMatchingPreferences(signal?: AbortSignal): Promise<MatchingPreferencesApiResponse> {
+      return request<MatchingPreferencesApiResponse>('/api/v1/matching/preferences', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    updateMatchingPreferences(
+      payload: UpdateMatchingPreferencesApiPayload
+    ): Promise<MatchingPreferencesApiResponse> {
+      return request<MatchingPreferencesApiResponse>('/api/v1/matching/preferences', {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchPartnerRequests(signal?: AbortSignal): Promise<PartnerRequestsOverviewApiResponse> {
+      return request<PartnerRequestsOverviewApiResponse>('/api/v1/matching/requests', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createPartnerRequest(payload: {
+      recipientId: string;
+      courseOfferingId?: string | null;
+      introNote?: string | null;
+    }): Promise<PartnerRequestItem> {
+      return request<PartnerRequestItem>('/api/v1/matching/requests', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    acceptPartnerRequest(requestId: string): Promise<AcceptPartnerRequestApiResponse> {
+      return request<AcceptPartnerRequestApiResponse>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/accept`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    declinePartnerRequest(requestId: string): Promise<{ requestId: string; status: 'declined' }> {
+      return request<{ requestId: string; status: 'declined' }>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/decline`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    cancelPartnerRequest(requestId: string): Promise<{ requestId: string; status: 'cancelled' }> {
+      return request<{ requestId: string; status: 'cancelled' }>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/cancel`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    removeStudyPartner(requestId: string): Promise<{ requestId: string; status: 'unmatched' }> {
+      return request<{ requestId: string; status: 'unmatched' }>(
+        `/api/v1/matching/partners/${encodeURIComponent(requestId)}/remove`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    async fetchBlockedUsers(signal?: AbortSignal): Promise<BlockedUserItem[]> {
+      const res = await request<{ items: BlockedUserItem[] }>('/api/v1/matching/blocks', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    blockPartnerUser(
+      blockedUserId: string
+    ): Promise<{ blockedUserId: string; revokedRequests: number }> {
+      return request<{ blockedUserId: string; revokedRequests: number }>(
+        '/api/v1/matching/blocks',
+        {
+          method: 'POST',
+          auth: true,
+          body: { blockedUserId }
+        }
+      );
+    },
+
+    unblockPartnerUser(
+      blockedUserId: string
+    ): Promise<{ blockedUserId: string; unblocked: boolean }> {
+      return request<{ blockedUserId: string; unblocked: boolean }>(
+        `/api/v1/matching/blocks/${encodeURIComponent(blockedUserId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPartnerThreads(signal?: AbortSignal): Promise<PartnerDmThreadSummary[]> {
+      const res = await request<{ items: PartnerDmThreadSummary[] }>('/api/v1/matching/threads', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    fetchPartnerDmMessages(
+      threadId: string,
+      params?: {
+        limit?: number;
+        beforeCreatedAt?: string;
+        beforeId?: string;
+        afterCreatedAt?: string;
+        afterId?: string;
+        aroundMessageId?: string;
+        signal?: AbortSignal;
+      }
+    ): Promise<PartnerDmMessagesPageResponse> {
+      return request<PartnerDmMessagesPageResponse>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages`,
+        {
+          method: 'GET',
+          auth: true,
+          query: {
+            limit: params?.limit,
+            beforeCreatedAt: params?.beforeCreatedAt,
+            beforeId: params?.beforeId,
+            afterCreatedAt: params?.afterCreatedAt,
+            afterId: params?.afterId,
+            aroundMessageId: params?.aroundMessageId
+          },
+          signal: params?.signal
+        }
+      );
+    },
+
+    sendPartnerDmMessage(
+      threadId: string,
+      payload: {
+        body: string;
+        replyToMessageId?: string | null;
+        clientMutationId?: string;
+      }
+    ): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    editPartnerDmMessage(
+      threadId: string,
+      messageId: string,
+      payload: { body: string }
+    ): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePartnerDmMessage(threadId: string, messageId: string): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
     }
   };
 }
