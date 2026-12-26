@@ -149,29 +149,25 @@ Frontend integration happens progressively alongside each backend module. A modu
   - `<LibraryMaterialViewerModal>`, `<PodFileViewerModal>` (PDF, image, text + full-screen mode), `<WatermarkedPdfReader>`, genuine user-scoped IndexedDB offline caching with 60-day TTL and online reconciliation, and pod-restricted file uploads.
 - **Deferred to Module 7:** Moderated student material contribution uploads (`material_contributions`) and admin publishing dashboard remain deferred per [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md).
 
-### Module 4: Course Pod Group Messaging — **IN PROGRESS (Priority 4)**
+### Module 4: Course Pod Group Messaging — **COMPLETED (Verified on Staging)**
 - **Purpose:** Deliver a complete, responsive, member-only Course Pod group messaging experience (`kind = 'pod'`) with text messaging, private voice notes, image attachments, cross-window quoted-message navigation, and sender-only edit/delete — strictly separate from 1-to-1 partner DMs.
-- **Database migration (`0015_pod_messaging_attachments_edit_delete.sql`, staging only):**
-  - Extends `public.chat_messages` with `'image'` kind, `edited_at`, `deleted_at` (soft-delete tombstone preserving quoted replies), `client_mutation_id` (concurrency-safe deduplication), pagination index, immutable column guard, and sender-only `UPDATE` RLS/grant.
-  - Adds `public.chat_message_attachments` for private R2 pod-scoped images (up to 4/message, max 5 MB each) and voice notes (max 5 MB, 300s) with strict pod-membership RLS and immutable ownership guards.
-- **Backend & Worker scope (`/api/v1/pods/:podId/messages*`):**
-  - Extended `GET/POST /api/v1/pods/:podId/messages` (cursor pagination, `aroundMessageId` with `hasMoreOlder`/`hasMoreNewer`, `clientMutationId` deduplication, attachment linking, cross-pod quote/attachment rejection).
-  - `PATCH/DELETE /api/v1/pods/:podId/messages/:messageId` (sender-only edit/soft-delete with R2 cleanup).
-  - `POST/DELETE /api/v1/pods/:podId/messages/media*` and `GET /api/v1/pods/:podId/messages/media/:attachmentId/stream` (magic-byte validated image/audio uploads & Range-capable membership-checked streaming).
-  - Cloudflare Worker `/api/media/*` extended for private `pods/{podId}/messages/{uuid}.*` image and audio objects.
-- **Frontend work:** Redesigned responsive AcadHub `<PodMessageComposer>`, `<PodConversationPanel>`, `<PodAudioPlayer>`, `<PodImageThumbnail>` + `<PodImageLightboxModal>`, touch-friendly message actions, live `MessagesPage.tsx` Pod inbox (replacing fake seedData chats and simulated voice notes), and Active/Archived `My Pods` filter in `PodsPartnersPage.tsx`.
-- **Status note:** Remains **IN PROGRESS** until CI and live staging acceptance verification pass.
+- **Delivered backend, Worker & frontend (PRs #53 & #54 — merged in `staging` at `fc35f51`):**
+  - Migration `0015_pod_messaging_attachments_edit_delete.sql` applied on `acadhub-dev`.
+  - Complete `/api/v1/pods/:podId/messages*` text, image, and voice-note endpoints with cursor pagination, `aroundMessageId` quote jump, `clientMutationId` idempotency, and sender-only edit/soft-delete.
+  - Responsive AcadHub `<PodMessageComposer>`, `<PodConversationPanel>`, `<PodAudioPlayer>`, `<PodImageLightboxModal>`, live `MessagesPage.tsx` Pod inbox with latest previews/timestamps/unread dots, and Active/Archived `My Pods` filter.
 
-### Module 5: One-to-One Study Partner Matching — **UPCOMING (Priority 5)**
+### Module 5: One-to-One Study Partner Matching & Partner DMs — **IN PROGRESS (Priority 5)**
 - **Purpose:** Private 1-to-1 study partner discovery, explicit request/accept workflow, blocking/unmatching, and private `partner_dm` threads — strictly separate from Course Pods.
-- **Existing frontend:** `PodsPartnersPage.tsx` (1-to-1 section), `DashboardPage.tsx`, `MessagesPage.tsx`.
-- **Existing DB tables:** `partner_match_requests`, `user_blocks`, `chat_threads`.
-- **Backend scope:**
-  - `GET /api/v1/matching/suggestions` (deterministic compatibility scoring on shared courses, programme/level, study style, preferred slot, verified `study_tier`; cohort privacy threshold >= 4 opted-in peers; never leak email/contact before mutual acceptance).
-  - `GET/POST /api/v1/matching/requests`, `POST /api/v1/matching/requests/:id/{accept,decline,unmatch}` (7-day expiry; accepting atomically creates `chat_threads` with `kind = 'partner_dm'`), `POST/DELETE /api/v1/matching/blocks`.
-  - Retire legacy `supabase/functions/match-partners` Edge Function after verification.
-- **Essential:** Opt-in controls, privacy threshold, deterministic scoring, request lifecycle + 7-day expiry, blocking/unmatching, atomic partner DM creation.
-- **Optional:** Scheduled expiry cleanup job, mutual contact-handle reveal, advanced scoring.
+- **Database migration (`0016_partner_matching_and_dms.sql`, staging `acadhub-dev` only):**
+  - Adds `matching_cross_institution` and `matching_preferred_courses` on `public.profiles` plus matching pool index.
+  - Hardens `public.partner_match_requests` with `responded_at`, `updated_at`, concurrency-safe active-pair uniqueness (`uq_partner_match_active_pair`), and lazy `pending -> expired` transitions.
+  - Tightens `private.can_access_chat_thread` and `private.is_accepted_match_participant` so unmatching OR blocking immediately revokes Partner DM read/write access while preserving historical rows.
+  - Adds least-privilege `SECURITY DEFINER` helpers (`get_partner_matching_candidates`, `get_partner_directory_profiles`, `validate_partner_request_target`, `accept_partner_match_request`, `block_partner_user`).
+- **Backend scope (`MatchingModule`, `/api/v1/matching/*`):**
+  - Deterministic compatibility scoring (`rankPartnerCandidates`) prioritizing shared courses, preferred focus courses, same programme/department/institution, academic level, study style, preferred slot, and `study_tier`, with cross-institution support when mutually opted in.
+  - Complete request lifecycle (`GET/POST /requests`, `/accept`, `/decline`, `/cancel`, `/partners/:requestId/remove`, `/blocks`), preferences (`GET/PATCH /preferences`), and dedicated Partner DM endpoints (`GET /threads`, `GET/POST /threads/:threadId/messages`, `PATCH/DELETE /threads/:threadId/messages/:messageId`).
+- **Frontend work:** Integrated `<StudyPartnersSection>` (Discover, Requests, My Partners, Preferences + Blocks) on `PodsPartnersPage.tsx`, `<PartnerConversationPanel>` & live `1-to-1 DMs` tab in `MessagesPage.tsx`, and live 1-to-1 Partner summary card on `DashboardPage.tsx`.
+- **Status note:** Remains **IN PROGRESS** until CI and live staging acceptance pass (and legacy `match-partners` Edge Function retirement is confirmed).
 
 ### Module 6: Shared Course Bank, Topic Notes and Practice Quizzes — **UPCOMING (Priority 6)**
 - **Purpose:** Provide shared, course-grounded topic notes and a multi-question practice quiz bank amortized across all students in the same canonical course.
@@ -215,8 +211,8 @@ Frontend integration happens progressively alongside each backend module. A modu
 | 1 | Courses, topics and exam timetable | **Completed** (verified on staging) |
 | 2 | Study timers, sessions and analytics | **Completed** (verified on staging; PRs #46, #51) |
 | 3 | Course materials and protected library (R2) | **Completed** (verified on staging; PRs #43, #47–#49, #52) |
-| 4 | Course Pod group messaging | **In Progress** |
-| 5 | One-to-one study partner matching & DMs | Upcoming |
+| 4 | Course Pod group messaging | **Completed** (verified on staging; PRs #53, #54) |
+| 5 | One-to-one study partner matching & DMs | **In Progress** |
 | 6 | Shared course bank, notes and quizzes | Upcoming |
 | 7 | Administration, moderation, account lifecycle & post-pilot billing | Deferred / Upcoming |
 
@@ -268,4 +264,4 @@ Production (`main`, `https://acadhub.study`, Supabase `ishahurxmwjfekoayhxe`, pr
 
 ## 9. Immediate Next Action
 
-Complete CI verification and live staging acceptance for **Module 4: Course Pod Group Messaging**, then proceed to **Module 5: 1-to-1 Study Partner Matching & Partner DMs** (strictly separate from Course Pods).
+Complete CI verification and live staging acceptance for **Module 5: 1-to-1 Study Partner Matching & Partner DMs**, then proceed to **Module 6: Shared Course Bank, Topic Notes & Practice Quizzes**.

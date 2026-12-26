@@ -5,7 +5,11 @@ import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { DashboardWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
-import { isApiConfigured } from '../../lib/apiClient';
+import {
+  apiClient,
+  isApiConfigured,
+  type PartnerSuggestionItem
+} from '../../lib/apiClient';
 import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
 import {
   filterUpcomingExams,
@@ -69,13 +73,43 @@ export function DashboardPage() {
     liveStudyAnalytics,
     refreshWorkspaceData,
     syncLiveExams,
-    partners,
     savedFiles,
-    completeMatchingOnboarding,
-    togglePartnerRequest
+    completeMatchingOnboarding
   } = useSession();
 
   const [examModalOpen, setExamModalOpen] = useState(false);
+  const [topPartnerSuggestion, setTopPartnerSuggestion] = useState<PartnerSuggestionItem | null>(
+    null
+  );
+  const [activePartnerCount, setActivePartnerCount] = useState(0);
+  const [incomingRequestCount, setIncomingRequestCount] = useState(0);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isApiConfigured || !profile.id) {
+      setTopPartnerSuggestion(null);
+      setActivePartnerCount(0);
+      setIncomingRequestCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    Promise.all([
+      apiClient.fetchPartnerRequests(controller.signal),
+      profile.matchingOptIn
+        ? apiClient.fetchMatchingSuggestions({ limit: 1, signal: controller.signal })
+        : Promise.resolve(null)
+    ])
+      .then(([reqs, sug]) => {
+        if (controller.signal.aborted) return;
+        setActivePartnerCount(reqs.partners.length);
+        setIncomingRequestCount(reqs.incoming.length);
+        setTopPartnerSuggestion(sug?.items?.[0] ?? null);
+      })
+      .catch(() => {
+        // Non-blocking dashboard summary widget
+      });
+
+    return () => controller.abort();
+  }, [isAuthenticated, profile.id, profile.matchingOptIn]);
 
   const loadingMode = resolveDashboardLoadingMode({
     isApiConfigured,
@@ -253,7 +287,6 @@ export function DashboardPage() {
   );
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
   const hasActivity = enrolledCourses.length > 0 || totalSessionsCount > 0 || livePods.length > 0;
-  const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
   const academicContextLabel = formatDashboardAcademicContext(profile);
 
   return (
@@ -694,58 +727,79 @@ export function DashboardPage() {
 
           <div className="lg:col-span-5 card-float p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-base font-bold text-ink">1-to-1 Study Partner</h3>
-              <p className="text-xs text-slateWarm mt-0.5 mb-4">
-                Private matching based on shared courses, schedule overlap, and study grit.
-              </p>
-              {suggestedPartner ? (
-                <div className="p-4 rounded-2xl bg-body flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold">
-                      {suggestedPartner.initials}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold">{suggestedPartner.name}</p>
-                      <p className="text-xs text-slateWarm">{suggestedPartner.sharedCourses}</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white text-[11px] font-semibold">
-                    {suggestedPartner.tier}
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-ink">1-to-1 Study Partner</h3>
+                {activePartnerCount > 0 ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                    {activePartnerCount} {activePartnerCount === 1 ? 'partner' : 'partners'}
                   </span>
+                ) : null}
+              </div>
+              <p className="text-xs text-slateWarm mt-0.5 mb-4">
+                Private matching based on shared courses, study style, and schedule overlap.
+              </p>
+              {incomingRequestCount > 0 ? (
+                <div className="p-4 rounded-2xl bg-wineSoft/75 border border-wine/20 text-xs text-ink leading-relaxed">
+                  You have <strong>{incomingRequestCount}</strong> incoming study partner{' '}
+                  {incomingRequestCount === 1 ? 'request' : 'requests'} waiting for review.
+                </div>
+              ) : topPartnerSuggestion ? (
+                <div className="p-4 rounded-2xl bg-body space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold shrink-0">
+                        {topPartnerSuggestion.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-ink truncate">
+                          {topPartnerSuggestion.displayName}
+                        </p>
+                        <p className="text-xs text-slateWarm truncate">
+                          {topPartnerSuggestion.sharedCourses.slice(0, 3).join(', ') ||
+                            topPartnerSuggestion.compatibilityLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white text-[11px] font-semibold shrink-0">
+                      {topPartnerSuggestion.studyTier}
+                    </span>
+                  </div>
+                  {topPartnerSuggestion.compatibilityReasons[0] ? (
+                    <p className="text-[11px] text-slateWarm">
+                      {topPartnerSuggestion.compatibilityReasons[0]}
+                    </p>
+                  ) : null}
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-body text-xs text-slateWarm leading-relaxed">
                   {profile.matchingOptIn
-                    ? 'You are opted in. Suggestions appear automatically once at least 4 classmates in your programme join the matching pool.'
-                    : 'Opt into partner matching above whenever you want private 1-to-1 classmate suggestions.'}
+                    ? activePartnerCount > 0
+                      ? 'Your accepted study partners are ready in 1-to-1 Messages.'
+                      : 'You are opted in. Open Study Partners to browse compatible students or adjust preferences.'
+                    : 'Opt into partner matching above whenever you want private 1-to-1 study partner suggestions.'}
                 </div>
               )}
             </div>
-            {suggestedPartner ? (
-              <button
-                type="button"
-                onClick={() => togglePartnerRequest(suggestedPartner.id)}
-                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                  suggestedPartner.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
-                }`}
-              >
-                {suggestedPartner.requested ? (
-                  <>
-                    <span>Request Sent</span>
-                    <Check size={13} aria-hidden="true" />
-                  </>
-                ) : (
-                  'Send 1-to-1 Request'
-                )}
-              </button>
-            ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
               <Link
-                to="/app/pods-partners"
-                className="mt-4 w-full py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+                to="/app/pods-partners#study-partners"
+                className="flex-1 py-3 px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
               >
-                Open Pods &amp; Partners
+                {incomingRequestCount > 0
+                  ? 'Review Requests'
+                  : topPartnerSuggestion
+                    ? 'Explore Study Partners'
+                    : 'Open Study Partners'}
               </Link>
-            )}
+              {activePartnerCount > 0 ? (
+                <Link
+                  to="/app/messages?tab=partner"
+                  className="py-3 px-4 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+                >
+                  1-to-1 DMs
+                </Link>
+              ) : null}
+            </div>
           </div>
         </div>
       </section>

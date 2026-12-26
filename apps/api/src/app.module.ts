@@ -8,6 +8,7 @@ import { CoursesModule } from './modules/courses/courses.module';
 import { ExamsModule } from './modules/exams/exams.module';
 import { HealthModule } from './modules/health/health.module';
 import { LibraryModule } from './modules/library/library.module';
+import { MatchingModule } from './modules/matching/matching.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { StudyModule } from './modules/study/study.module';
@@ -26,6 +27,7 @@ export class AppModule {
         CoursesModule,
         ExamsModule,
         LibraryModule,
+        MatchingModule,
         ProfileModule,
         PodsModule,
         StudyModule
