@@ -11,9 +11,11 @@ import {
   Eye,
   FileText,
   HardDrive,
+  History,
   Lock,
   Pencil,
   Plus,
+  Search,
   StickyNote,
   Trash2,
   Users,
@@ -23,6 +25,7 @@ import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialView
 import { MarkdownNoteEditor, MarkdownNotePreview } from '../../components/MarkdownNoteEditor';
 import { CourseDetailSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
+import { VERIFICATION_LABELS } from './CourseSuggestionsPanel';
 import { PracticeQuizPanel } from '../quizzes/PracticeQuizPanel';
 import { useSession } from '../../context/SessionContext';
 import {
@@ -30,6 +33,7 @@ import {
   apiClient,
   isApiConfigured,
   type CourseDetailResponse,
+  type CourseHistoryEntry,
   type CourseTopicItem,
   type LibraryMaterialItem,
   type LibraryNoteItem
@@ -91,7 +95,11 @@ export function CourseDetailPage() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editNoteTitle, setEditNoteTitle] = useState('');
   const [editNoteContent, setEditNoteContent] = useState('');
+  const [editNoteTopicId, setEditNoteTopicId] = useState<string>('');
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
+  const [noteSearchQuery, setNoteSearchQuery] = useState('');
+  const [materialsTopicFilter, setMaterialsTopicFilter] = useState('all');
+  const [courseHistory, setCourseHistory] = useState<CourseHistoryEntry[]>([]);
 
   const [subTab, setSubTab] = useState<'topics' | 'materials' | 'quizzes'>(() => {
     const t = searchParams.get('tab');
@@ -256,11 +264,13 @@ export function CourseDetailPage() {
 
     Promise.all([
       apiClient.fetchCourseDetail(courseSlug, controller.signal),
-      apiClient.fetchLibraryOverview(controller.signal).catch(() => null)
+      apiClient.fetchLibraryOverview(controller.signal).catch(() => null),
+      apiClient.fetchCourseHistory(courseSlug, controller.signal).catch(() => null)
     ])
-      .then(([detail, libraryOverview]) => {
+      .then(([detail, libraryOverview, historyRes]) => {
         if (controller.signal.aborted) return;
         setCourse(detail);
+        setCourseHistory(historyRes?.items ?? []);
         if (detail.isEnrolled) {
           syncCourseTopicProgress(detail.slug, detail.progress);
         }
@@ -306,21 +316,37 @@ export function CourseDetailPage() {
     return () => controller.abort();
   }, [authLoading, isAuthenticated, profile.id, courseSlug, reloadTick, syncCourseTopicProgress]);
 
+  const filteredCourseNotes = useMemo(() => {
+    const needle = noteSearchQuery.trim().toLowerCase();
+    if (!needle) return topicNotes;
+    return topicNotes.filter((note) =>
+      `${note.title} ${note.content} ${note.topicTitle ?? 'general'}`.toLowerCase().includes(needle)
+    );
+  }, [topicNotes, noteSearchQuery]);
+
   const notesByTopicId = useMemo(() => {
     const map = new Map<string, LibraryNoteItem[]>();
-    for (const note of topicNotes) {
+    for (const note of filteredCourseNotes) {
       if (!note.topicId) continue;
       const list = map.get(note.topicId) ?? [];
       list.push(note);
       map.set(note.topicId, list);
     }
     return map;
-  }, [topicNotes]);
+  }, [filteredCourseNotes]);
 
   const generalCourseNotes = useMemo(
-    () => topicNotes.filter((note) => note.topicId === null),
-    [topicNotes]
+    () => filteredCourseNotes.filter((note) => note.topicId === null),
+    [filteredCourseNotes]
   );
+
+  const filteredPublishedMaterials = useMemo(() => {
+    if (materialsTopicFilter === 'all') return publishedMaterials;
+    if (materialsTopicFilter === 'unassigned') {
+      return publishedMaterials.filter((m) => !m.topicId);
+    }
+    return publishedMaterials.filter((m) => m.topicId === materialsTopicFilter);
+  }, [publishedMaterials, materialsTopicFilter]);
 
   const handleEnrollHere = useCallback(async () => {
     if (!course || enrolling) return;
@@ -474,6 +500,7 @@ export function CourseDetailPage() {
     setEditingNoteId(note.id);
     setEditNoteTitle(note.title);
     setEditNoteContent(note.content);
+    setEditNoteTopicId(note.topicId ?? '');
     setNoteFormError(null);
   };
 
@@ -491,7 +518,8 @@ export function CourseDetailPage() {
     try {
       const updated = await apiClient.updateTopicNote(noteId, {
         title: validated.title,
-        content: validated.content
+        content: validated.content,
+        topicId: editNoteTopicId ? editNoteTopicId : null
       });
       setTopicNotes((prev) => prev.map((item) => (item.id === noteId ? updated : item)));
       setEditingNoteId(null);
@@ -712,6 +740,24 @@ export function CourseDetailPage() {
                 />
               </div>
 
+              {topicNotes.length > 0 ? (
+                <div className="relative">
+                  <Search
+                    size={13}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-stoneWarm pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={noteSearchQuery}
+                    onChange={(e) => setNoteSearchQuery(e.target.value)}
+                    placeholder={`Search your saved notes in ${course.courseCode}...`}
+                    aria-label={`Search notes in ${course.courseCode}`}
+                    className="w-full pl-8 pr-3 py-2 rounded-full bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                  />
+                </div>
+              ) : null}
+
               {course.topics.length > 0 ? (
                 <div className="space-y-3 text-xs">
                   {course.topics.map((topic) => {
@@ -851,6 +897,27 @@ export function CourseDetailPage() {
                                             maxLength={140}
                                             className="w-full px-3 py-2 rounded-lg bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                                           />
+                                          <div>
+                                            <label
+                                              htmlFor={`edit-topic-note-topic-${note.id}`}
+                                              className="block text-[11px] font-semibold text-slateWarm mb-1"
+                                            >
+                                              Linked topic
+                                            </label>
+                                            <select
+                                              id={`edit-topic-note-topic-${note.id}`}
+                                              value={editNoteTopicId}
+                                              onChange={(e) => setEditNoteTopicId(e.target.value)}
+                                              className="w-full px-3 py-2 rounded-lg bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                                            >
+                                              <option value="">General course note (no topic)</option>
+                                              {course.topics.map((t) => (
+                                                <option key={t.id} value={t.id}>
+                                                  {String(t.sortOrder).padStart(2, '0')}. {t.title}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </div>
                                           <MarkdownNoteEditor
                                             id={`edit-topic-note-content-${note.id}`}
                                             rows={4}
@@ -1074,6 +1141,27 @@ export function CourseDetailPage() {
                               maxLength={140}
                               className="w-full px-3 py-2 rounded-lg bg-white border border-divider text-xs text-ink"
                             />
+                            <div>
+                              <label
+                                htmlFor={`edit-general-note-topic-${note.id}`}
+                                className="block text-[11px] font-semibold text-slateWarm mb-1"
+                              >
+                                Assign to syllabus topic
+                              </label>
+                              <select
+                                id={`edit-general-note-topic-${note.id}`}
+                                value={editNoteTopicId}
+                                onChange={(e) => setEditNoteTopicId(e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg bg-white border border-divider text-xs text-ink"
+                              >
+                                <option value="">General course note (no topic)</option>
+                                {course.topics.map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {String(t.sortOrder).padStart(2, '0')}. {t.title}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                             <MarkdownNoteEditor
                               rows={4}
                               value={editNoteContent}
@@ -1166,10 +1254,74 @@ export function CourseDetailPage() {
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
+                  <dt className="text-slateWarm">Catalogue Status</dt>
+                  <dd>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        VERIFICATION_LABELS[course.verificationStatus ?? 'curated'].className
+                      }`}
+                    >
+                      {VERIFICATION_LABELS[course.verificationStatus ?? 'curated'].label}
+                    </span>
+                  </dd>
+                </div>
+                {course.academicSession ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slateWarm">Session</dt>
+                    <dd className="font-semibold text-ink">{course.academicSession}</dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-2">
                   <dt className="text-slateWarm">Saved Personal Notes</dt>
                   <dd className="font-semibold text-ink">{topicNotes.length}</dd>
                 </div>
               </dl>
+            </div>
+
+            {/* Academic Session History & Provenance */}
+            <div className="card-float p-6 space-y-3" data-testid="course-session-history">
+              <div className="flex items-center gap-2">
+                <History size={14} className="text-wine" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-ink">Academic Session History</h2>
+              </div>
+              {courseHistory.length > 0 ? (
+                <ul className="space-y-2.5 text-xs">
+                  {courseHistory.map((entry) => {
+                    const badge = VERIFICATION_LABELS[entry.verificationStatus];
+                    return (
+                      <li
+                        key={entry.id}
+                        className="p-3 rounded-xl bg-body border border-divider/60 space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="font-mono font-bold text-ink">
+                            {entry.academicSession}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-ink break-words">
+                          {entry.courseCode} · {entry.title}
+                        </p>
+                        <p className="text-[11px] text-stoneWarm">
+                          {entry.academicLevel} ·{' '}
+                          {entry.semester === 'second' ? 'Second' : 'First'} Sem · {entry.units}{' '}
+                          {entry.units === 1 ? 'unit' : 'units'}
+                          {entry.sourceName ? ` · ${entry.sourceName}` : ''}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-slateWarm leading-relaxed">
+                  Current session record ({course.academicSession ?? '2025/2026'}) is active. Prior
+                  session snapshots remain preserved whenever curriculum updates occur.
+                </p>
+              )}
             </div>
 
             <div className="card-float p-6 space-y-2.5">
@@ -1208,6 +1360,31 @@ export function CourseDetailPage() {
                 <span>My Offline Library</span>
               </Link>
             </div>
+
+            {course.isEnrolled && publishedMaterials.length > 0 && course.topics.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="course-materials-topic-filter"
+                  className="text-xs font-semibold text-ink"
+                >
+                  Filter by topic:
+                </label>
+                <select
+                  id="course-materials-topic-filter"
+                  value={materialsTopicFilter}
+                  onChange={(e) => setMaterialsTopicFilter(e.target.value)}
+                  className="w-full sm:w-auto max-w-full px-3 py-1.5 rounded-full bg-body border border-divider text-xs text-ink"
+                >
+                  <option value="all">All topics ({publishedMaterials.length})</option>
+                  <option value="unassigned">General course materials</option>
+                  {course.topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {String(t.sortOrder).padStart(2, '0')}. {t.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
             {!course.isEnrolled ? (
               <div className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -1270,7 +1447,7 @@ export function CourseDetailPage() {
                   );
                 })}
 
-                {publishedMaterials
+                {filteredPublishedMaterials
                   .filter((m) => !offlineCopies.some((c) => c.materialId === m.id))
                   .map((material) => {
                     const isSaving = savingOfflineId === material.id;
@@ -1279,7 +1456,7 @@ export function CourseDetailPage() {
                         key={material.id}
                         className="p-4 rounded-2xl bg-body flex flex-wrap items-center justify-between gap-3 text-xs"
                       >
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-slateWarm font-semibold">
                               {material.kind === 'past_question'
@@ -1291,11 +1468,21 @@ export function CourseDetailPage() {
                             {material.academicSession ? (
                               <span className="text-stoneWarm">{material.academicSession}</span>
                             ) : null}
+                            {material.topicTitle ? (
+                              <span className="px-2 py-0.5 rounded-full bg-oat text-ink font-medium">
+                                {material.topicTitle}
+                              </span>
+                            ) : null}
                             <span className="text-stoneWarm">
                               {formatBytesReadable(material.fileSizeBytes)}
                             </span>
                           </div>
-                          <p className="text-sm font-bold text-ink truncate">{material.title}</p>
+                          <p className="text-sm font-bold text-ink break-words">{material.title}</p>
+                          {material.uploaderDisplayName ? (
+                            <p className="text-[11px] text-stoneWarm">
+                              Shared by {material.uploaderDisplayName}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {material.canView ? (

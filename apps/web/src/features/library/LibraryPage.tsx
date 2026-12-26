@@ -28,6 +28,7 @@ import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
   isApiConfigured,
+  type CourseTopicItem,
   type LibraryBookmarkItem,
   type LibraryMaterialItem,
   type LibraryNoteItem
@@ -57,6 +58,7 @@ import {
 
 const FILTER_TABS: ReadonlyArray<{ key: LibraryFilterKey; label: string }> = [
   { key: 'all', label: 'All' },
+  { key: 'course_bank', label: 'Course Bank' },
   { key: 'past_question', label: 'Past Papers' },
   { key: 'topic_note', label: 'Topic Notes' },
   { key: 'bookmarked', label: 'Bookmarked' },
@@ -77,8 +79,13 @@ export function LibraryPage() {
   const [filter, setFilter] = useState<LibraryFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [courseFilterSlug, setCourseFilterSlug] = useState('all');
+  const [topicFilterId, setTopicFilterId] = useState('all');
+  const [topicsByCourseSlug, setTopicsByCourseSlug] = useState<Record<string, CourseTopicItem[]>>(
+    {}
+  );
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteCourseId, setNewNoteCourseId] = useState('');
+  const [newNoteTopicId, setNewNoteTopicId] = useState('');
   const [newNoteTitle, setNewNoteTitle] = useState('');
   const [newNoteContent, setNewNoteContent] = useState('');
   const [newNoteError, setNewNoteError] = useState<string | null>(null);
@@ -115,6 +122,7 @@ export function LibraryPage() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
+  const [editTopicId, setEditTopicId] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -355,19 +363,94 @@ export function LibraryPage() {
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [enrolledCoursesWithProgress, materials, notes]);
 
+  const ensureCourseTopicsLoaded = useCallback(
+    (courseSlug: string) => {
+      if (!courseSlug || !isApiConfigured || topicsByCourseSlug[courseSlug]) return;
+      void apiClient
+        .fetchCourseDetail(courseSlug)
+        .then((res) => {
+          setTopicsByCourseSlug((prev) => ({ ...prev, [courseSlug]: res.topics }));
+        })
+        .catch(() => {
+          // Non-blocking topic list fetch
+        });
+    },
+    [topicsByCourseSlug]
+  );
+
+  useEffect(() => {
+    if (courseFilterSlug !== 'all') {
+      ensureCourseTopicsLoaded(courseFilterSlug);
+    }
+  }, [courseFilterSlug, ensureCourseTopicsLoaded]);
+
+  useEffect(() => {
+    if (!newNoteOpen || !newNoteCourseId) return;
+    const match = availableCourseFilters.find((c) => c.canonicalCourseId === newNoteCourseId);
+    if (match) {
+      ensureCourseTopicsLoaded(match.slug);
+    }
+  }, [newNoteOpen, newNoteCourseId, availableCourseFilters, ensureCourseTopicsLoaded]);
+
+  const availableTopicFilters = useMemo(() => {
+    const map = new Map<string, { id: string; label: string }>();
+    if (courseFilterSlug !== 'all' && topicsByCourseSlug[courseFilterSlug]) {
+      for (const t of topicsByCourseSlug[courseFilterSlug] ?? []) {
+        map.set(t.id, { id: t.id, label: `${String(t.sortOrder).padStart(2, '0')}. ${t.title}` });
+      }
+    }
+    for (const m of materials) {
+      if (
+        m.topicId &&
+        m.topicTitle &&
+        (courseFilterSlug === 'all' || m.courseSlug === courseFilterSlug) &&
+        !map.has(m.topicId)
+      ) {
+        map.set(m.topicId, { id: m.topicId, label: `${m.courseCode} · ${m.topicTitle}` });
+      }
+    }
+    for (const n of notes) {
+      if (
+        n.topicId &&
+        n.topicTitle &&
+        (courseFilterSlug === 'all' || n.courseSlug === courseFilterSlug) &&
+        !map.has(n.topicId)
+      ) {
+        map.set(n.topicId, { id: n.topicId, label: `${n.courseCode} · ${n.topicTitle}` });
+      }
+    }
+    for (const b of bookmarks) {
+      if (
+        (courseFilterSlug === 'all' || b.courseSlug === courseFilterSlug) &&
+        !map.has(b.topicId)
+      ) {
+        map.set(b.topicId, { id: b.topicId, label: `${b.courseCode} · ${b.topicTitle}` });
+      }
+    }
+    return Array.from(map.values());
+  }, [courseFilterSlug, topicsByCourseSlug, materials, notes, bookmarks]);
+
+  const hasActiveSearchOrFilters =
+    searchQuery.trim().length > 0 || courseFilterSlug !== 'all' || topicFilterId !== 'all';
+
   const filteredShelfInputs = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     const matchCourse = (slug?: string | null) =>
       courseFilterSlug === 'all' || (slug ?? '').toLowerCase() === courseFilterSlug.toLowerCase();
+    const matchTopic = (tId?: string | null) =>
+      topicFilterId === 'all' ||
+      (topicFilterId === 'unassigned' ? !tId : tId === topicFilterId);
 
     return {
       offlineRecords: offlineRecords.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (topicFilterId !== 'all') return false;
         if (!needle) return true;
         return `${item.title} ${item.courseCode}`.toLowerCase().includes(needle);
       }),
       materials: materials.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.title} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''} ${item.academicSession ?? ''} ${item.uploaderDisplayName ?? ''}`
           .toLowerCase()
@@ -375,6 +458,7 @@ export function LibraryPage() {
       }),
       notes: notes.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.title} ${item.content} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''}`
           .toLowerCase()
@@ -382,13 +466,14 @@ export function LibraryPage() {
       }),
       bookmarks: bookmarks.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.topicTitle} ${item.courseCode} ${item.courseTitle}`
           .toLowerCase()
           .includes(needle);
       })
     };
-  }, [offlineRecords, materials, notes, bookmarks, searchQuery, courseFilterSlug]);
+  }, [offlineRecords, materials, notes, bookmarks, searchQuery, courseFilterSlug, topicFilterId]);
 
   const shelf = useMemo(
     () =>
@@ -400,6 +485,12 @@ export function LibraryPage() {
         bookmarks: filteredShelfInputs.bookmarks
       }),
     [filter, filteredShelfInputs]
+  );
+
+  const newNoteCourseSlug = useMemo(
+    () =>
+      availableCourseFilters.find((c) => c.canonicalCourseId === newNoteCourseId)?.slug ?? '',
+    [availableCourseFilters, newNoteCourseId]
   );
 
   const handleCreateLibraryNote = async (e: React.FormEvent) => {
@@ -420,13 +511,14 @@ export function LibraryPage() {
     try {
       const created = await apiClient.createTopicNote({
         canonicalCourseId: targetCourseId,
-        topicId: null,
+        topicId: newNoteTopicId ? newNoteTopicId : null,
         title: validated.title,
         content: validated.content
       });
       setNotes((prev) => [created, ...prev]);
       setNewNoteTitle('');
       setNewNoteContent('');
+      setNewNoteTopicId('');
       setNewNoteOpen(false);
       showToast('Saved private note to My Library');
     } catch (err) {
@@ -487,7 +579,11 @@ export function LibraryPage() {
     setEditingNoteId(note.id);
     setEditTitle(note.title);
     setEditContent(note.content);
+    setEditTopicId(note.topicId ?? '');
     setEditError(null);
+    if (note.courseSlug) {
+      ensureCourseTopicsLoaded(note.courseSlug);
+    }
   };
 
   const handleSaveNoteEdit = async (e: React.FormEvent, noteId: string) => {
@@ -504,7 +600,8 @@ export function LibraryPage() {
     try {
       const updated = await apiClient.updateTopicNote(noteId, {
         title: validated.title,
-        content: validated.content
+        content: validated.content,
+        topicId: editTopicId ? editTopicId : null
       });
       setNotes((prev) => prev.map((item) => (item.id === noteId ? updated : item)));
       setEditingNoteId(null);
@@ -650,9 +747,12 @@ export function LibraryPage() {
             {availableCourseFilters.length > 0 ? (
               <select
                 value={courseFilterSlug}
-                onChange={(e) => setCourseFilterSlug(e.target.value)}
+                onChange={(e) => {
+                  setCourseFilterSlug(e.target.value);
+                  setTopicFilterId('all');
+                }}
                 aria-label="Filter library by course"
-                className="px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+                className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
               >
                 <option value="all">All courses</option>
                 {availableCourseFilters.map((c) => (
@@ -662,6 +762,21 @@ export function LibraryPage() {
                 ))}
               </select>
             ) : null}
+
+            <select
+              value={topicFilterId}
+              onChange={(e) => setTopicFilterId(e.target.value)}
+              aria-label="Filter library by topic"
+              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+            >
+              <option value="all">All topics</option>
+              <option value="unassigned">General course items (no topic)</option>
+              {availableTopicFilters.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
 
             {availableCourseFilters.length > 0 ? (
               <button
@@ -694,7 +809,7 @@ export function LibraryPage() {
                 <span>Private to your account · never shared automatically</span>
               </span>
             </div>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="lib-new-note-course" className="block text-[11px] font-semibold text-ink mb-1">
                   Course
@@ -702,12 +817,33 @@ export function LibraryPage() {
                 <select
                   id="lib-new-note-course"
                   value={newNoteCourseId}
-                  onChange={(e) => setNewNoteCourseId(e.target.value)}
+                  onChange={(e) => {
+                    setNewNoteCourseId(e.target.value);
+                    setNewNoteTopicId('');
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-white border border-divider text-xs text-ink"
                 >
                   {availableCourseFilters.map((c) => (
                     <option key={c.canonicalCourseId} value={c.canonicalCourseId}>
                       {c.code} · {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="lib-new-note-topic" className="block text-[11px] font-semibold text-ink mb-1">
+                  Topic (optional)
+                </label>
+                <select
+                  id="lib-new-note-topic"
+                  value={newNoteTopicId}
+                  onChange={(e) => setNewNoteTopicId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-divider text-xs text-ink"
+                >
+                  <option value="">General course note (no topic)</option>
+                  {(topicsByCourseSlug[newNoteCourseSlug] ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {String(t.sortOrder).padStart(2, '0')}. {t.title}
                     </option>
                   ))}
                 </select>
@@ -1062,6 +1198,27 @@ export function LibraryPage() {
                           </div>
                           <div>
                             <label
+                              htmlFor={`library-note-topic-${note.id}`}
+                              className="block text-xs font-semibold text-ink mb-1"
+                            >
+                              Assigned Topic
+                            </label>
+                            <select
+                              id={`library-note-topic-${note.id}`}
+                              value={editTopicId}
+                              onChange={(e) => setEditTopicId(e.target.value)}
+                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                            >
+                              <option value="">General course note (no topic)</option>
+                              {(topicsByCourseSlug[note.courseSlug] ?? []).map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {String(t.sortOrder).padStart(2, '0')}. {t.title}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label
                               htmlFor={`library-note-content-${note.id}`}
                               className="block text-xs font-semibold text-ink mb-1"
                             >
@@ -1211,18 +1368,40 @@ export function LibraryPage() {
               </section>
             ) : null}
           </div>
+        ) : hasActiveSearchOrFilters ? (
+          <div className="p-8 rounded-2xl bg-body text-center space-y-3" data-testid="library-empty-search">
+            <p className="text-sm font-bold text-ink">No matching resources found</p>
+            <p className="text-xs text-slateWarm max-w-md mx-auto leading-relaxed">
+              Nothing in your Course Bank or personal notes matched
+              {searchQuery.trim() ? ` "${searchQuery.trim()}"` : ' your selected filters'}. Try
+              broadening your search or clearing the course and topic filters.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setCourseFilterSlug('all');
+                setTopicFilterId('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            >
+              Clear search &amp; filters
+            </button>
+          </div>
         ) : (
           <div className="p-8 rounded-2xl bg-body text-center space-y-3">
             <p className="text-sm font-bold text-ink">
-              {filter === 'past_question'
-                ? 'No past papers available in your library yet'
-                : filter === 'topic_note'
-                  ? 'No personal topic notes yet'
-                  : filter === 'bookmarked'
-                    ? 'No bookmarked topics yet'
-                    : filter === 'saved_offline'
-                      ? 'No offline files saved on this device'
-                      : 'Your library is empty'}
+              {filter === 'course_bank'
+                ? 'No published Course Bank materials available yet'
+                : filter === 'past_question'
+                  ? 'No past papers available in your library yet'
+                  : filter === 'topic_note'
+                    ? 'No personal topic notes yet'
+                    : filter === 'bookmarked'
+                      ? 'No bookmarked topics yet'
+                      : filter === 'saved_offline'
+                        ? 'No offline files saved on this device'
+                        : 'Your library is empty'}
             </p>
             <p className="text-xs text-slateWarm max-w-md mx-auto leading-relaxed">
               {filter === 'past_question'

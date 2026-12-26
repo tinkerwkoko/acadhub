@@ -124,6 +124,12 @@ export function OnboardingPage() {
     Map<string, CourseSuggestionItem>
   >(() => new Map());
   const [suggestionReasonText, setSuggestionReasonText] = useState<string | null>(null);
+  const [proposalOpen, setProposalOpen] = useState(false);
+  const [proposalCode, setProposalCode] = useState('');
+  const [proposalTitle, setProposalTitle] = useState('');
+  const [proposalUnits, setProposalUnits] = useState(3);
+  const [proposalSubmitting, setProposalSubmitting] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
 
   // Submission state with duplicate-submit guard
   const submittingRef = useRef(false);
@@ -296,6 +302,7 @@ export function OnboardingPage() {
       .fetchCourseSuggestions({
         programmeId: selection.programmeId,
         academicLevel: selection.academicLevel,
+        semester: selection.activeSemester,
         signal: controller.signal
       })
       .then((res) => {
@@ -312,7 +319,62 @@ export function OnboardingPage() {
       });
 
     return () => controller.abort();
-  }, [selection.programmeId, selection.academicLevel, offeringsReloadKey]);
+  }, [selection.programmeId, selection.academicLevel, selection.activeSemester, offeringsReloadKey]);
+
+  const handleProposeMissingCourse = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (proposalSubmitting || !selection.programmeId) return;
+      const code = proposalCode.trim();
+      const title = proposalTitle.trim();
+      if (code.length < 3 || title.length < 3) {
+        setProposalError('Enter both a valid course code (e.g. CSC 315) and course title.');
+        return;
+      }
+      setProposalSubmitting(true);
+      setProposalError(null);
+      try {
+        const res = await apiClient.proposeCourse({
+          programmeId: selection.programmeId,
+          courseCode: code,
+          title,
+          academicLevel: selection.academicLevel,
+          semester: selection.activeSemester,
+          units: proposalUnits
+        });
+        setProposalCode('');
+        setProposalTitle('');
+        setProposalOpen(false);
+        dirtyRef.current.courses = true;
+        setSelection((prev) => ({
+          ...prev,
+          selectedOfferingIds: Array.from(
+            new Set([...prev.selectedOfferingIds, res.courseOfferingId])
+          )
+        }));
+        setOfferingsReloadKey((k) => k + 1);
+        showToast(
+          res.wasReused
+            ? `Added existing course ${res.courseCode}`
+            : `Added ${res.courseCode} as a student-proposed course`
+        );
+      } catch (err) {
+        setProposalError(formatApiErrorForUi(err).error);
+      } finally {
+        setProposalSubmitting(false);
+      }
+    },
+    [
+      proposalSubmitting,
+      selection.programmeId,
+      selection.academicLevel,
+      selection.activeSemester,
+      proposalCode,
+      proposalTitle,
+      proposalUnits,
+      showToast
+    ]
+  );
 
   const orderedOfferings = useMemo(
     () => sortOnboardingOfferings(offerings, selection.activeSemester),
@@ -677,20 +739,116 @@ export function OnboardingPage() {
 
         {step === 2 ? (
           <div className="space-y-6">
-            <div>
-              <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
-                Pick your {selection.academicLevel} courses
-              </h1>
-              <p className="mt-1.5 text-sm text-slateWarm">
-                {suggestionReasonText ??
-                  `Based on courses selected by other ${selection.academicLevel} ${
-                    departments.find((d) => d.id === selection.departmentId)?.name ??
-                    'Computer Science'
-                  } students.`}{' '}
-                ({selection.activeSemester === 'first' ? 'First Semester' : 'Second Semester'} listed
-                first — you can add or drop courses anytime.)
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-ink">
+                  Pick your {selection.academicLevel} courses
+                </h1>
+                <p className="mt-1.5 text-sm text-slateWarm">
+                  {suggestionReasonText ??
+                    `Based on courses selected by other ${selection.academicLevel} ${
+                      departments.find((d) => d.id === selection.departmentId)?.name ??
+                      'Computer Science'
+                    } students.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProposalError(null);
+                  setProposalOpen((prev) => !prev);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer shrink-0"
+              >
+                {proposalOpen ? 'Close form' : '+ Add missing course'}
+              </button>
             </div>
+
+            {proposalOpen ? (
+              <form
+                onSubmit={(e) => void handleProposeMissingCourse(e)}
+                className="p-4 rounded-2xl bg-body border border-stoneWarm/20 space-y-3"
+              >
+                <div>
+                  <h2 className="text-sm font-semibold text-ink">Add a missing course</h2>
+                  <p className="text-xs text-slateWarm mt-0.5">
+                    Missing a course from this semester? Submit it here — it will be tagged{' '}
+                    <strong className="text-ink">Student Proposed</strong> (never Official) and
+                    reused automatically if classmates also select it.
+                  </p>
+                </div>
+                {proposalError ? (
+                  <p role="alert" className="text-xs font-semibold text-wine">
+                    {proposalError}
+                  </p>
+                ) : null}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="onb-prop-code" className="block text-[11px] font-semibold text-ink mb-1">
+                      Course code
+                    </label>
+                    <input
+                      id="onb-prop-code"
+                      type="text"
+                      required
+                      maxLength={24}
+                      value={proposalCode}
+                      onChange={(e) => setProposalCode(e.target.value)}
+                      placeholder="e.g. CSC 315"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-stoneWarm/25 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="onb-prop-title" className="block text-[11px] font-semibold text-ink mb-1">
+                      Course title
+                    </label>
+                    <input
+                      id="onb-prop-title"
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={proposalTitle}
+                      onChange={(e) => setProposalTitle(e.target.value)}
+                      placeholder="e.g. Compiler Construction"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-stoneWarm/25 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="onb-prop-units" className="block text-[11px] font-semibold text-ink mb-1">
+                      Units
+                    </label>
+                    <select
+                      id="onb-prop-units"
+                      value={proposalUnits}
+                      onChange={(e) => setProposalUnits(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-stoneWarm/25 text-xs text-ink"
+                    >
+                      {[1, 2, 3, 4, 5, 6].map((u) => (
+                        <option key={u} value={u}>
+                          {u} {u === 1 ? 'unit' : 'units'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProposalOpen(false)}
+                    className="px-4 py-1.5 rounded-full bg-white border border-stoneWarm/25 text-xs font-semibold text-slateWarm cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={proposalSubmitting}
+                    className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {proposalSubmitting ? 'Saving...' : 'Add course'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
 
             {offerings.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -783,12 +941,18 @@ export function OnboardingPage() {
                         picked ? 'bg-wineSoft/70' : 'bg-body hover:bg-oatSoft'
                       }`}
                     >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-xs font-bold text-wine">
                             {offering.courseCode}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-slateWarm">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              picked
+                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                : 'bg-white text-slateWarm border border-stoneWarm/20'
+                            }`}
+                          >
                             {picked ? 'Confirmed' : 'Likely'}
                           </span>
                           {isActiveSemester ? (
@@ -800,26 +964,33 @@ export function OnboardingPage() {
                             <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
                               Student Proposed
                             </span>
-                          ) : null}
-                        </div>
-                        <p className="text-sm font-bold text-ink">{offering.title}</p>
-                        <p className="text-xs text-slateWarm">
-                          {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
-                          {offering.academicLevel} ·{' '}
-                          {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
-                          {suggestionMeta?.isMostStudentsTaking && suggestionMeta.mostStudentsLabel ? (
-                            <span className="ml-2 font-semibold text-wine">
-                              · {suggestionMeta.mostStudentsLabel}
+                          ) : suggestionMeta?.verificationStatus === 'official' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                              Official
                             </span>
                           ) : null}
-                        </p>
+                        </div>
+                        <p className="mt-0.5 text-sm font-bold text-ink break-words">{offering.title}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slateWarm">
+                          <span>
+                            {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
+                            {offering.academicLevel} ·{' '}
+                            {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
+                          </span>
+                          {suggestionMeta?.isMostStudentsTaking && suggestionMeta.mostStudentsLabel ? (
+                            <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                              {suggestionMeta.mostStudentsLabel}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                       <span
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
+                        aria-label={picked ? `Remove ${offering.courseCode}` : `Add ${offering.courseCode}`}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
                           picked ? 'bg-wine text-white' : 'bg-white text-ink shadow-sm'
                         }`}
                       >
-                        {picked ? 'Added ✓' : '+ Add'}
+                        {picked ? '✓' : '+'}
                       </span>
                     </button>
                   );

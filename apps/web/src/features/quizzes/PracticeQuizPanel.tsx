@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   ClipboardCheck,
   Flag,
   HelpCircle,
+  Lock,
   Play,
   RefreshCw,
   RotateCcw,
@@ -57,12 +59,15 @@ export function PracticeQuizPanel({
   topics = [],
   showToast
 }: PracticeQuizPanelProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [quizzes, setQuizzes] = useState<PracticeQuizSummaryItem[]>([]);
   const [progress, setProgress] = useState<QuizProgressApiResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
   const [error, setError] = useState<string | null>(null);
+  const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>('all');
   const [selectedTopicFilter, setSelectedTopicFilter] = useState<string>('all');
   const [reloadTick, setReloadTick] = useState(0);
+  const restoredAttemptParamRef = useRef<string | null>(null);
 
   // Active quiz detail / runner / review state
   const [activeDetail, setActiveDetail] = useState<PracticeQuizDetailApiResponse | null>(null);
@@ -93,7 +98,7 @@ export function PracticeQuizPanel({
 
     Promise.all([
       apiClient.fetchQuizzes({
-        courseSlug,
+        courseSlug: courseSlug ?? (selectedCourseFilter !== 'all' ? selectedCourseFilter : undefined),
         canonicalCourseId,
         topicId: selectedTopicFilter !== 'all' ? selectedTopicFilter : undefined,
         signal: controller.signal
@@ -116,7 +121,52 @@ export function PracticeQuizPanel({
       });
 
     return () => controller.abort();
-  }, [courseSlug, canonicalCourseId, selectedTopicFilter, reloadTick]);
+  }, [courseSlug, selectedCourseFilter, canonicalCourseId, selectedTopicFilter, reloadTick]);
+
+  // Automatically restore a submitted attempt review when refreshing the page with ?attempt=<id>
+  useEffect(() => {
+    const attemptParam = searchParams.get('attempt');
+    if (!isApiConfigured || !attemptParam || restoredAttemptParamRef.current === attemptParam) {
+      return;
+    }
+    restoredAttemptParamRef.current = attemptParam;
+    setDetailLoading(true);
+    apiClient
+      .fetchQuizAttempt(attemptParam)
+      .then((detail) => {
+        if (detail.status === 'submitted') {
+          setReviewedAttempt(detail);
+          setActiveAttemptId(null);
+        }
+      })
+      .catch(() => {
+        // Ignore stale attempt parameter
+      })
+      .finally(() => setDetailLoading(false));
+  }, [searchParams]);
+
+  const availableCourses = useMemo(() => {
+    const map = new Map<string, { slug: string; label: string }>();
+    for (const q of quizzes) {
+      if (!map.has(q.courseSlug)) {
+        map.set(q.courseSlug, { slug: q.courseSlug, label: `${q.courseCode} · ${q.courseTitle}` });
+      }
+    }
+    return Array.from(map.values());
+  }, [quizzes]);
+
+  const availableTopicOptions = useMemo(() => {
+    if (topics.length > 0) {
+      return topics.map((t) => ({ id: t.id, label: `${t.sortOrder}. ${t.title}` }));
+    }
+    const map = new Map<string, { id: string; label: string }>();
+    for (const q of quizzes) {
+      if (q.topicId && q.topicTitle && !map.has(q.topicId)) {
+        map.set(q.topicId, { id: q.topicId, label: `${q.courseCode} · ${q.topicTitle}` });
+      }
+    }
+    return Array.from(map.values());
+  }, [topics, quizzes]);
 
   const progressCopy = useMemo(() => formatQuizProgressSummary(progress), [progress]);
 
@@ -207,6 +257,15 @@ export function PracticeQuizPanel({
       setReviewedAttempt(graded);
       setActiveAttemptId(null);
       setReviewStep(false);
+      restoredAttemptParamRef.current = graded.attemptId;
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('attempt', graded.attemptId);
+          return next;
+        },
+        { replace: true }
+      );
       setReloadTick((t) => t + 1);
       showToast?.(
         `Submitted! You scored ${graded.score ?? 0}/${graded.totalQuestions} (${graded.percentage ?? 0}%).`
@@ -229,6 +288,15 @@ export function PracticeQuizPanel({
         const detail = await apiClient.fetchQuizAttempt(attemptId);
         setReviewedAttempt(detail);
         setActiveAttemptId(null);
+        restoredAttemptParamRef.current = detail.attemptId;
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.set('attempt', detail.attemptId);
+            return next;
+          },
+          { replace: true }
+        );
       } catch (err) {
         const msg = formatApiErrorForUi(err).error;
         setError(msg);
@@ -259,6 +327,17 @@ export function PracticeQuizPanel({
     setActiveAttemptId(null);
     setReviewedAttempt(null);
     setReviewStep(false);
+    restoredAttemptParamRef.current = null;
+    if (searchParams.has('attempt')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('attempt');
+          return next;
+        },
+        { replace: true }
+      );
+    }
   };
 
   if (!isApiConfigured) {
@@ -291,8 +370,12 @@ export function PracticeQuizPanel({
               {reviewedAttempt.quizTitle}
             </h2>
             {reviewedAttempt.submittedAt ? (
-              <p className="mt-1 text-xs text-stoneWarm">
-                Submitted {formatShortDate(reviewedAttempt.submittedAt)} · Attempt locked
+              <p className="mt-1 text-xs text-stoneWarm inline-flex items-center gap-1.5 flex-wrap">
+                <Lock className="w-3 h-3 text-wine shrink-0" />
+                <span>
+                  Submitted {formatShortDate(reviewedAttempt.submittedAt)} · Attempt locked
+                  (read-only, cannot be edited)
+                </span>
               </p>
             ) : null}
           </div>
@@ -725,11 +808,11 @@ export function PracticeQuizPanel({
       {progress && progress.topicPerformance.length > 0 ? (
         <div className="card-float p-4 space-y-2.5">
           <p className="text-xs font-semibold text-ink">Topic accuracy (server-verified)</p>
-          <div className="grid sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {progress.topicPerformance.slice(0, 6).map((tp) => (
               <div
                 key={tp.topicId}
-                className="p-3 rounded-xl bg-body flex items-center justify-between gap-2 text-xs"
+                className="p-3 rounded-xl bg-body flex items-center justify-between gap-2 text-xs min-w-0"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-ink truncate">{tp.topicTitle}</p>
@@ -742,27 +825,54 @@ export function PracticeQuizPanel({
             ))}
           </div>
         </div>
+      ) : progress && progress.totalSubmittedAttempts > 0 ? (
+        <p className="text-[11px] text-stoneWarm px-1">
+          Topic-level accuracy appears once you answer at least 2 questions in a topic.
+        </p>
       ) : null}
 
-      {/* Optional topic filter inside CourseDetailPage */}
-      {topics.length > 0 ? (
-        <div className="flex items-center gap-2 flex-wrap">
-          <label htmlFor="quiz-topic-filter" className="text-xs font-semibold text-ink">
-            Filter by topic:
-          </label>
-          <select
-            id="quiz-topic-filter"
-            value={selectedTopicFilter}
-            onChange={(e) => setSelectedTopicFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-full bg-white border border-stoneWarm/25 text-xs text-ink"
-          >
-            <option value="all">All topics</option>
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.sortOrder}. {t.title}
-              </option>
-            ))}
-          </select>
+      {/* Course & Topic Filters */}
+      {(!courseSlug && availableCourses.length > 1) || availableTopicOptions.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!courseSlug && availableCourses.length > 1 ? (
+            <select
+              aria-label="Filter quizzes by course"
+              value={selectedCourseFilter}
+              onChange={(e) => {
+                setSelectedCourseFilter(e.target.value);
+                setSelectedTopicFilter('all');
+              }}
+              className="w-full sm:w-auto max-w-full px-3 py-1.5 rounded-full bg-white border border-stoneWarm/25 text-xs text-ink"
+            >
+              <option value="all">All courses</option>
+              {availableCourses.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {availableTopicOptions.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <label htmlFor="quiz-topic-filter" className="text-xs font-semibold text-ink">
+                Topic:
+              </label>
+              <select
+                id="quiz-topic-filter"
+                value={selectedTopicFilter}
+                onChange={(e) => setSelectedTopicFilter(e.target.value)}
+                className="w-full sm:w-auto max-w-full px-3 py-1.5 rounded-full bg-white border border-stoneWarm/25 text-xs text-ink"
+              >
+                <option value="all">All topics</option>
+                {availableTopicOptions.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

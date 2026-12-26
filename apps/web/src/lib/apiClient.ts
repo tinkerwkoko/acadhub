@@ -440,6 +440,9 @@ export interface CourseDetailResponse {
   isEnrolled: boolean;
   isSuggestedWeekOne: boolean;
   isOfficialReleased: boolean;
+  academicSession?: string;
+  verificationStatus?: CourseVerificationStatus;
+  sourceName?: string | null;
   topics: CourseTopicItem[];
   progress: CourseTopicProgressSummary;
 }
@@ -595,6 +598,7 @@ export interface ConfirmCoursesApiResponse {
 }
 
 export interface ProposeCourseApiPayload {
+  programmeId?: string;
   courseCode: string;
   title: string;
   academicLevel: AcademicLevel;

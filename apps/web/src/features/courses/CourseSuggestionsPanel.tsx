@@ -20,7 +20,7 @@ export interface CourseSuggestionsPanelProps {
   showToast?: (message: string) => void;
 }
 
-const VERIFICATION_LABELS: Record<
+export const VERIFICATION_LABELS: Record<
   CourseVerificationStatus,
   { label: string; className: string }
 > = {
@@ -51,6 +51,7 @@ export function CourseSuggestionsPanel({
   const [error, setError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
+  const [removingOfferingId, setRemovingOfferingId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   // Add missing course proposal form
@@ -115,7 +116,6 @@ export function CourseSuggestionsPanel({
   const visibleItems = useMemo(() => {
     const items = data?.items ?? [];
     if (!compact) return items;
-    // In Dashboard compact view, prioritize unconfirmed "Likely" suggestions first
     return [...items]
       .sort((a, b) => Number(a.isConfirmedByMe) - Number(b.isConfirmedByMe))
       .slice(0, 6);
@@ -128,18 +128,47 @@ export function CourseSuggestionsPanel({
       .map((item) => item.courseOfferingId);
   }, [data, selectedIds]);
 
-  const toggleSelect = useCallback((item: CourseSuggestionItem) => {
-    if (item.isConfirmedByMe) return;
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.courseOfferingId)) {
-        next.delete(item.courseOfferingId);
-      } else {
-        next.add(item.courseOfferingId);
+  const handleToggleItem = useCallback(
+    async (item: CourseSuggestionItem) => {
+      if (confirming || removingOfferingId) return;
+
+      // Clicking the tick action on an already-confirmed course removes it from the student's workspace
+      if (item.isConfirmedByMe) {
+        setRemovingOfferingId(item.courseOfferingId);
+        setError(null);
+        try {
+          await apiClient.dropCourse(item.courseOfferingId);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(item.courseOfferingId);
+            return next;
+          });
+          showToast?.(`Removed ${item.courseCode} from your semester courses`);
+          setReloadTick((t) => t + 1);
+          onCoursesUpdated?.();
+        } catch (err) {
+          const msg = formatApiErrorForUi(err).error;
+          setError(msg);
+          showToast?.(msg);
+        } finally {
+          setRemovingOfferingId(null);
+        }
+        return;
       }
-      return next;
-    });
-  }, []);
+
+      // Toggle pending selection (+ adds, ✓ removes pending selection)
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.courseOfferingId)) {
+          next.delete(item.courseOfferingId);
+        } else {
+          next.add(item.courseOfferingId);
+        }
+        return next;
+      });
+    },
+    [confirming, removingOfferingId, onCoursesUpdated, showToast]
+  );
 
   const handleConfirmSelected = useCallback(async () => {
     if (confirming || pendingConfirmIds.length === 0) return;
@@ -179,6 +208,7 @@ export function CourseSuggestionsPanel({
       setProposalError(null);
       try {
         const res = await apiClient.proposeCourse({
+          programmeId: programmeId ?? undefined,
           courseCode: code,
           title,
           academicLevel: proposalLevel,
@@ -206,6 +236,7 @@ export function CourseSuggestionsPanel({
       proposalSubmitting,
       proposalCode,
       proposalTitle,
+      programmeId,
       proposalLevel,
       proposalSemester,
       proposalUnits,
@@ -221,8 +252,8 @@ export function CourseSuggestionsPanel({
     return (
       <div className="card-float p-5 space-y-3" aria-busy="true">
         <div className="h-4 w-48 rounded bg-oat animate-pulse" />
-        <div className="h-3 w-72 rounded bg-oat/70 animate-pulse" />
-        <div className="grid sm:grid-cols-2 gap-3 pt-1">
+        <div className="h-3 w-72 max-w-full rounded bg-oat/70 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <div className="h-20 rounded-xl bg-body animate-pulse" />
           <div className="h-20 rounded-xl bg-body animate-pulse" />
         </div>
@@ -237,12 +268,12 @@ export function CourseSuggestionsPanel({
 
   return (
     <section
-      className="card-float p-5 sm:p-6 space-y-4"
+      className="card-float p-4 sm:p-6 space-y-4 overflow-hidden"
       aria-label="Suggested semester courses"
       data-testid="adaptive-course-suggestions"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-wine/10 text-wine text-[11px] font-semibold">
               <Sparkles className="w-3 h-3" />
@@ -257,20 +288,20 @@ export function CourseSuggestionsPanel({
           <h2 className="mt-1.5 font-serif text-lg sm:text-xl font-semibold text-ink">
             {compact ? 'Confirm your semester courses' : 'Suggested courses for your track'}
           </h2>
-          <p className="mt-0.5 text-xs text-slateWarm">
+          <p className="mt-0.5 text-xs text-slateWarm leading-relaxed">
             {data?.suggestionReason ??
               'Based on courses selected by other students in your department.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setProposalOpen((prev) => !prev)}
             className="px-3.5 py-1.5 rounded-full bg-oatSoft hover:bg-oat text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer"
           >
             {proposalOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            {proposalOpen ? 'Close' : 'Add missing course'}
+            <span>{proposalOpen ? 'Close' : 'Add missing course'}</span>
           </button>
           <button
             type="button"
@@ -287,7 +318,7 @@ export function CourseSuggestionsPanel({
       {error ? (
         <div
           role="alert"
-          className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-3"
+          className="p-3 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink flex flex-wrap items-center justify-between gap-3"
         >
           <span>{error}</span>
           <button
@@ -307,10 +338,11 @@ export function CourseSuggestionsPanel({
         >
           <div>
             <h3 className="text-sm font-semibold text-ink">Add a missing course</h3>
-            <p className="text-xs text-slateWarm mt-0.5">
+            <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
               Missing a course from your current semester? Add it here so you can organize notes,
               materials, and quizzes right away. New entries are marked{' '}
-              <strong className="font-semibold text-ink">Student Proposed</strong> until verified.
+              <strong className="font-semibold text-ink">Student Proposed</strong> (never Official).
+              Official catalogue records cannot be edited by students.
             </p>
           </div>
           {proposalError ? (
@@ -318,7 +350,7 @@ export function CourseSuggestionsPanel({
               {proposalError}
             </p>
           ) : null}
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="proposal-code" className="block text-[11px] font-semibold text-ink mb-1">
                 Course code
@@ -350,7 +382,7 @@ export function CourseSuggestionsPanel({
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="proposal-level" className="block text-[11px] font-semibold text-ink mb-1">
                 Level
@@ -400,7 +432,7 @@ export function CourseSuggestionsPanel({
               </select>
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => setProposalOpen(false)}
@@ -426,14 +458,15 @@ export function CourseSuggestionsPanel({
           your semester courses.
         </p>
       ) : (
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {visibleItems.map((item) => {
             const isSelected = selectedIds.has(item.courseOfferingId);
+            const isRemovingThis = removingOfferingId === item.courseOfferingId;
             const verificationMeta = VERIFICATION_LABELS[item.verificationStatus];
             return (
               <div
                 key={item.courseOfferingId}
-                className={`p-3.5 rounded-2xl border transition-colors flex items-start justify-between gap-3 ${
+                className={`p-3.5 rounded-2xl border transition-colors flex items-start justify-between gap-3 min-w-0 ${
                   item.isConfirmedByMe
                     ? 'bg-emerald-50/40 border-emerald-200/70'
                     : isSelected
@@ -441,10 +474,16 @@ export function CourseSuggestionsPanel({
                       : 'bg-body/70 border-stoneWarm/15 hover:border-stoneWarm/30'
                 }`}
               >
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-bold text-ink">{item.courseCode}</span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-stoneWarm/20 text-slateWarm">
+                    <span className="font-mono text-xs font-bold text-ink">{item.courseCode}</span>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        item.isConfirmedByMe
+                          ? 'bg-emerald-100/80 border-emerald-300 text-emerald-900'
+                          : 'bg-white border-stoneWarm/20 text-slateWarm'
+                      }`}
+                    >
                       {item.statusBadge}
                     </span>
                     <span
@@ -453,35 +492,46 @@ export function CourseSuggestionsPanel({
                       {verificationMeta.label}
                     </span>
                   </div>
-                  <p className="text-xs font-medium text-ink leading-snug">{item.title}</p>
+                  <p className="text-xs font-medium text-ink leading-snug break-words">
+                    {item.title}
+                  </p>
                   <div className="flex items-center gap-2 flex-wrap text-[11px] text-stoneWarm">
                     <span>
                       {item.semester === 'first' ? '1st Sem' : '2nd Sem'} · {item.units}{' '}
                       {item.units === 1 ? 'unit' : 'units'}
                     </span>
                     {item.isMostStudentsTaking && item.mostStudentsLabel ? (
-                      <span className="text-wine font-semibold">{item.mostStudentsLabel}</span>
+                      <span className="inline-flex px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                        {item.mostStudentsLabel}
+                      </span>
                     ) : null}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  disabled={item.isConfirmedByMe || confirming}
-                  onClick={() => toggleSelect(item)}
-                  aria-label={
+                  disabled={confirming || isRemovingThis}
+                  onClick={() => void handleToggleItem(item)}
+                  title={
                     item.isConfirmedByMe
-                      ? `${item.courseCode} confirmed`
+                      ? `Remove ${item.courseCode} from your courses`
                       : isSelected
-                        ? `Remove ${item.courseCode} from selection`
+                        ? `Unselect ${item.courseCode}`
                         : `Select ${item.courseCode}`
                   }
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  aria-label={
                     item.isConfirmedByMe
-                      ? 'bg-emerald-600 text-white cursor-default'
+                      ? `Remove confirmed course ${item.courseCode}`
                       : isSelected
-                        ? 'bg-wine text-white cursor-pointer'
-                        : 'bg-white border border-stoneWarm/30 text-ink hover:border-wine hover:text-wine cursor-pointer'
+                        ? `Remove ${item.courseCode} from selection`
+                        : `Add ${item.courseCode}`
+                  }
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50 ${
+                    item.isConfirmedByMe
+                      ? 'bg-emerald-600 hover:bg-wine text-white'
+                      : isSelected
+                        ? 'bg-wine hover:bg-wineHover text-white'
+                        : 'bg-white border border-stoneWarm/30 text-ink hover:border-wine hover:text-wine'
                   }`}
                 >
                   {item.isConfirmedByMe || isSelected ? (
@@ -497,10 +547,11 @@ export function CourseSuggestionsPanel({
       )}
 
       {pendingConfirmIds.length > 0 ? (
-        <div className="pt-1 flex flex-wrap items-center justify-between gap-3 border-t border-stoneWarm/15">
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-stoneWarm/15">
           <p className="text-xs text-slateWarm">
             <strong className="font-semibold text-ink">{pendingConfirmIds.length}</strong>{' '}
-            {pendingConfirmIds.length === 1 ? 'course' : 'courses'} ready to confirm.
+            {pendingConfirmIds.length === 1 ? 'course' : 'courses'} selected — confirm to add to your
+            workspace.
           </p>
           <button
             type="button"
