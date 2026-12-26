@@ -22,13 +22,19 @@ import {
 } from './admin-analytics.engine';
 import {
   parseFunnelStepNames,
+  type AdminAccountsQuery,
   type AdminAuditLogsQuery,
   type AdminFunnelQuery,
   type AdminOperationsQuery,
   type AdminWindowQuery,
   type GrantAdminRoleInput,
+  type ModerateReportInput,
+  type ResolveCourseSignalInput,
+  type ReviewContributionInput,
   type RevokeAdminRoleInput,
-  type VerifiedAdminAccess
+  type SetAccountStatusInput,
+  type VerifiedAdminAccess,
+  type VerifyCourseOfferingInput
 } from './admin.types';
 
 function toIso(val: unknown): string {
@@ -714,5 +720,313 @@ export class AdminService {
       }
       throw err;
     }
+  }
+
+  // --- Module 7 Slice 2: Catalogue Quality, Moderation, Accounts & Billing Foundation ---
+
+  async getCatalogueOverview(user: AuthenticatedUser) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`select public.admin_get_catalogue_overview() as data`);
+      return (
+        (res.rows[0] as { data?: Record<string, unknown> } | undefined)?.data ?? {
+          institutions: [],
+          offerings: [],
+          signals: []
+        }
+      );
+    });
+  }
+
+  async verifyCourseOffering(
+    user: AuthenticatedUser,
+    offeringId: string,
+    input: VerifyCourseOfferingInput,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    try {
+      await this.databaseService.withUserContext(user, async (tx) => {
+        await tx.execute(sql`
+          select public.admin_verify_course_offering(
+            ${offeringId}::uuid,
+            ${input.verificationStatus}::text,
+            ${input.sourceName ?? null}::text,
+            ${input.reason}::text,
+            ${env}::text,
+            ${correlationId ?? null}::text
+          )
+        `);
+      });
+      return { updated: true, courseOfferingId: offeringId, verificationStatus: input.verificationStatus };
+    } catch (err) {
+      const info = getPgErrorInfo(err);
+      if (info.code === 'P0002') throw new NotFoundException('Course offering not found.');
+      if (info.code === '42501') throw new ForbiddenException(info.message);
+      if (info.code === '22023') throw new BadRequestException(info.message);
+      throw err;
+    }
+  }
+
+  async resolveCourseSignal(
+    user: AuthenticatedUser,
+    signalId: string,
+    input: ResolveCourseSignalInput,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    try {
+      await this.databaseService.withUserContext(user, async (tx) => {
+        await tx.execute(sql`
+          select public.admin_resolve_course_signal(
+            ${signalId}::uuid,
+            ${input.status}::text,
+            ${input.reason ?? 'Reviewed by catalogue admin'}::text,
+            ${env}::text,
+            ${correlationId ?? null}::text
+          )
+        `);
+      });
+      return { updated: true, signalId, status: input.status };
+    } catch (err) {
+      const info = getPgErrorInfo(err);
+      if (info.code === 'P0002') throw new NotFoundException('Course discrepancy signal not found.');
+      if (info.code === '42501') throw new ForbiddenException(info.message);
+      if (info.code === '22023') throw new BadRequestException(info.message);
+      throw err;
+    }
+  }
+
+  async getModerationQueue(user: AuthenticatedUser) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const contribRes = await tx.execute(sql`
+        select
+          mc.id,
+          mc.submitted_by,
+          mc.title,
+          mc.kind::text as kind,
+          mc.academic_session,
+          mc.source_description,
+          mc.file_size_bytes,
+          mc.file_sha256,
+          mc.status,
+          mc.review_feedback,
+          mc.published_material_id,
+          mc.created_at,
+          cc.code as course_code
+        from public.material_contributions mc
+        join public.canonical_courses cc on cc.id = mc.canonical_course_id
+        order by case when mc.status = 'pending_review' then 0 else 1 end, mc.created_at desc
+        limit 100
+      `);
+
+      const reportsRes = await tx.execute(sql`
+        select
+          cr.id,
+          cr.target_type,
+          cr.target_id,
+          cr.reason,
+          cr.details,
+          cr.status,
+          cr.enforcement_action,
+          cr.moderator_notes,
+          cr.resolved_at,
+          cr.created_at
+        from public.content_reports cr
+        order by case when cr.status in ('received', 'in_review', 'appealed') then 0 else 1 end, cr.created_at desc
+        limit 100
+      `);
+
+      const matReportsRes = await tx.execute(sql`
+        select
+          mr.id,
+          mr.material_id,
+          mr.reason,
+          mr.details,
+          mr.status::text as status,
+          mr.created_at,
+          mr.resolved_at
+        from public.material_reports mr
+        order by case when mr.status in ('received', 'in_review') then 0 else 1 end, mr.created_at desc
+        limit 100
+      `);
+
+      return {
+        contributions: (contribRes.rows as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id),
+          submittedBy: String(r.submitted_by),
+          courseCode: String(r.course_code ?? ''),
+          title: String(r.title),
+          kind: String(r.kind),
+          academicSession: r.academic_session ? String(r.academic_session) : null,
+          sourceDescription: r.source_description ? String(r.source_description) : null,
+          fileSizeBytes: Number(r.file_size_bytes ?? 0),
+          fileSha256: String(r.file_sha256 ?? ''),
+          status: String(r.status),
+          reviewFeedback: r.review_feedback ? String(r.review_feedback) : null,
+          publishedMaterialId: r.published_material_id ? String(r.published_material_id) : null,
+          createdAt: toIso(r.created_at)
+        })),
+        contentReports: (reportsRes.rows as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id),
+          targetType: String(r.target_type),
+          targetId: String(r.target_id),
+          reason: String(r.reason),
+          details: r.details ? String(r.details) : null,
+          status: String(r.status),
+          enforcementAction: String(r.enforcement_action),
+          moderatorNotes: r.moderator_notes ? String(r.moderator_notes) : null,
+          resolvedAt: r.resolved_at ? toIso(r.resolved_at) : null,
+          createdAt: toIso(r.created_at)
+        })),
+        materialReports: (matReportsRes.rows as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id),
+          materialId: String(r.material_id),
+          reason: String(r.reason),
+          details: r.details ? String(r.details) : null,
+          status: String(r.status),
+          createdAt: toIso(r.created_at),
+          resolvedAt: r.resolved_at ? toIso(r.resolved_at) : null
+        }))
+      };
+    });
+  }
+
+  async reviewContribution(
+    user: AuthenticatedUser,
+    contributionId: string,
+    input: ReviewContributionInput,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    try {
+      return await this.databaseService.withUserContext(user, async (tx) => {
+        const res = await tx.execute(sql`
+          select public.admin_review_material_contribution(
+            ${contributionId}::uuid,
+            ${input.decision}::text,
+            ${input.feedback ?? null}::text,
+            ${env}::text,
+            ${correlationId ?? null}::text
+          ) as result
+        `);
+        return (res.rows[0] as { result?: Record<string, unknown> } | undefined)?.result ?? {
+          contributionId,
+          status: input.decision
+        };
+      });
+    } catch (err) {
+      const info = getPgErrorInfo(err);
+      if (info.code === 'P0002') throw new NotFoundException('Contribution not found.');
+      if (info.code === '42501') throw new ForbiddenException(info.message);
+      if (info.code === '22023') throw new BadRequestException(info.message);
+      throw err;
+    }
+  }
+
+  async moderateReport(
+    user: AuthenticatedUser,
+    reportId: string,
+    input: ModerateReportInput,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    try {
+      await this.databaseService.withUserContext(user, async (tx) => {
+        await tx.execute(sql`
+          select public.admin_moderate_content_report(
+            ${reportId}::uuid,
+            ${input.status}::text,
+            ${input.enforcementAction}::text,
+            ${input.notes ?? null}::text,
+            ${env}::text,
+            ${correlationId ?? null}::text
+          )
+        `);
+      });
+      return { updated: true, reportId, status: input.status, enforcementAction: input.enforcementAction };
+    } catch (err) {
+      const info = getPgErrorInfo(err);
+      if (info.code === 'P0002') throw new NotFoundException('Content report not found.');
+      if (info.code === '42501') throw new ForbiddenException(info.message);
+      if (info.code === '22023') throw new BadRequestException(info.message);
+      throw err;
+    }
+  }
+
+  async searchAccounts(user: AuthenticatedUser, query: AdminAccountsQuery) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        select * from public.admin_search_accounts(
+          ${query.search ?? null}::text,
+          ${query.status ?? null}::text,
+          ${query.limit}::integer,
+          ${query.offset}::integer
+        )
+      `);
+      return {
+        items: (res.rows as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id),
+          fullName: String(r.full_name ?? 'Student'),
+          email: r.email ? String(r.email) : null,
+          role: String(r.role ?? 'student'),
+          accountStatus: String(r.account_status ?? 'active'),
+          suspendedReason: r.suspended_reason ? String(r.suspended_reason) : null,
+          isTestAccount: Boolean(r.is_test_account),
+          academicLevel: r.academic_level ? String(r.academic_level) : null,
+          onboardingCompletedSteps: Number(r.onboarding_completed_steps ?? 0),
+          onboardingTotalSteps: Number(r.onboarding_total_steps ?? 6),
+          courseSelectionStatus: String(r.course_selection_status ?? 'not_started'),
+          enrolledCourseCount: Number(r.enrolled_course_count ?? 0),
+          institutionShortName: r.institution_short_name ? String(r.institution_short_name) : null,
+          programmeName: r.programme_name ? String(r.programme_name) : null,
+          createdAt: toIso(r.created_at)
+        }))
+      };
+    });
+  }
+
+  async setAccountStatus(
+    user: AuthenticatedUser,
+    targetUserId: string,
+    input: SetAccountStatusInput,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    try {
+      await this.databaseService.withUserContext(user, async (tx) => {
+        await tx.execute(sql`
+          select public.admin_set_account_status(
+            ${targetUserId}::uuid,
+            ${input.status}::text,
+            ${input.reason}::text,
+            ${env}::text,
+            ${correlationId ?? null}::text
+          )
+        `);
+      });
+      return { updated: true, userId: targetUserId, accountStatus: input.status };
+    } catch (err) {
+      const info = getPgErrorInfo(err);
+      if (info.code === 'P0002') throw new NotFoundException('Account not found.');
+      if (info.code === '42501') throw new ForbiddenException(info.message);
+      if (info.code === '22023') throw new BadRequestException(info.message);
+      throw err;
+    }
+  }
+
+  async getBillingFoundation(user: AuthenticatedUser) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`select public.admin_get_billing_foundation() as data`);
+      return (
+        (res.rows[0] as { data?: Record<string, unknown> } | undefined)?.data ?? {
+          paymentsActivated: false,
+          provider: 'provider_neutral',
+          plans: [],
+          rewardDefinitions: [],
+          subscriptionCounts: { active: 0, cancelled: 0, expired: 0, total: 0 },
+          recentLedger: []
+        }
+      );
+    });
   }
 }

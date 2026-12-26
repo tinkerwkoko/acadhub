@@ -183,7 +183,10 @@ Frontend integration happens progressively alongside each backend module. A modu
   - Forward-only migration `0022_admin_rbac_analytics_and_audit.sql` (staging `acadhub-dev` only): granular `admin_role_assignments` + `private.has_admin_permission()` + `public.get_my_admin_access()`, immutable `audit_logs` trigger (`trg_audit_logs_immutable`), extended `analytics_events` + `analytics_daily_rollups`, separate `operational_telemetry_events`, and hardened `profiles` lifecycle & `is_test_account` guards.
   - Canonical `@acadhub/shared` RBAC permission matrix & 10-domain allowlisted analytics event taxonomy with privacy key stripping, idempotent ingestion (`/api/v1/analytics/events`, `/api/v1/analytics/telemetry`), server-side authoritative tracking, and student app instrumentation (`analyticsClient.ts`).
   - Live Admin Control Centre (`/api/v1/admin/*` + `apps/admin`): Overview dashboard, Predefined & Custom Funnels with `k >= 5` small-cohort suppression, D1/D7/D30 Cohort Retention & transparent Product Insights, Feature Analytics, Operational Telemetry, Immutable Audit Logs, and Role Management with mandatory confirmation + audit logging.
-- **Slice 2 (Next PR on staging):** Academic Catalogue Quality & Proposal Reconciliation UI/APIs, Student Material Contributions & Quarantine Moderation Workflow, Content Reporting & Moderation Queue, Account Lifecycle Management & Deletion Integration, Subscriptions & Rewards Foundation, and December Handover/Seeding Checklists.
+- **Slice 2 (Implemented on staging):**
+  - Forward-only migration `0023_module7_catalogue_moderation_lifecycle_billing.sql` (staging `acadhub-dev` only): `material_contributions`, `content_reports`, provider-neutral `subscription_plans` / `reward_definitions` / `contribution_reward_ledger` (inactive by default, zero fake revenue), and audited permission-gated admin RPCs.
+  - Backend `/api/v1/admin/*` endpoints & `apps/admin` pages for **Catalogue Quality**, **Moderation & Reviews**, **Account Lifecycle**, and **Plans & Rewards**, plus [docs/module7-handover-and-seeding-plan.md](./module7-handover-and-seeding-plan.md).
+- **Status note:** Slices 1 & 2 implemented on staging; ready for live staging acceptance, real-data seeding, and Phase 6 production-readiness review (Draft PR #23 remains untouched).
 
 ---
 
@@ -209,7 +212,7 @@ Frontend integration happens progressively alongside each backend module. A modu
 | 4 | Course Pod group messaging | **Completed** (verified on staging; PRs #53, #54) |
 | 5 | One-to-one study partner matching & DMs | **In Progress** (merged to staging; awaiting final live acceptance) |
 | 6 | Shared course bank, topic notes, practice quizzes & adaptive academic catalogue | **In Progress** (migrations `0018`–`0021`, curated LASU CS import CLI, backend APIs, book-like reader & acceptance corrections implemented; awaiting live staging re-acceptance) |
-| 7 | Administration, product analytics, platform intelligence, moderation & account lifecycle | **In Progress** (Slice 1: `apps/admin`, RBAC, immutable audit logs, central analytics engine, funnels, retention, operational telemetry; Slice 2 next) |
+| 7 | Administration, product analytics, platform intelligence, moderation & account lifecycle | **In Progress** (Slices 1 & 2 implemented on staging: `apps/admin`, RBAC, audit logs, analytics/funnels/retention/telemetry, catalogue quality, moderation, account lifecycle, billing foundation; awaiting live staging acceptance) |
 
 ---
 

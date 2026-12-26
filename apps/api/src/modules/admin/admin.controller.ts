@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -17,19 +18,31 @@ import { RequireAdminPermissions, RequireAdminReauth } from './admin.decorators'
 import { AdminPermissionGuard } from './admin-permission.guard';
 import { AdminService } from './admin.service';
 import {
+  adminAccountsQuerySchema,
   adminAuditLogsQuerySchema,
   adminFunnelQuerySchema,
   adminOperationsQuerySchema,
   adminWindowQuerySchema,
   grantAdminRoleSchema,
+  moderateReportSchema,
+  resolveCourseSignalSchema,
+  reviewContributionSchema,
   revokeAdminRoleSchema,
+  setAccountStatusSchema,
+  verifyCourseOfferingSchema,
+  type AdminAccountsQuery,
   type AdminAuditLogsQuery,
   type AdminAuthenticatedRequest,
   type AdminFunnelQuery,
   type AdminOperationsQuery,
   type AdminWindowQuery,
   type GrantAdminRoleInput,
-  type RevokeAdminRoleInput
+  type ModerateReportInput,
+  type ResolveCourseSignalInput,
+  type ReviewContributionInput,
+  type RevokeAdminRoleInput,
+  type SetAccountStatusInput,
+  type VerifyCourseOfferingInput
 } from './admin.types';
 
 @ApiTags('Admin & Intelligence')
@@ -138,5 +151,100 @@ export class AdminController {
   ) {
     const correlationId = typeof req.id === 'string' ? req.id : null;
     return this.adminService.revokeRole(req.user!, assignmentId, body, correlationId);
+  }
+
+  // --- Module 7 Slice 2 ---
+
+  @Get('catalogue')
+  @RequireAdminPermissions('catalogue.read')
+  @ApiOperation({ summary: 'Catalogue quality overview: institutions, offerings, confirmation counts, and discrepancy signals' })
+  getCatalogue(@Req() req: AdminAuthenticatedRequest) {
+    return this.adminService.getCatalogueOverview(req.user!);
+  }
+
+  @Patch('catalogue/offerings/:id/verify')
+  @RequireAdminPermissions('catalogue.verify')
+  @RequireAdminReauth()
+  @ApiOperation({ summary: 'Verify or reconcile course offering provenance (audited & preserves session history)' })
+  verifyOffering(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) offeringId: string,
+    @Body(new ZodValidationPipe(verifyCourseOfferingSchema)) body: VerifyCourseOfferingInput
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.adminService.verifyCourseOffering(req.user!, offeringId, body, correlationId);
+  }
+
+  @Patch('catalogue/signals/:id')
+  @RequireAdminPermissions('catalogue.propose_review')
+  @ApiOperation({ summary: 'Resolve or dismiss a student-reported course discrepancy signal (audited)' })
+  resolveSignal(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) signalId: string,
+    @Body(new ZodValidationPipe(resolveCourseSignalSchema)) body: ResolveCourseSignalInput
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.adminService.resolveCourseSignal(req.user!, signalId, body, correlationId);
+  }
+
+  @Get('moderation')
+  @RequireAdminPermissions('moderation.read')
+  @ApiOperation({ summary: 'Moderation queue: material contributions, content reports, and material reports' })
+  getModerationQueue(@Req() req: AdminAuthenticatedRequest) {
+    return this.adminService.getModerationQueue(req.user!);
+  }
+
+  @Patch('moderation/contributions/:id')
+  @RequireAdminPermissions('contributions.review')
+  @ApiOperation({ summary: 'Approve, reject, or request corrections for a student material contribution (audited)' })
+  reviewContribution(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) contributionId: string,
+    @Body(new ZodValidationPipe(reviewContributionSchema)) body: ReviewContributionInput
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.adminService.reviewContribution(req.user!, contributionId, body, correlationId);
+  }
+
+  @Patch('moderation/reports/:id')
+  @RequireAdminPermissions('moderation.act')
+  @ApiOperation({ summary: 'Update status and enforcement action for a content report (audited)' })
+  moderateReport(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) reportId: string,
+    @Body(new ZodValidationPipe(moderateReportSchema)) body: ModerateReportInput
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.adminService.moderateReport(req.user!, reportId, body, correlationId);
+  }
+
+  @Get('accounts')
+  @RequireAdminPermissions('accounts.read')
+  @ApiOperation({ summary: 'Search student accounts and onboarding/lifecycle status (separate from analytics.read)' })
+  searchAccounts(
+    @Req() req: AdminAuthenticatedRequest,
+    @Query(new ZodValidationPipe(adminAccountsQuerySchema)) query: AdminAccountsQuery
+  ) {
+    return this.adminService.searchAccounts(req.user!, query);
+  }
+
+  @Patch('accounts/:id/status')
+  @RequireAdminPermissions('accounts.manage')
+  @RequireAdminReauth()
+  @ApiOperation({ summary: 'Suspend, reinstate, or mark an account pending deletion (requires confirmation & audited)' })
+  setAccountStatus(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) targetUserId: string,
+    @Body(new ZodValidationPipe(setAccountStatusSchema)) body: SetAccountStatusInput
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.adminService.setAccountStatus(req.user!, targetUserId, body, correlationId);
+  }
+
+  @Get('billing')
+  @RequireAdminPermissions('subscriptions.read')
+  @ApiOperation({ summary: 'Post-pilot provider-neutral subscription plans, reward definitions, and ledger foundation' })
+  getBillingFoundation(@Req() req: AdminAuthenticatedRequest) {
+    return this.adminService.getBillingFoundation(req.user!);
   }
 }
