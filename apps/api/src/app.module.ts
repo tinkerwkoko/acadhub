@@ -15,6 +15,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { StudyModule } from './modules/study/study.module';
 
 @Module({})
@@ -38,6 +39,7 @@ export class AppModule {
         ProfileModule,
         PodsModule,
         QuizzesModule,
+        ReportsModule,
         StudyModule
       ]
     };
