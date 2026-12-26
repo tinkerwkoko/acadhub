@@ -669,6 +669,57 @@ export function createAdminApiClient(deps: {
       return request('/api/v1/admin/learning/overview');
     },
 
+    listQuizQuestions(quizId: string): Promise<{ questions: Array<Record<string, unknown>> }> {
+      return request(`/api/v1/admin/quizzes/${encodeURIComponent(quizId)}/questions`);
+    },
+
+    setQuizPublished(quizId: string, isPublished: boolean) {
+      return request(`/api/v1/admin/quizzes/${encodeURIComponent(quizId)}/status`, {
+        method: 'PATCH',
+        body: { isPublished }
+      });
+    },
+
+    setQuizQuestionHidden(questionId: string, isHidden: boolean) {
+      return request(`/api/v1/admin/quizzes/questions/${encodeURIComponent(questionId)}/visibility`, {
+        method: 'PATCH',
+        body: { isHidden }
+      });
+    },
+
+    createRefund(body: { transactionId: string; amountMinor: number; reason: string }) {
+      return request('/api/v1/admin/finance/refunds', {
+        method: 'POST',
+        body,
+        reauthConfirmed: true
+      });
+    },
+
+    getTicketDetail(ticketId: string): Promise<{ ticket: Record<string, unknown>; messages: Array<Record<string, unknown>> }> {
+      return request(`/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}`);
+    },
+
+    updateTicketStatus(ticketId: string, status: string) {
+      return request(`/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/status`, {
+        method: 'PATCH',
+        body: { status }
+      });
+    },
+
+    addTicketMessage(ticketId: string, body: string, isInternal: boolean) {
+      return request(`/api/v1/admin/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+        method: 'POST',
+        body: { body, isInternal }
+      });
+    },
+
+    updateAnnouncementStatus(announcementId: string, status: string) {
+      return request(`/api/v1/admin/announcements/${encodeURIComponent(announcementId)}/status`, {
+        method: 'PATCH',
+        body: { status }
+      });
+    },
+
     getMatchingOverview(): Promise<Record<string, unknown>> {
       return request('/api/v1/admin/matching/overview');
     },

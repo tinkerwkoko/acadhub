@@ -10,6 +10,10 @@ export function FinancePage() {
   const [dr, setDr] = useState<{ refunds: Array<Record<string, unknown>>; disputes: Array<Record<string, unknown>>; webhooks: Array<Record<string, unknown>> }>({ refunds: [], disputes: [], webhooks: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refundTxId, setRefundTxId] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundFeedback, setRefundFeedback] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,8 +126,40 @@ export function FinancePage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="admin-card p-5">
-          <h2 className="font-serif text-lg font-bold mb-2">Refunds ({dr.refunds.length}) &amp; Disputes ({dr.disputes.length})</h2>
+        <div className="admin-card p-5 space-y-3">
+          <h2 className="font-serif text-lg font-bold">Refunds ({dr.refunds.length}) &amp; Disputes ({dr.disputes.length})</h2>
+          {refundFeedback ? <p className="text-xs text-emerald-700">{refundFeedback}</p> : null}
+          {can('refunds.manage') && txs.length > 0 ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const minor = Math.round(Number(refundAmount) * 100);
+                if (!refundTxId || !Number.isFinite(minor) || minor <= 0 || refundReason.trim().length < 5) return;
+                void adminApi
+                  .createRefund({ transactionId: refundTxId, amountMinor: minor, reason: refundReason.trim() })
+                  .then(() => {
+                    setRefundFeedback('Refund request recorded and audited.');
+                    setRefundAmount('');
+                    setRefundReason('');
+                    return load();
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : 'Refund request failed.'));
+              }}
+              className="space-y-2 border-t border-[#E4DDD2] pt-2 text-xs"
+            >
+              <select value={refundTxId} onChange={(e) => setRefundTxId(e.target.value)} className="w-full px-3 py-1.5 border border-[#E4DDD2] rounded-lg bg-white">
+                <option value="">Select transaction...</option>
+                {txs.map((t) => (
+                  <option key={String(t.id)} value={String(t.id)}>{String(t.provider_reference)} ({String(t.currency)} {(Number(t.amount_minor ?? 0) / 100).toFixed(2)})</option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="Amount" type="number" step="0.01" className="w-32 px-3 py-1.5 border border-[#E4DDD2] rounded-lg" />
+                <input value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Audit reason (min 5 chars)" className="flex-1 px-3 py-1.5 border border-[#E4DDD2] rounded-lg" />
+              </div>
+              <button type="submit" className="px-3 py-1.5 rounded-lg bg-[#7A1E2C] text-white font-semibold cursor-pointer">Request Refund</button>
+            </form>
+          ) : null}
           {dr.refunds.length === 0 && dr.disputes.length === 0 ? (
             <p className="text-xs text-[#78716C]">No refunds or disputes recorded.</p>
           ) : (
