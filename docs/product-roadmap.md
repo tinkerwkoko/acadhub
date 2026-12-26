@@ -212,8 +212,8 @@ Frontend integration happens progressively alongside each backend module. A modu
 | 2 | Study timers, sessions and analytics | **Completed** (verified on staging; PRs #46, #51) |
 | 3 | Course materials and protected library (R2) | **Completed** (verified on staging; PRs #43, #47–#49, #52) |
 | 4 | Course Pod group messaging | **Completed** (verified on staging; PRs #53, #54) |
-| 5 | One-to-one study partner matching & DMs | **In Progress** |
-| 6 | Shared course bank, notes and quizzes | Upcoming |
+| 5 | One-to-one study partner matching & DMs | **In Progress** (merged to staging; awaiting final live acceptance) |
+| 6 | Shared course bank, topic notes, practice quizzes & adaptive academic catalogue | **In Progress** (migrations `0018`–`0019`, curated LASU CS import CLI, backend APIs & frontend implemented; awaiting CI & live staging browser acceptance) |
 | 7 | Administration, moderation, account lifecycle & post-pilot billing | Deferred / Upcoming |
 
 ---
@@ -264,4 +264,4 @@ Production (`main`, `https://acadhub.study`, Supabase `ishahurxmwjfekoayhxe`, pr
 
 ## 9. Immediate Next Action
 
-Complete CI verification and live staging acceptance for **Module 5: 1-to-1 Study Partner Matching & Partner DMs**, then proceed to **Module 6: Shared Course Bank, Topic Notes & Practice Quizzes**.
+Complete CI verification and live staging browser acceptance for **Module 6: Shared Course Bank, Topic Notes, Practice Quizzes & Adaptive Academic Catalogue** (alongside remaining live acceptance for Module 5), before moving to Module 7 or Phase 6 production readiness.

@@ -287,12 +287,14 @@ describe('Course Material Ownership, Protected Inline Reading & Controlled Offli
       withUserContext: vi.fn(async (_user: AuthenticatedUser, fn: (tx: unknown) => Promise<unknown>) => {
         let selectCall = 0;
         const tx = {
+          execute: vi.fn(async () => ({ rows: [] })),
           select: () => {
             selectCall += 1;
             const callIndex = selectCall;
             const chain = {
               from: () => chain,
               innerJoin: () => chain,
+              leftJoin: () => chain,
               where: () => {
                 if (callIndex === 1) {
                   return Promise.resolve([
