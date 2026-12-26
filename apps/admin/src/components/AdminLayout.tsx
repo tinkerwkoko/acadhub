@@ -39,7 +39,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: 'Command Centre', icon: LayoutDashboard, permission: 'analytics.read', end: true },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, permission: 'analytics.read', end: true },
   { to: '/users', label: 'Users & 360', icon: Users, permission: 'accounts.read' },
   { to: '/accounts', label: 'Account Lifecycle', icon: UserCog, permission: 'accounts.read' },
   { to: '/catalogue', label: 'Catalogue Quality', icon: BookMarked, permission: 'catalogue.read' },
