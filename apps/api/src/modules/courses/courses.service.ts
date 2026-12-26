@@ -102,7 +102,10 @@ export class CoursesService {
           academicLevel: courseOfferings.academicLevel,
           semester: courseOfferings.semester,
           units: courseOfferings.units,
-          enrolledAt: studentCourses.createdAt
+          enrolledAt: studentCourses.createdAt,
+          academicSession: courseOfferings.academicSession,
+          verificationStatus: courseOfferings.verificationStatus,
+          sourceName: courseOfferings.sourceName
         })
         .from(studentCourses)
         .innerJoin(courseOfferings, eq(studentCourses.courseOfferingId, courseOfferings.id))
@@ -138,6 +141,9 @@ export class CoursesService {
             description: row.description,
             academicLevel: row.academicLevel,
             semester: row.semester,
+            academicSession: row.academicSession ?? '2025/2026',
+            verificationStatus: row.verificationStatus ?? 'curated',
+            sourceName: row.sourceName ?? null,
             units: row.units,
             totalTopics: stats.totalTopics,
             completedTopics: stats.completedTopics,
@@ -165,7 +171,10 @@ export class CoursesService {
           description: canonicalCourses.description,
           academicLevel: courseOfferings.academicLevel,
           semester: courseOfferings.semester,
-          units: courseOfferings.units
+          units: courseOfferings.units,
+          academicSession: courseOfferings.academicSession,
+          verificationStatus: courseOfferings.verificationStatus,
+          sourceName: courseOfferings.sourceName
         })
         .from(courseOfferings)
         .innerJoin(canonicalCourses, eq(courseOfferings.canonicalCourseId, canonicalCourses.id))
@@ -230,6 +239,11 @@ export class CoursesService {
         })
         .onConflictDoNothing();
 
+      await tx
+        .update(profiles)
+        .set({ courseSelectionStatus: 'confirmed', updatedAt: new Date() })
+        .where(eq(profiles.id, user.id));
+
       await tx.insert(analyticsEvents).values({
         userId: user.id,
         eventName: 'course_added',
@@ -255,6 +269,9 @@ export class CoursesService {
         description: offering.description,
         academicLevel: offering.academicLevel,
         semester: offering.semester,
+        academicSession: offering.academicSession ?? '2025/2026',
+        verificationStatus: offering.verificationStatus ?? 'curated',
+        sourceName: offering.sourceName ?? null,
         units: offering.units,
         totalTopics: stats.totalTopics,
         completedTopics: stats.completedTopics,
@@ -299,6 +316,18 @@ export class CoursesService {
           courseOfferingId
         }
       });
+
+      const remainingEnrollments = await tx
+        .select({ id: studentCourses.id })
+        .from(studentCourses)
+        .where(eq(studentCourses.userId, user.id))
+        .limit(1);
+      if (remainingEnrollments.length === 0) {
+        await tx
+          .update(profiles)
+          .set({ courseSelectionStatus: 'not_started', updatedAt: new Date() })
+          .where(eq(profiles.id, user.id));
+      }
 
       return {
         dropped: true,

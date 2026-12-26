@@ -390,4 +390,55 @@ describe('Adaptive Course Suggestions Service & PRD F1.3 Thresholds', () => {
       /grant\s+.*update.*on\s+table\s+public\.course_offerings\s+to\s+authenticated/i
     );
   });
+
+  it('flags course discrepancies via flag_course_offering_issue and verifies migration 0021 constraints', async () => {
+    const signalId = '99999999-9999-4999-8999-999999999991';
+    const createdAt = new Date('2026-12-26T09:00:00.000Z');
+    const executeSpy = vi.fn(async () => ({
+      rows: [
+        {
+          signal_id: signalId,
+          course_offering_id: OFF_301_ID,
+          signal_type: 'semester_change',
+          created_at: createdAt
+        }
+      ]
+    }));
+    const dbStub = {
+      withUserContext: vi.fn(
+        async (_user: AuthenticatedUser, fn: (tx: unknown) => Promise<unknown>) =>
+          fn({ execute: executeSpy })
+      )
+    } as unknown as DatabaseService;
+
+    const service = new CatalogueService(dbStub);
+    const res = await service.flagCourseIssue(USER, OFF_301_ID, {
+      signalType: 'semester_change',
+      note: 'Moved to second semester'
+    });
+    expect(res).toEqual({
+      signalId,
+      courseOfferingId: OFF_301_ID,
+      signalType: 'semester_change',
+      createdAt: createdAt.toISOString()
+    });
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+
+    const migration0021 = readFileSync(
+      resolve(
+        process.cwd(),
+        '../../supabase/migrations/0021_course_selection_status_and_flagging.sql'
+      ),
+      'utf8'
+    );
+    expect(migration0021).toContain("course_selection_status in ('not_started', 'skipped', 'confirmed')");
+    expect(migration0021).toContain('create or replace function public.flag_course_offering_issue');
+    expect(migration0021).toContain("set search_path = ''");
+    expect(migration0021).toContain(
+      'revoke all on function public.flag_course_offering_issue(uuid, text, text) from public, anon, authenticated'
+    );
+    expect(migration0021).not.toMatch(
+      /grant\s+.*update.*on\s+table\s+public\.course_offerings\s+to\s+authenticated/i
+    );
+  });
 });

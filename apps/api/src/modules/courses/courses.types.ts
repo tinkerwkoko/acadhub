@@ -49,6 +49,9 @@ export interface EnrolledCourseWithProgressResponse {
   description: string | null;
   academicLevel: string;
   semester: AcademicSemester;
+  academicSession?: string;
+  verificationStatus?: 'official' | 'curated' | 'student_proposed';
+  sourceName?: string | null;
   units: number;
   totalTopics: number;
   completedTopics: number;
@@ -84,13 +87,13 @@ export interface CourseDetailResponse {
   description: string | null;
   academicLevel: string;
   semester: AcademicSemester;
+  academicSession?: string;
+  verificationStatus?: 'official' | 'curated' | 'student_proposed';
+  sourceName?: string | null;
   units: number;
   isEnrolled: boolean;
   isSuggestedWeekOne: boolean;
   isOfficialReleased: boolean;
-  academicSession?: string;
-  verificationStatus?: 'official' | 'curated' | 'student_proposed';
-  sourceName?: string | null;
   topics: CourseTopicItemResponse[];
   progress: CourseTopicProgressSummary;
 }

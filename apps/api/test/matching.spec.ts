@@ -613,4 +613,25 @@ describe('Migration 0016 Partner Matching & DM Security Invariants', () => {
       'revoke all on function public.get_my_programme_matching_cohort_count() from public, anon, authenticated'
     );
   });
+
+  it('uses an explicit 4-column INSERT on partner_match_requests matching migration 0005 least-privilege grants', () => {
+    const matchingServiceSource = readFileSync(
+      resolve(process.cwd(), 'src/modules/matching/matching.service.ts'),
+      'utf8'
+    );
+    const migration0005 = readFileSync(
+      resolve(process.cwd(), '../../supabase/migrations/0005_security_hardening.sql'),
+      'utf8'
+    );
+
+    const normalized0005 = migration0005.replace(/\s+/g, ' ');
+    expect(normalized0005).toContain(
+      'grant insert (requester_id, recipient_id, course_offering_id, intro_note) on public.partner_match_requests to authenticated'
+    );
+    const normalizedService = matchingServiceSource.replace(/\s+/g, ' ');
+    expect(normalizedService).toContain(
+      'insert into public.partner_match_requests ( requester_id, recipient_id, course_offering_id, intro_note )'
+    );
+    expect(matchingServiceSource).not.toContain('tx.insert(partnerMatchRequests)');
+  });
 });

@@ -546,25 +546,59 @@ export class MatchingService {
         | undefined;
 
       try {
-        const inserted = await tx
-          .insert(partnerMatchRequests)
-          .values({
-            requesterId: user.id,
-            recipientId: input.recipientId,
-            courseOfferingId: input.courseOfferingId ?? null,
-            introNote
-          })
-          .returning({
-            id: partnerMatchRequests.id,
-            status: partnerMatchRequests.status,
-            introNote: partnerMatchRequests.introNote,
-            courseOfferingId: partnerMatchRequests.courseOfferingId,
-            expiresAt: partnerMatchRequests.expiresAt,
-            respondedAt: partnerMatchRequests.respondedAt,
-            createdAt: partnerMatchRequests.createdAt,
-            updatedAt: partnerMatchRequests.updatedAt
-          });
-        created = inserted[0];
+        // IMPORTANT: Use explicit 4-column INSERT matching the column-scoped least-privilege grant
+        // `grant insert (requester_id, recipient_id, course_offering_id, intro_note) on public.partner_match_requests to authenticated`.
+        // Drizzle's `.insert(...).values(...)` emits `default` for ungranted columns (id, status, expires_at,
+        // responded_at, created_at, updated_at), which PostgreSQL rejects with 42501 permission denied.
+        const insertedRes = await tx.execute(
+          sql`insert into public.partner_match_requests (
+                requester_id,
+                recipient_id,
+                course_offering_id,
+                intro_note
+              )
+              values (
+                ${user.id}::uuid,
+                ${input.recipientId}::uuid,
+                ${input.courseOfferingId ?? null}::uuid,
+                ${introNote}
+              )
+              returning
+                id,
+                status,
+                intro_note,
+                course_offering_id,
+                expires_at,
+                responded_at,
+                created_at,
+                updated_at`
+        );
+        const row = insertedRes.rows[0] as Record<string, unknown> | undefined;
+        if (row?.id) {
+          created = {
+            id: String(row.id),
+            status: String(row.status) as
+              | 'pending'
+              | 'accepted'
+              | 'declined'
+              | 'cancelled'
+              | 'expired'
+              | 'unmatched',
+            introNote: row.intro_note ? String(row.intro_note) : null,
+            courseOfferingId: row.course_offering_id ? String(row.course_offering_id) : null,
+            expiresAt:
+              row.expires_at instanceof Date ? row.expires_at : new Date(String(row.expires_at)),
+            respondedAt: row.responded_at
+              ? row.responded_at instanceof Date
+                ? row.responded_at
+                : new Date(String(row.responded_at))
+              : null,
+            createdAt:
+              row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at)),
+            updatedAt:
+              row.updated_at instanceof Date ? row.updated_at : new Date(String(row.updated_at))
+          };
+        }
       } catch (err) {
         const pg = getPgErrorInfo(err);
         if (pg.code === '23505') {

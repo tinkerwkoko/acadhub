@@ -35,6 +35,8 @@ import { CatalogueService } from './catalogue.service';
 import {
   ConfirmCoursesDto,
   confirmCoursesSchema,
+  FlagCourseIssueDto,
+  flagCourseIssueSchema,
   getCourseSuggestionsQuerySchema,
   ProposeCourseDto,
   proposeCourseSchema,
@@ -42,6 +44,8 @@ import {
   type ConfirmCoursesResponse,
   type CourseHistoryResponse,
   type CourseSuggestionsResponse,
+  type FlagCourseIssueInput,
+  type FlagCourseIssueResponse,
   type GetCourseSuggestionsQuery,
   type ProposeCourseInput,
   type ProposeCourseResponse
@@ -212,6 +216,28 @@ export class CoursesController {
     courseOfferingId: string
   ): Promise<DropCourseResponseDto> {
     return this.coursesService.dropCourse(user, courseOfferingId);
+  }
+
+  @Post(':courseOfferingId/flag')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Flag inaccurate or outdated course catalogue details for review',
+    description:
+      'Records a structured course discrepancy signal without modifying official or curated catalogue records.'
+  })
+  @ApiParam({ name: 'courseOfferingId', format: 'uuid' })
+  @ApiBody({ type: FlagCourseIssueDto })
+  @ApiCreatedResponse({ description: 'Course discrepancy report recorded.' })
+  @ApiBadRequestResponse({ description: 'Invalid flag payload.', type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ description: 'Course offering not found.', type: ApiErrorResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  flagCourseIssue(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('courseOfferingId', new ZodValidationPipe(courseOfferingIdParamSchema))
+    courseOfferingId: string,
+    @Body(new ZodValidationPipe(flagCourseIssueSchema)) body: FlagCourseIssueInput
+  ): Promise<FlagCourseIssueResponse> {
+    return this.catalogueService.flagCourseIssue(user, courseOfferingId, body);
   }
 
   @Get(':slug')

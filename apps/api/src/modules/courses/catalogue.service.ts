@@ -21,6 +21,8 @@ import {
   type CourseHistoryResponse,
   type CourseSuggestionItem,
   type CourseSuggestionsResponse,
+  type FlagCourseIssueInput,
+  type FlagCourseIssueResponse,
   type GetCourseSuggestionsQuery,
   type ProposeCourseInput,
   type ProposeCourseResponse
@@ -307,6 +309,12 @@ export class CatalogueService {
           .onConflictDoNothing();
       }
 
+      // Mark student's semester course selection as explicitly confirmed
+      await tx
+        .update(profiles)
+        .set({ courseSelectionStatus: 'confirmed', updatedAt: new Date() })
+        .where(eq(profiles.id, user.id));
+
       try {
         await tx.insert(analyticsEvents).values({
           userId: user.id,
@@ -354,6 +362,11 @@ export class CatalogueService {
         if (!row?.course_offering_id) {
           throw new BadRequestException('Unable to save proposed course.');
         }
+
+        await tx
+          .update(profiles)
+          .set({ courseSelectionStatus: 'confirmed', updatedAt: new Date() })
+          .where(eq(profiles.id, user.id));
 
         try {
           await tx.insert(analyticsEvents).values({
@@ -466,6 +479,46 @@ export class CatalogueService {
           recordedAt: toIso(r.recordedAt)
         }))
       };
+    });
+  }
+
+  async flagCourseIssue(
+    user: AuthenticatedUser,
+    courseOfferingId: string,
+    input: FlagCourseIssueInput
+  ): Promise<FlagCourseIssueResponse> {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      try {
+        const res = await tx.execute(
+          sql`select * from public.flag_course_offering_issue(
+            ${courseOfferingId}::uuid,
+            ${input.signalType},
+            ${input.note}
+          )`
+        );
+        const row = res.rows[0] as Record<string, unknown> | undefined;
+        if (!row?.signal_id) {
+          throw new BadRequestException('Unable to record course report.');
+        }
+        return {
+          signalId: String(row.signal_id),
+          courseOfferingId: String(row.course_offering_id),
+          signalType: row.signal_type as FlagCourseIssueResponse['signalType'],
+          createdAt: toIso(row.created_at as Date | string)
+        };
+      } catch (err) {
+        const pg = getPgError(err);
+        if (pg.message.includes('COURSE_OFFERING_NOT_FOUND') || pg.code === 'P0002') {
+          throw new NotFoundException('Course offering not found.');
+        }
+        if (
+          pg.message.includes('INVALID_SIGNAL_TYPE') ||
+          pg.message.includes('INVALID_FLAG_NOTE')
+        ) {
+          throw new BadRequestException('Invalid course issue report.');
+        }
+        throw err;
+      }
     });
   }
 }

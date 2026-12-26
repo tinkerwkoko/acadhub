@@ -30,6 +30,10 @@ export const profiles = pgTable('profiles', {
   studyTier: studyTierEnum('study_tier').notNull().default('New'),
   onboardingCompletedSteps: integer('onboarding_completed_steps').notNull().default(0),
   onboardingTotalSteps: integer('onboarding_total_steps').notNull().default(6),
+  courseSelectionStatus: text('course_selection_status')
+    .$type<'not_started' | 'skipped' | 'confirmed'>()
+    .notNull()
+    .default('not_started'),
   ndpaAnalyticsConsent: boolean('ndpa_analytics_consent').notNull().default(true),
   quietHoursStart: time('quiet_hours_start').notNull().default('22:00'),
   quietHoursEnd: time('quiet_hours_end').notNull().default('06:00'),
