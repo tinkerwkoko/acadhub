@@ -67,7 +67,7 @@ export class AdminPlatformService {
           i.short_name as institution_short_name,
           pr.name as programme_name,
           (select count(*)::int from public.student_courses sc where sc.user_id = p.id) as enrolled_courses,
-          (select count(*)::int from public.pod_memberships pm where pm.user_id = p.id and pm.status = 'active') as active_pods,
+          (select count(*)::int from public.course_pod_members pm where pm.user_id = p.id) as active_pods,
           (select count(*)::int from public.study_sessions ss where ss.user_id = p.id) as study_sessions,
           p.created_at,
           p.updated_at
@@ -139,9 +139,9 @@ export class AdminPlatformService {
         timelineRes
       ] = await Promise.all([
         tx.execute(sql`
-          select sc.id, sc.created_at, cc.code, cc.title, sc.semester::text as semester
+          select sc.id, sc.created_at, co.course_code as code, co.title, co.semester::text as semester
           from public.student_courses sc
-          join public.canonical_courses cc on cc.id = sc.canonical_course_id
+          join public.course_offerings co on co.id = sc.course_offering_id
           where sc.user_id = ${targetUserId}::uuid
           order by sc.created_at desc
           limit 50
@@ -156,17 +156,17 @@ export class AdminPlatformService {
         `),
         tx.execute(sql`
           select sp.id, sp.name, sp.status, pm.role as member_role, pm.joined_at
-          from public.pod_memberships pm
-          join public.study_pods sp on sp.id = pm.pod_id
+          from public.course_pod_members pm
+          join public.course_pods sp on sp.id = pm.pod_id
           where pm.user_id = ${targetUserId}::uuid
           order by pm.joined_at desc
           limit 20
         `),
         tx.execute(sql`
           select
-            count(*) filter (where sender_id = ${targetUserId}::uuid)::int as sent_requests,
+            count(*) filter (where requester_id = ${targetUserId}::uuid)::int as sent_requests,
             count(*) filter (where recipient_id = ${targetUserId}::uuid)::int as received_requests,
-            count(*) filter (where status = 'accepted' and (sender_id = ${targetUserId}::uuid or recipient_id = ${targetUserId}::uuid))::int as accepted_partnerships
+            count(*) filter (where status = 'accepted' and (requester_id = ${targetUserId}::uuid or recipient_id = ${targetUserId}::uuid))::int as accepted_partnerships
           from public.partner_match_requests
         `),
         tx.execute(sql`
@@ -380,15 +380,15 @@ export class AdminPlatformService {
           sp.status,
           sp.join_policy,
           sp.max_members,
-          cc.code as course_code,
-          cc.title as course_title,
-          (select count(*)::int from public.pod_memberships pm where pm.pod_id = sp.id and pm.status = 'active') as active_members,
-          (select count(*)::int from public.pod_messages msg where msg.pod_id = sp.id) as message_count,
-          (select max(msg.created_at) from public.pod_messages msg where msg.pod_id = sp.id) as last_message_at,
+          co.course_code,
+          co.title as course_title,
+          (select count(*)::int from public.course_pod_members pm where pm.pod_id = sp.id) as active_members,
+          (select count(*)::int from public.chat_message_attachments cma where cma.pod_id = sp.id) as message_count,
+          sp.last_activity_at as last_message_at,
           (select count(*)::int from public.pod_shared_files psf where psf.pod_id = sp.id) as file_count,
           sp.created_at
-        from public.study_pods sp
-        left join public.canonical_courses cc on cc.id = sp.canonical_course_id
+        from public.course_pods sp
+        left join public.course_offerings co on co.id = sp.course_offering_id
         order by sp.created_at desc
         limit 150
       `);
@@ -402,7 +402,7 @@ export class AdminPlatformService {
 
         let healthBand: 'healthy' | 'quiet' | 'stalled' | 'empty' = 'empty';
         if (members === 0) healthBand = 'empty';
-        else if (messages >= 3 && daysSinceMsg <= 14) healthBand = 'healthy';
+        else if (daysSinceMsg <= 14 && (messages >= 1 || members >= 2)) healthBand = 'healthy';
         else if (daysSinceMsg <= 30 || members / max >= 0.5) healthBand = 'quiet';
         else healthBand = 'stalled';
 
@@ -423,8 +423,8 @@ export class AdminPlatformService {
     const env = this.analyticsService.getEnvironment();
     return this.databaseService.withUserContext(user, async (tx) => {
       const res = await tx.execute(sql`
-        update public.study_pods
-        set status = ${status}, updated_at = now()
+        update public.course_pods
+        set status = ${status}
         where id = ${podId}::uuid
         returning id, status
       `);
@@ -434,7 +434,7 @@ export class AdminPlatformService {
       await tx.execute(sql`
         select public.write_admin_audit_log(
           'pod_status_updated',
-          'study_pods',
+          'course_pods',
           ${podId}::text,
           'admin'::text,
           ${env}::text,
@@ -474,7 +474,7 @@ export class AdminPlatformService {
           select
             count(*)::int as total_notes,
             count(distinct user_id)::int as users_with_notes
-          from public.topic_notes
+          from public.student_topic_notes
         `),
         tx.execute(sql`
           select
@@ -487,11 +487,13 @@ export class AdminPlatformService {
       const quizListRes = await tx.execute(sql`
         select
           pq.id,
+          pq.canonical_course_id,
           pq.title,
-          pq.difficulty,
+          pq.academic_session,
+          pq.source_tag,
           pq.is_published,
           cc.code as course_code,
-          (select count(*)::int from public.quiz_questions qq where qq.quiz_id = pq.id) as question_count,
+          (select count(*)::int from public.shared_quiz_questions qq where qq.quiz_id = pq.id and qq.is_hidden = false) as question_count,
           (select count(*)::int from public.quiz_attempts qa where qa.quiz_id = pq.id) as attempt_count,
           pq.created_at
         from public.practice_quizzes pq
@@ -508,6 +510,91 @@ export class AdminPlatformService {
         quizzes: quizListRes.rows,
         privacyNotice: 'Notes intelligence is strictly metadata-only (counts only, never note text).'
       };
+    });
+  }
+
+  async listQuizQuestions(user: AuthenticatedUser, quizId: string) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        select id, quiz_id, question_type, source_category, prompt, is_hidden, sort_order, created_at
+        from public.shared_quiz_questions
+        where quiz_id = ${quizId}::uuid
+        order by sort_order asc, created_at asc
+        limit 200
+      `);
+      return { questions: res.rows };
+    });
+  }
+
+  async setQuizPublished(
+    user: AuthenticatedUser,
+    quizId: string,
+    isPublished: boolean,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        update public.practice_quizzes
+        set is_published = ${isPublished}, updated_at = now()
+        where id = ${quizId}::uuid
+        returning id, is_published
+      `);
+      if (res.rows.length === 0) {
+        throw new NotFoundException({ code: 'QUIZ_NOT_FOUND', message: 'Practice quiz not found.' });
+      }
+      await tx.execute(sql`
+        select public.write_admin_audit_log(
+          'quiz_publication_updated',
+          'practice_quizzes',
+          ${quizId}::text,
+          'admin'::text,
+          ${env}::text,
+          null::jsonb,
+          jsonb_build_object('isPublished', ${isPublished})::jsonb,
+          'Quiz publication state toggled'::text,
+          'success'::text,
+          ${correlationId ?? null}::text,
+          '{}'::jsonb
+        )
+      `);
+      return res.rows[0];
+    });
+  }
+
+  async setQuizQuestionHidden(
+    user: AuthenticatedUser,
+    questionId: string,
+    isHidden: boolean,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        update public.shared_quiz_questions
+        set is_hidden = ${isHidden}
+        where id = ${questionId}::uuid
+        returning id, is_hidden
+      `);
+      if (res.rows.length === 0) {
+        throw new NotFoundException({ code: 'QUESTION_NOT_FOUND', message: 'Quiz question not found.' });
+      }
+      await tx.execute(sql`
+        select public.write_admin_audit_log(
+          'quiz_question_visibility_updated',
+          'shared_quiz_questions',
+          ${questionId}::text,
+          'admin'::text,
+          ${env}::text,
+          null::jsonb,
+          jsonb_build_object('isHidden', ${isHidden})::jsonb,
+          'Quiz question retired/restored'::text,
+          'success'::text,
+          ${correlationId ?? null}::text,
+          '{}'::jsonb
+        )
+      `);
+      return res.rows[0];
     });
   }
 
@@ -534,7 +621,7 @@ export class AdminPlatformService {
           s.full_name as sender_name,
           r.full_name as recipient_name
         from public.partner_match_requests pmr
-        left join public.profiles s on s.id = pmr.sender_id
+        left join public.profiles s on s.id = pmr.requester_id
         left join public.profiles r on r.id = pmr.recipient_id
         order by pmr.created_at desc
         limit 50
@@ -799,6 +886,103 @@ export class AdminPlatformService {
         update public.support_tickets set updated_at = now() where id = ${ticketId}::uuid
       `);
       return msg.rows[0];
+    });
+  }
+
+  async getSupportTicketDetail(user: AuthenticatedUser, ticketId: string) {
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const ticketRes = await tx.execute(sql`
+        select t.id, t.ticket_number, t.user_id, p.full_name as student_name, t.category,
+               t.subject, t.priority, t.status, t.sla_due_at, t.resolved_at, t.created_at, t.updated_at
+        from public.support_tickets t
+        left join public.profiles p on p.id = t.user_id
+        where t.id = ${ticketId}::uuid
+        limit 1
+      `);
+      if (ticketRes.rows.length === 0) {
+        throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Support ticket not found.' });
+      }
+      const messagesRes = await tx.execute(sql`
+        select id, ticket_id, author_role, body, is_internal, created_at
+        from public.support_ticket_messages
+        where ticket_id = ${ticketId}::uuid
+        order by created_at asc
+      `);
+      return { ticket: ticketRes.rows[0], messages: messagesRes.rows };
+    });
+  }
+
+  async updateSupportTicketStatus(
+    user: AuthenticatedUser,
+    ticketId: string,
+    status: string,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        update public.support_tickets
+        set status = ${status},
+            resolved_at = case when ${status} in ('resolved', 'closed') then now() else resolved_at end,
+            updated_at = now()
+        where id = ${ticketId}::uuid
+        returning id, status, resolved_at
+      `);
+      if (res.rows.length === 0) {
+        throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Support ticket not found.' });
+      }
+      await tx.execute(sql`
+        select public.write_admin_audit_log(
+          'support_ticket_status_updated',
+          'support_tickets',
+          ${ticketId}::text,
+          'support'::text,
+          ${env}::text,
+          null::jsonb,
+          jsonb_build_object('status', ${status})::jsonb,
+          'Ticket status updated'::text,
+          'success'::text,
+          ${correlationId ?? null}::text,
+          '{}'::jsonb
+        )
+      `);
+      return res.rows[0];
+    });
+  }
+
+  async updateAnnouncementStatus(
+    user: AuthenticatedUser,
+    announcementId: string,
+    status: string,
+    correlationId?: string | null
+  ) {
+    const env = this.analyticsService.getEnvironment();
+    return this.databaseService.withUserContext(user, async (tx) => {
+      const res = await tx.execute(sql`
+        update public.platform_announcements
+        set status = ${status}, updated_at = now()
+        where id = ${announcementId}::uuid
+        returning id, status
+      `);
+      if (res.rows.length === 0) {
+        throw new NotFoundException({ code: 'ANNOUNCEMENT_NOT_FOUND', message: 'Announcement not found.' });
+      }
+      await tx.execute(sql`
+        select public.write_admin_audit_log(
+          'announcement_status_updated',
+          'platform_announcements',
+          ${announcementId}::text,
+          'admin'::text,
+          ${env}::text,
+          null::jsonb,
+          jsonb_build_object('status', ${status})::jsonb,
+          'Announcement status updated'::text,
+          'success'::text,
+          ${correlationId ?? null}::text,
+          '{}'::jsonb
+        )
+      `);
+      return res.rows[0];
     });
   }
 
