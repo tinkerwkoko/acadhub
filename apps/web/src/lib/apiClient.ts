@@ -498,9 +498,9 @@ export interface LibraryBookmarkItem {
 
 export interface LibraryNoteItem {
   id: string;
-  topicId: string;
-  topicTitle: string;
-  topicSortOrder: number;
+  topicId: string | null;
+  topicTitle: string | null;
+  topicSortOrder: number | null;
   canonicalCourseId: string;
   courseCode: string;
   courseTitle: string;
@@ -515,12 +515,15 @@ export interface LibraryMaterialItem {
   id: string;
   canonicalCourseId: string;
   courseOfferingId: string | null;
+  topicId?: string | null;
+  topicTitle?: string | null;
   courseCode: string;
   courseTitle: string;
   courseSlug: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
   academicSession: string | null;
+  uploaderDisplayName?: string | null;
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
@@ -530,6 +533,217 @@ export interface LibraryMaterialItem {
   canDownloadOriginal?: boolean;
   downloadAvailable: boolean;
   createdAt: string;
+}
+
+export interface CourseBankFilterCourse {
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+}
+
+export interface CourseBankApiResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  offlineStorageConfigured: boolean;
+  items: LibraryMaterialItem[];
+  filters: {
+    courses: CourseBankFilterCourse[];
+    sessions: string[];
+  };
+}
+
+export type CourseVerificationStatus = 'official' | 'curated' | 'student_proposed';
+
+export interface CourseSuggestionItem {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  sourceName: string | null;
+  lastVerifiedAt: string | null;
+  confirmationCount: number;
+  isEnrolled: boolean;
+  isConfirmedByMe: boolean;
+  statusBadge: 'Confirmed' | 'Likely';
+  isMostStudentsTaking: boolean;
+  mostStudentsLabel: string | null;
+}
+
+export interface CourseSuggestionsApiResponse {
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  departmentName: string;
+  programmeName: string | null;
+  suggestionReason: string;
+  mostStudentsThreshold: number;
+  items: CourseSuggestionItem[];
+}
+
+export interface ConfirmCoursesApiResponse {
+  confirmedCount: number;
+  courseOfferingIds: string[];
+  academicSession: string;
+}
+
+export interface ProposeCourseApiPayload {
+  courseCode: string;
+  title: string;
+  academicLevel: AcademicLevel;
+  semester: AcademicSemester;
+  academicSession?: string;
+  units?: number;
+}
+
+export interface ProposeCourseApiResponse {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  wasReused: boolean;
+  detectedSignalType: string | null;
+}
+
+export interface CourseHistoryEntry {
+  id: string;
+  academicSession: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  sourceName: string | null;
+  recordedAt: string;
+}
+
+export interface CourseHistoryApiResponse {
+  canonicalCourseId: string;
+  courseCode: string;
+  title: string;
+  items: CourseHistoryEntry[];
+}
+
+export type QuizFlagReason = 'wrong_answer' | 'unclear' | 'off_topic' | 'outdated';
+
+export interface PracticeQuizSummaryItem {
+  id: string;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  topicId: string | null;
+  topicTitle: string | null;
+  title: string;
+  instructions: string;
+  academicSession: string | null;
+  questionCount: number;
+  attemptCount: number;
+  bestPercentage: number | null;
+  lastPercentage: number | null;
+  inProgressAttemptId: string | null;
+  createdAt: string;
+}
+
+export interface PracticeQuizQuestionPublic {
+  id: string;
+  topicId: string | null;
+  sortOrder: number;
+  questionType: 'mcq' | 'true_false' | 'theory';
+  sourceCategory: 'curriculum' | 'lecture_material' | 'past_question';
+  prompt: string;
+  options: string[];
+}
+
+export interface QuizAttemptSummary {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseSlug: string;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  totalQuestions: number;
+  percentage: number | null;
+  startedAt: string;
+  submittedAt: string | null;
+}
+
+export interface PracticeQuizDetailApiResponse {
+  quiz: PracticeQuizSummaryItem;
+  questions: PracticeQuizQuestionPublic[];
+  previousAttempts: QuizAttemptSummary[];
+}
+
+export interface StartQuizAttemptApiResponse {
+  attemptId: string;
+  quizId: string;
+  status: 'in_progress';
+  resumed: boolean;
+  totalQuestions: number;
+  savedAnswers: Record<string, number>;
+  startedAt: string;
+}
+
+export interface GradedQuizQuestionReview {
+  questionId: string;
+  topicId: string | null;
+  sortOrder: number;
+  questionType: string;
+  sourceCategory: string;
+  prompt: string;
+  options: string[];
+  selectedIndex: number | null;
+  correctIndex: number;
+  isCorrect: boolean;
+  explanation: string;
+}
+
+export interface QuizAttemptDetailApiResponse {
+  attemptId: string;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseSlug: string;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  totalQuestions: number;
+  percentage: number | null;
+  startedAt: string;
+  submittedAt: string | null;
+  savedAnswers: Record<string, number>;
+  review: GradedQuizQuestionReview[] | null;
+}
+
+export interface TopicQuizPerformanceItem {
+  topicId: string;
+  topicTitle: string;
+  courseCode: string;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+}
+
+export interface QuizProgressApiResponse {
+  totalSubmittedAttempts: number;
+  quizzesAttemptedCount: number;
+  averagePercentage: number | null;
+  recentAttempts: QuizAttemptSummary[];
+  topicPerformance: TopicQuizPerformanceItem[];
 }
 
 export interface LibraryOverviewSummary {
@@ -1554,9 +1768,40 @@ export function createApiClient(deps: ApiClientDeps) {
       );
     },
 
+    fetchCourseBank(params?: {
+      courseSlug?: string;
+      canonicalCourseId?: string;
+      topicId?: string;
+      kind?: 'past_question' | 'lecture_note' | 'handout' | 'media';
+      academicSession?: string;
+      search?: string;
+      limit?: number;
+      offset?: number;
+      signal?: AbortSignal;
+    }): Promise<CourseBankApiResponse> {
+      return request<CourseBankApiResponse>('/api/v1/library/bank', {
+        method: 'GET',
+        auth: true,
+        query: {
+          courseSlug: params?.courseSlug,
+          canonicalCourseId: params?.canonicalCourseId,
+          topicId: params?.topicId,
+          kind: params?.kind,
+          academicSession: params?.academicSession,
+          search: params?.search,
+          limit: params?.limit,
+          offset: params?.offset
+        },
+        signal: params?.signal
+      });
+    },
+
     async listTopicNotes(params?: {
       topicId?: string;
+      canonicalCourseId?: string;
       courseSlug?: string;
+      search?: string;
+      unassignedOnly?: boolean;
       signal?: AbortSignal;
     }): Promise<LibraryNoteItem[]> {
       const res = await request<{ items: LibraryNoteItem[] }>('/api/v1/library/notes', {
@@ -1564,7 +1809,10 @@ export function createApiClient(deps: ApiClientDeps) {
         auth: true,
         query: {
           topicId: params?.topicId,
-          courseSlug: params?.courseSlug
+          canonicalCourseId: params?.canonicalCourseId,
+          courseSlug: params?.courseSlug,
+          search: params?.search,
+          unassignedOnly: params?.unassignedOnly
         },
         signal: params?.signal
       });
@@ -1572,7 +1820,8 @@ export function createApiClient(deps: ApiClientDeps) {
     },
 
     createTopicNote(payload: {
-      topicId: string;
+      topicId?: string | null;
+      canonicalCourseId?: string;
       title: string;
       content: string;
     }): Promise<LibraryNoteItem> {
@@ -1585,7 +1834,7 @@ export function createApiClient(deps: ApiClientDeps) {
 
     updateTopicNote(
       noteId: string,
-      payload: { title?: string; content?: string }
+      payload: { topicId?: string | null; title?: string; content?: string }
     ): Promise<LibraryNoteItem> {
       return request<LibraryNoteItem>(`/api/v1/library/notes/${encodeURIComponent(noteId)}`, {
         method: 'PATCH',
@@ -2561,6 +2810,164 @@ export function createApiClient(deps: ApiClientDeps) {
         {
           method: 'DELETE',
           auth: true
+        }
+      );
+    },
+
+    // --- Module 6: Adaptive Academic Catalogue & Semester Course Suggestions ---
+
+    fetchCourseSuggestions(params?: {
+      programmeId?: string;
+      academicLevel?: AcademicLevel;
+      semester?: AcademicSemester;
+      academicSession?: string;
+      signal?: AbortSignal;
+    }): Promise<CourseSuggestionsApiResponse> {
+      return request<CourseSuggestionsApiResponse>('/api/v1/courses/suggestions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          programmeId: params?.programmeId,
+          academicLevel: params?.academicLevel,
+          semester: params?.semester,
+          academicSession: params?.academicSession
+        },
+        signal: params?.signal
+      });
+    },
+
+    confirmCourses(payload: {
+      courseOfferingIds: string[];
+      academicSession?: string;
+    }): Promise<ConfirmCoursesApiResponse> {
+      return request<ConfirmCoursesApiResponse>('/api/v1/courses/confirm', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    proposeCourse(payload: ProposeCourseApiPayload): Promise<ProposeCourseApiResponse> {
+      return request<ProposeCourseApiResponse>('/api/v1/courses/proposals', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchCourseHistory(slug: string, signal?: AbortSignal): Promise<CourseHistoryApiResponse> {
+      return request<CourseHistoryApiResponse>(
+        `/api/v1/courses/${encodeURIComponent(slug)}/history`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    // --- Module 6: Practice Quizzes ---
+
+    async fetchQuizzes(params?: {
+      courseSlug?: string;
+      canonicalCourseId?: string;
+      topicId?: string;
+      signal?: AbortSignal;
+    }): Promise<PracticeQuizSummaryItem[]> {
+      const res = await request<{ items: PracticeQuizSummaryItem[] }>('/api/v1/quizzes', {
+        method: 'GET',
+        auth: true,
+        query: {
+          courseSlug: params?.courseSlug,
+          canonicalCourseId: params?.canonicalCourseId,
+          topicId: params?.topicId
+        },
+        signal: params?.signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    fetchQuizDetail(quizId: string, signal?: AbortSignal): Promise<PracticeQuizDetailApiResponse> {
+      return request<PracticeQuizDetailApiResponse>(
+        `/api/v1/quizzes/${encodeURIComponent(quizId)}`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    startOrResumeQuizAttempt(quizId: string): Promise<StartQuizAttemptApiResponse> {
+      return request<StartQuizAttemptApiResponse>(
+        `/api/v1/quizzes/${encodeURIComponent(quizId)}/attempts`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    fetchQuizAttempt(attemptId: string, signal?: AbortSignal): Promise<QuizAttemptDetailApiResponse> {
+      return request<QuizAttemptDetailApiResponse>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    saveQuizAttemptAnswers(
+      attemptId: string,
+      answers: Array<{ questionId: string; selectedIndex: number }>
+    ): Promise<{ attemptId: string; savedCount: number }> {
+      return request<{ attemptId: string; savedCount: number }>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}/answers`,
+        {
+          method: 'PUT',
+          auth: true,
+          body: { answers }
+        }
+      );
+    },
+
+    submitQuizAttempt(
+      attemptId: string,
+      payload?: {
+        answers?: Array<{ questionId: string; selectedIndex: number }>;
+        clientSubmissionId?: string;
+      }
+    ): Promise<QuizAttemptDetailApiResponse> {
+      return request<QuizAttemptDetailApiResponse>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}/submit`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload ?? {}
+        }
+      );
+    },
+
+    fetchQuizProgress(signal?: AbortSignal): Promise<QuizProgressApiResponse> {
+      return request<QuizProgressApiResponse>('/api/v1/quizzes/progress', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    flagQuizQuestion(
+      questionId: string,
+      reason: QuizFlagReason
+    ): Promise<{ questionId: string; flagged: boolean }> {
+      return request<{ questionId: string; flagged: boolean }>(
+        `/api/v1/quizzes/questions/${encodeURIComponent(questionId)}/flags`,
+        {
+          method: 'POST',
+          auth: true,
+          body: { reason }
         }
       );
     }

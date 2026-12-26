@@ -843,3 +843,205 @@ export const FIXTURE_USER_BLOCKS = [
     blockedKey: 'segun'
   }
 ];
+
+/**
+ * Representative staging-only practice quizzes (`source_tag = 'staging_fixture'`).
+ * Clearly marked for staging testing only; deterministic UUIDs ensure idempotent seeding
+ * and clean removal during staging cleanup without touching genuine records.
+ */
+export const FIXTURE_QUIZZES = [
+  {
+    id: 'f1700000-0000-4000-8000-000000000601',
+    canonicalCourseCode: 'CSC 301',
+    topicSortOrder: 1,
+    title: 'CSC 301 Practice Quiz: Asymptotic Analysis & Trees',
+    description:
+      'Representative staging-only practice drill covering time complexity, binary trees, and graph traversal fundamentals.',
+    instructions:
+      'Choose the single best option for each question. Your score, correct answers, and explanations appear only after you submit.',
+    sourceTag: 'staging_fixture',
+    questions: [
+      {
+        id: 'f1700000-0000-4000-8000-000000000701',
+        sortOrder: 1,
+        prompt:
+          'What is the worst-case time complexity of searching for a key in a balanced binary search tree (such as an AVL tree) with n nodes?',
+        options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+        correctIndex: 1,
+        explanation:
+          'A balanced BST keeps height O(log n), so each comparison discards roughly half of the remaining nodes.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000702',
+        sortOrder: 2,
+        prompt:
+          'Which data structure naturally supports Breadth-First Search (BFS) traversal of an unweighted graph?',
+        options: ['Stack (LIFO)', 'Queue (FIFO)', 'Hash table only', 'Disjoint-set union'],
+        correctIndex: 1,
+        explanation:
+          'BFS explores vertices level by level, which requires visiting discovered neighbours in First-In, First-Out order using a queue.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000703',
+        sortOrder: 3,
+        prompt:
+          'Using the Master Theorem, what is the tight asymptotic bound for T(n) = 2T(n/2) + O(n)?',
+        options: ['Theta(n)', 'Theta(n log n)', 'Theta(n^2)', 'Theta(log n)'],
+        correctIndex: 1,
+        explanation:
+          'With a = 2, b = 2, and f(n) = Theta(n) = Theta(n^(log_b a)), Case 2 of the Master Theorem yields Theta(n log n).'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000704',
+        sortOrder: 4,
+        prompt:
+          'Which traversal of a Binary Search Tree visits all keys in non-decreasing sorted order?',
+        options: ['Pre-order', 'In-order', 'Post-order', 'Level-order'],
+        correctIndex: 1,
+        explanation:
+          'In-order traversal visits the left subtree, then the root, then the right subtree, producing keys in ascending order.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000705',
+        sortOrder: 5,
+        prompt:
+          'What is the worst-case time complexity of inserting an element at the head of a singly linked list when a head pointer is maintained?',
+        options: ['O(1)', 'O(log n)', 'O(n)', 'O(n^2)'],
+        correctIndex: 0,
+        explanation:
+          'Head insertion only creates a node, points it to the previous head, and updates the head pointer in constant time O(1).'
+      }
+    ]
+  },
+  {
+    id: 'f1700000-0000-4000-8000-000000000602',
+    canonicalCourseCode: 'CSC 305',
+    topicSortOrder: 1,
+    title: 'CSC 305 Practice Quiz: Processes, Scheduling & Deadlocks',
+    description:
+      'Representative staging-only practice drill covering CPU scheduling, process states, and deadlock conditions.',
+    instructions:
+      'Select one answer per question. You can pause and resume before submitting; answers are graded server-side on submission.',
+    sourceTag: 'staging_fixture',
+    questions: [
+      {
+        id: 'f1700000-0000-4000-8000-000000000706',
+        sortOrder: 1,
+        prompt:
+          'Which of the following is NOT one of the four Coffman necessary conditions for a deadlock?',
+        options: [
+          'Mutual exclusion',
+          'Hold and wait',
+          'Preemption allowed on all resources',
+          'Circular wait'
+        ],
+        correctIndex: 2,
+        explanation:
+          'Deadlock requires NO preemption (alongside mutual exclusion, hold and wait, and circular wait). Allowing preemption breaks deadlock.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000707',
+        sortOrder: 2,
+        prompt:
+          'In Round-Robin CPU scheduling, what happens if the time quantum is chosen to be extremely large compared to process burst times?',
+        options: [
+          'It degrades into First-Come, First-Served (FCFS) scheduling',
+          'Context-switch overhead approaches 100%',
+          'Short jobs are permanently starved',
+          'It becomes identical to Shortest Remaining Time First'
+        ],
+        correctIndex: 0,
+        explanation:
+          'When every process completes within a single quantum, processes simply execute in arrival order just like FCFS.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000708',
+        sortOrder: 3,
+        prompt:
+          'Which memory management anomaly can occur with FIFO page replacement when more page frames are allocated?',
+        options: [
+          'Thrashing elimination',
+          'Belady anomaly (more page faults with more frames)',
+          'Internal fragmentation inversion',
+          'Guaranteed zero page faults'
+        ],
+        correctIndex: 1,
+        explanation:
+          'FIFO does not satisfy the stack property, so certain reference strings suffer more page faults when given additional frames (Belady anomaly).'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000709',
+        sortOrder: 4,
+        prompt:
+          'What does a process transition into immediately when it requests a blocking disk I/O operation while running?',
+        options: ['Ready state', 'Waiting / Blocked state', 'Terminated state', 'New state'],
+        correctIndex: 1,
+        explanation:
+          'A process waiting for an external I/O event moves from Running to Waiting (Blocked) until the I/O completes and moves it back to Ready.'
+      }
+    ]
+  },
+  {
+    id: 'f1700000-0000-4000-8000-000000000603',
+    canonicalCourseCode: 'CSC 307',
+    topicSortOrder: 1,
+    title: 'CSC 307 Practice Quiz: Relational Keys, Normalization & ACID',
+    description:
+      'Representative staging-only practice drill on relational schemas, functional dependencies, and transactions.',
+    instructions:
+      'Answer all questions and review your selections before submitting. Feedback and explanations unlock immediately after submission.',
+    sourceTag: 'staging_fixture',
+    questions: [
+      {
+        id: 'f1700000-0000-4000-8000-000000000710',
+        sortOrder: 1,
+        prompt:
+          'A relation in Second Normal Form (2NF) is in Third Normal Form (3NF) when it has no:',
+        options: [
+          'Candidate keys',
+          'Transitive dependencies of non-prime attributes on a candidate key',
+          'Foreign keys referencing another table',
+          'Composite primary keys'
+        ],
+        correctIndex: 1,
+        explanation:
+          '3NF removes transitive functional dependencies where a non-prime attribute depends on another non-prime attribute rather than directly on a superkey.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000711',
+        sortOrder: 2,
+        prompt:
+          'Which ACID property guarantees that once a transaction commits, its changes survive a subsequent system crash?',
+        options: ['Atomicity', 'Consistency', 'Isolation', 'Durability'],
+        correctIndex: 3,
+        explanation:
+          'Durability ensures committed writes are persisted (typically via write-ahead logging) so they are not lost after power or crash failures.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000712',
+        sortOrder: 3,
+        prompt:
+          'Which SQL clause filters grouped aggregate rows AFTER GROUP BY has been evaluated?',
+        options: ['WHERE', 'HAVING', 'ORDER BY', 'DISTINCT'],
+        correctIndex: 1,
+        explanation:
+          'WHERE filters individual rows before grouping; HAVING filters groups after aggregate functions such as COUNT or AVG are computed.'
+      },
+      {
+        id: 'f1700000-0000-4000-8000-000000000713',
+        sortOrder: 4,
+        prompt:
+          'What constraint ensures every non-null value in a referencing column matches an existing primary or unique key in the referenced table?',
+        options: [
+          'Domain constraint',
+          'Referential integrity (Foreign Key)',
+          'Check constraint only',
+          'Default constraint'
+        ],
+        correctIndex: 1,
+        explanation:
+          'Foreign key constraints enforce referential integrity between child and parent tables.'
+      }
+    ]
+  }
+];

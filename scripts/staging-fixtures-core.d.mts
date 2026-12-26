@@ -119,6 +119,26 @@ export interface FixtureUserBlockDefinition {
   blockedKey: string;
 }
 
+export interface FixtureQuizQuestionDefinition {
+  id: string;
+  sortOrder: number;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface FixtureQuizDefinition {
+  id: string;
+  canonicalCourseCode: string;
+  topicSortOrder: number | null;
+  title: string;
+  description: string;
+  instructions: string;
+  sourceTag: 'staging_fixture';
+  questions: FixtureQuizQuestionDefinition[];
+}
+
 export declare function extractProjectRefFromSupabaseUrl(url: string): string | null;
 export declare function extractProjectRefFromJwt(token: string): string | null;
 export declare function validateStagingFixtureExecution(
@@ -135,3 +155,4 @@ export declare const FIXTURE_STUDENTS: FixtureStudentDefinition[];
 export declare const FIXTURE_PODS: FixturePodDefinition[];
 export declare const FIXTURE_MATCH_REQUESTS: FixtureMatchRequestDefinition[];
 export declare const FIXTURE_USER_BLOCKS: FixtureUserBlockDefinition[];
+export declare const FIXTURE_QUIZZES: FixtureQuizDefinition[];

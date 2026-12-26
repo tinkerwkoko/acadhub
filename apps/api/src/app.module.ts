@@ -11,6 +11,7 @@ import { LibraryModule } from './modules/library/library.module';
 import { MatchingModule } from './modules/matching/matching.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
+import { QuizzesModule } from './modules/quizzes/quizzes.module';
 import { StudyModule } from './modules/study/study.module';
 
 @Module({})
@@ -30,6 +31,7 @@ export class AppModule {
         MatchingModule,
         ProfileModule,
         PodsModule,
+        QuizzesModule,
         StudyModule
       ]
     };

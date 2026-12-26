@@ -8,13 +8,16 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
+  analyticsEvents,
   canonicalCourses,
+  courseOfferingConfirmations,
   courseOfferings,
   courseTopics,
   profiles,
   studentCourses,
   studentTopicProgress
 } from '../../database/schema';
+import { DEFAULT_ACADEMIC_SESSION } from './catalogue.types';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import type {
   CourseDetailResponse,
@@ -214,6 +217,26 @@ export class CoursesService {
         throw err;
       }
 
+      // Sync independent student confirmation and log PRD analytics event (course_added)
+      await tx
+        .insert(courseOfferingConfirmations)
+        .values({
+          courseOfferingId: offering.courseOfferingId,
+          userId: user.id,
+          academicSession: DEFAULT_ACADEMIC_SESSION
+        })
+        .onConflictDoNothing();
+
+      await tx.insert(analyticsEvents).values({
+        userId: user.id,
+        eventName: 'course_added',
+        properties: {
+          source: 'enrollment',
+          courseOfferingId: offering.courseOfferingId,
+          courseCode: offering.courseCode
+        }
+      });
+
       const progressMap = await this.loadProgressMapByCanonicalIds(tx, user.id, [
         offering.canonicalCourseId
       ]);
@@ -256,6 +279,23 @@ export class CoursesService {
       if (deleted.length === 0) {
         throw new NotFoundException('Course enrollment not found.');
       }
+
+      await tx
+        .delete(courseOfferingConfirmations)
+        .where(
+          and(
+            eq(courseOfferingConfirmations.userId, user.id),
+            eq(courseOfferingConfirmations.courseOfferingId, courseOfferingId)
+          )
+        );
+
+      await tx.insert(analyticsEvents).values({
+        userId: user.id,
+        eventName: 'course_removed',
+        properties: {
+          courseOfferingId
+        }
+      });
 
       return {
         dropped: true,

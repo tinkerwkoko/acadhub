@@ -12,6 +12,7 @@ import {
   type AcademicLevel,
   type AcademicProgramme,
   type AcademicSemester,
+  type CourseSuggestionItem,
   type StudyStyle
 } from '../../lib/apiClient';
 import { sortOnboardingOfferings } from '../courses/coursesController';
@@ -119,6 +120,10 @@ export function OnboardingPage() {
   const [offeringsLoading, setOfferingsLoading] = useState(false);
   const [offeringsError, setOfferingsError] = useState<string | null>(null);
   const [offeringsReloadKey, setOfferingsReloadKey] = useState(0);
+  const [suggestionsByOfferingId, setSuggestionsByOfferingId] = useState<
+    Map<string, CourseSuggestionItem>
+  >(() => new Map());
+  const [suggestionReasonText, setSuggestionReasonText] = useState<string | null>(null);
 
   // Submission state with duplicate-submit guard
   const submittingRef = useRef(false);
@@ -284,6 +289,26 @@ export function OnboardingPage() {
         if (!controller.signal.aborted) {
           setOfferingsLoading(false);
         }
+      });
+
+    // Best-effort adaptive suggestions (PRD F1.3: Likely badge, confirmation counts, >=5 threshold)
+    apiClient
+      .fetchCourseSuggestions({
+        programmeId: selection.programmeId,
+        academicLevel: selection.academicLevel,
+        signal: controller.signal
+      })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setSuggestionReasonText(res.suggestionReason);
+        setSuggestionsByOfferingId(
+          new Map(res.items.map((item) => [item.courseOfferingId, item]))
+        );
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setSuggestionsByOfferingId(new Map());
+        setSuggestionReasonText(null);
       });
 
     return () => controller.abort();
@@ -657,9 +682,13 @@ export function OnboardingPage() {
                 Pick your {selection.academicLevel} courses
               </h1>
               <p className="mt-1.5 text-sm text-slateWarm">
-                Showing all eligible {selection.academicLevel} {programmeLabel} courses in the catalogue
-                ({selection.activeSemester === 'first' ? 'First Semester' : 'Second Semester'} listed first).
-                You can add or drop courses anytime.
+                {suggestionReasonText ??
+                  `Based on courses selected by other ${selection.academicLevel} ${
+                    departments.find((d) => d.id === selection.departmentId)?.name ??
+                    'Computer Science'
+                  } students.`}{' '}
+                ({selection.activeSemester === 'first' ? 'First Semester' : 'Second Semester'} listed
+                first — you can add or drop courses anytime.)
               </p>
             </div>
 
@@ -744,6 +773,7 @@ export function OnboardingPage() {
                 {visibleOfferings.map((offering) => {
                   const picked = selection.selectedOfferingIds.includes(offering.id);
                   const isActiveSemester = offering.semester === selection.activeSemester;
+                  const suggestionMeta = suggestionsByOfferingId.get(offering.id);
                   return (
                     <button
                       key={offering.id}
@@ -758,14 +788,17 @@ export function OnboardingPage() {
                           <span className="font-mono text-xs font-bold text-wine">
                             {offering.courseCode}
                           </span>
+                          <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-slateWarm">
+                            {picked ? 'Confirmed' : 'Likely'}
+                          </span>
                           {isActiveSemester ? (
                             <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
                               Active Semester
                             </span>
                           ) : null}
-                          {offering.isSuggestedWeekOne ? (
-                            <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-slateWarm">
-                              Suggested
+                          {suggestionMeta?.verificationStatus === 'student_proposed' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              Student Proposed
                             </span>
                           ) : null}
                         </div>
@@ -774,6 +807,11 @@ export function OnboardingPage() {
                           {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
                           {offering.academicLevel} ·{' '}
                           {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
+                          {suggestionMeta?.isMostStudentsTaking && suggestionMeta.mostStudentsLabel ? (
+                            <span className="ml-2 font-semibold text-wine">
+                              · {suggestionMeta.mostStudentsLabel}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                       <span

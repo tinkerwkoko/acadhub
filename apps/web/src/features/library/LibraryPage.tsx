@@ -11,15 +11,19 @@ import {
   HardDrive,
   Lock,
   Pencil,
+  Plus,
   RefreshCw,
+  Search,
   StickyNote,
   Trash2,
   WifiOff,
   X
 } from 'lucide-react';
 import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialViewerModal';
+import { MarkdownNoteEditor, MarkdownNotePreview } from '../../components/MarkdownNoteEditor';
 import { LibraryShelfSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
+import { PracticeQuizPanel } from '../quizzes/PracticeQuizPanel';
 import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
@@ -56,12 +60,29 @@ const FILTER_TABS: ReadonlyArray<{ key: LibraryFilterKey; label: string }> = [
   { key: 'past_question', label: 'Past Papers' },
   { key: 'topic_note', label: 'Topic Notes' },
   { key: 'bookmarked', label: 'Bookmarked' },
-  { key: 'saved_offline', label: 'Saved Offline' }
+  { key: 'saved_offline', label: 'Saved Offline' },
+  { key: 'practice_quizzes', label: 'Practice Quizzes' }
 ];
 
 export function LibraryPage() {
-  const { isAuthenticated, authLoading, profile, livePods, clearSavedFiles, showToast } = useSession();
+  const {
+    isAuthenticated,
+    authLoading,
+    profile,
+    enrolledCoursesWithProgress,
+    livePods,
+    clearSavedFiles,
+    showToast
+  } = useSession();
   const [filter, setFilter] = useState<LibraryFilterKey>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [courseFilterSlug, setCourseFilterSlug] = useState('all');
+  const [newNoteOpen, setNewNoteOpen] = useState(false);
+  const [newNoteCourseId, setNewNoteCourseId] = useState('');
+  const [newNoteTitle, setNewNoteTitle] = useState('');
+  const [newNoteContent, setNewNoteContent] = useState('');
+  const [newNoteError, setNewNoteError] = useState<string | null>(null);
+  const [creatingNote, setCreatingNote] = useState(false);
   const [viewingMaterial, setViewingMaterial] = useState<LibraryMaterialItem | null>(null);
   const [downloadingOriginalId, setDownloadingOriginalId] = useState<string | null>(null);
 
@@ -301,17 +322,119 @@ export function LibraryPage() {
     }
   };
 
+  const availableCourseFilters = useMemo(() => {
+    const map = new Map<string, { slug: string; code: string; title: string; canonicalCourseId: string }>();
+    for (const c of enrolledCoursesWithProgress) {
+      map.set(c.slug, {
+        slug: c.slug,
+        code: c.courseCode,
+        title: c.title,
+        canonicalCourseId: c.canonicalCourseId
+      });
+    }
+    for (const m of materials) {
+      if (m.courseSlug && !map.has(m.courseSlug)) {
+        map.set(m.courseSlug, {
+          slug: m.courseSlug,
+          code: m.courseCode,
+          title: m.courseTitle,
+          canonicalCourseId: m.canonicalCourseId
+        });
+      }
+    }
+    for (const n of notes) {
+      if (n.courseSlug && !map.has(n.courseSlug)) {
+        map.set(n.courseSlug, {
+          slug: n.courseSlug,
+          code: n.courseCode,
+          title: n.courseTitle,
+          canonicalCourseId: n.canonicalCourseId
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
+  }, [enrolledCoursesWithProgress, materials, notes]);
+
+  const filteredShelfInputs = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    const matchCourse = (slug?: string | null) =>
+      courseFilterSlug === 'all' || (slug ?? '').toLowerCase() === courseFilterSlug.toLowerCase();
+
+    return {
+      offlineRecords: offlineRecords.filter((item) => {
+        if (!matchCourse(item.courseSlug)) return false;
+        if (!needle) return true;
+        return `${item.title} ${item.courseCode}`.toLowerCase().includes(needle);
+      }),
+      materials: materials.filter((item) => {
+        if (!matchCourse(item.courseSlug)) return false;
+        if (!needle) return true;
+        return `${item.title} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''} ${item.academicSession ?? ''} ${item.uploaderDisplayName ?? ''}`
+          .toLowerCase()
+          .includes(needle);
+      }),
+      notes: notes.filter((item) => {
+        if (!matchCourse(item.courseSlug)) return false;
+        if (!needle) return true;
+        return `${item.title} ${item.content} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''}`
+          .toLowerCase()
+          .includes(needle);
+      }),
+      bookmarks: bookmarks.filter((item) => {
+        if (!matchCourse(item.courseSlug)) return false;
+        if (!needle) return true;
+        return `${item.topicTitle} ${item.courseCode} ${item.courseTitle}`
+          .toLowerCase()
+          .includes(needle);
+      })
+    };
+  }, [offlineRecords, materials, notes, bookmarks, searchQuery, courseFilterSlug]);
+
   const shelf = useMemo(
     () =>
       buildLibraryShelfView({
         filter,
-        offlineRecords,
-        materials,
-        notes,
-        bookmarks
+        offlineRecords: filteredShelfInputs.offlineRecords,
+        materials: filteredShelfInputs.materials,
+        notes: filteredShelfInputs.notes,
+        bookmarks: filteredShelfInputs.bookmarks
       }),
-    [filter, offlineRecords, materials, notes, bookmarks]
+    [filter, filteredShelfInputs]
   );
+
+  const handleCreateLibraryNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingNote) return;
+    const targetCourseId = newNoteCourseId || availableCourseFilters[0]?.canonicalCourseId || '';
+    if (!targetCourseId) {
+      setNewNoteError('Enrol in a course first before creating a personal note.');
+      return;
+    }
+    const validated = validateTopicNoteForm({ title: newNoteTitle, content: newNoteContent });
+    if (!validated.ok) {
+      setNewNoteError(validated.error);
+      return;
+    }
+    setCreatingNote(true);
+    setNewNoteError(null);
+    try {
+      const created = await apiClient.createTopicNote({
+        canonicalCourseId: targetCourseId,
+        topicId: null,
+        title: validated.title,
+        content: validated.content
+      });
+      setNotes((prev) => [created, ...prev]);
+      setNewNoteTitle('');
+      setNewNoteContent('');
+      setNewNoteOpen(false);
+      showToast('Saved private note to My Library');
+    } catch (err) {
+      setNewNoteError(formatApiErrorForUi(err).error);
+    } finally {
+      setCreatingNote(false);
+    }
+  };
 
   const totalMb = (
     offlineRecords.reduce((sum, f) => sum + f.sizeBytes, 0) /
@@ -505,6 +628,136 @@ export function LibraryPage() {
           </div>
         </div>
 
+        {/* Search, Course Filter & New Private Note Bar */}
+        {filter !== 'practice_quizzes' ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search
+                size={14}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stoneWarm pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Course Bank materials, notes, topics..."
+                aria-label="Search library materials and notes"
+                className="w-full pl-9 pr-3.5 py-2 rounded-full bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+              />
+            </div>
+
+            {availableCourseFilters.length > 0 ? (
+              <select
+                value={courseFilterSlug}
+                onChange={(e) => setCourseFilterSlug(e.target.value)}
+                aria-label="Filter library by course"
+                className="px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+              >
+                <option value="all">All courses</option>
+                {availableCourseFilters.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.code} · {c.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+
+            {availableCourseFilters.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewNoteError(null);
+                  if (!newNoteCourseId && availableCourseFilters[0]) {
+                    setNewNoteCourseId(availableCourseFilters[0].canonicalCourseId);
+                  }
+                  setNewNoteOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+              >
+                {newNoteOpen ? <X size={13} /> : <Plus size={13} />}
+                <span>{newNoteOpen ? 'Close Note' : 'New Private Note'}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {newNoteOpen && filter !== 'practice_quizzes' ? (
+          <form
+            onSubmit={(e) => void handleCreateLibraryNote(e)}
+            className="p-4 rounded-2xl bg-body border border-divider space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-ink">New Private Course Note</p>
+              <span className="inline-flex items-center gap-1 text-[11px] text-stoneWarm">
+                <Lock size={11} aria-hidden="true" />
+                <span>Private to your account · never shared automatically</span>
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="lib-new-note-course" className="block text-[11px] font-semibold text-ink mb-1">
+                  Course
+                </label>
+                <select
+                  id="lib-new-note-course"
+                  value={newNoteCourseId}
+                  onChange={(e) => setNewNoteCourseId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-divider text-xs text-ink"
+                >
+                  {availableCourseFilters.map((c) => (
+                    <option key={c.canonicalCourseId} value={c.canonicalCourseId}>
+                      {c.code} · {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="lib-new-note-title" className="block text-[11px] font-semibold text-ink mb-1">
+                  Title
+                </label>
+                <input
+                  id="lib-new-note-title"
+                  type="text"
+                  value={newNoteTitle}
+                  onChange={(e) => setNewNoteTitle(e.target.value)}
+                  placeholder="e.g. Week 4 summary & checklist"
+                  maxLength={140}
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-divider text-xs text-ink"
+                />
+              </div>
+            </div>
+            <MarkdownNoteEditor
+              id="lib-new-note-content"
+              rows={4}
+              value={newNoteContent}
+              onChange={setNewNoteContent}
+              disabled={creatingNote}
+            />
+            {newNoteError ? (
+              <p role="alert" className="text-xs font-semibold text-wine">
+                {newNoteError}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setNewNoteOpen(false)}
+                className="px-4 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingNote}
+                className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {creatingNote ? 'Saving...' : 'Save Private Note'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {storageError ? (
           <div
             role="alert"
@@ -551,7 +804,9 @@ export function LibraryPage() {
           </div>
         ) : null}
 
-        {loadingAny ? (
+        {filter === 'practice_quizzes' ? (
+          <PracticeQuizPanel showToast={showToast} />
+        ) : loadingAny ? (
           <LibraryShelfSkeleton />
         ) : shelf.totalVisibleCount > 0 ? (
           <div className="space-y-6">
@@ -651,10 +906,18 @@ export function LibraryPage() {
                                 {material.academicSession}
                               </span>
                             ) : null}
+                            {material.topicTitle ? (
+                              <span className="px-2 py-0.5 rounded-full bg-oat text-[11px] font-medium text-ink">
+                                {material.topicTitle}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="text-sm font-bold text-ink truncate">{material.title}</p>
                           <p className="text-xs text-slateWarm">
                             {formatBytesReadable(material.fileSizeBytes)} · {material.courseTitle}
+                            {material.uploaderDisplayName
+                              ? ` · Shared by ${material.uploaderDisplayName}`
+                              : ''}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -804,14 +1067,12 @@ export function LibraryPage() {
                             >
                               Note Content
                             </label>
-                            <textarea
+                            <MarkdownNoteEditor
                               id={`library-note-content-${note.id}`}
-                              name="content"
                               rows={4}
                               value={editContent}
-                              onChange={(e) => setEditContent(e.target.value)}
-                              maxLength={8000}
-                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
+                              onChange={setEditContent}
+                              disabled={savingEdit}
                             />
                           </div>
                           {editError ? (
@@ -845,23 +1106,27 @@ export function LibraryPage() {
                                   {note.courseCode}
                                 </span>
                                 <span className="text-xs text-stoneWarm truncate">
-                                  Topic {String(note.topicSortOrder).padStart(2, '0')} · {note.topicTitle}
+                                  {note.topicTitle
+                                    ? `Topic ${String(note.topicSortOrder ?? 0).padStart(2, '0')} · ${note.topicTitle}`
+                                    : 'General course note'}
                                 </span>
                               </div>
                               <p className="text-sm font-bold text-ink">{note.title}</p>
-                              <p className="text-xs text-slateWarm whitespace-pre-wrap leading-relaxed">
-                                {note.content}
-                              </p>
+                              <MarkdownNotePreview content={note.content} />
                               <p className="text-[11px] text-stoneWarm">
                                 Private note · Updated {formatShortDate(note.updatedAt)}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
                               <Link
-                                to={`/app/courses/${note.courseSlug}?topic=${encodeURIComponent(note.topicId)}`}
+                                to={
+                                  note.topicId
+                                    ? `/app/courses/${note.courseSlug}?topic=${encodeURIComponent(note.topicId)}`
+                                    : `/app/courses/${note.courseSlug}`
+                                }
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
                               >
-                                <span>Open Topic</span>
+                                <span>{note.topicId ? 'Open Topic' : 'Open Course'}</span>
                                 <ArrowUpRight size={12} aria-hidden="true" />
                               </Link>
                               <button

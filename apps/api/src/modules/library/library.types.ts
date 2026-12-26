@@ -9,22 +9,28 @@ export const createBookmarkSchema = z.object({
   topicId: z.string().uuid('topicId must be a valid UUID.')
 });
 
-export const createTopicNoteSchema = z.object({
-  topicId: z.string().uuid('topicId must be a valid UUID.'),
-  title: z
-    .string()
-    .trim()
-    .min(1, 'Note title is required.')
-    .max(140, 'Note title must be 140 characters or fewer.'),
-  content: z
-    .string()
-    .trim()
-    .min(1, 'Note content is required.')
-    .max(8000, 'Note content must be 8,000 characters or fewer.')
-});
+export const createTopicNoteSchema = z
+  .object({
+    topicId: z.string().uuid('topicId must be a valid UUID.').nullable().optional(),
+    canonicalCourseId: z.string().uuid('canonicalCourseId must be a valid UUID.').optional(),
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Note title is required.')
+      .max(140, 'Note title must be 140 characters or fewer.'),
+    content: z
+      .string()
+      .trim()
+      .min(1, 'Note content is required.')
+      .max(20000, 'Note content must be 20,000 characters or fewer.')
+  })
+  .refine((value) => Boolean(value.topicId || value.canonicalCourseId), {
+    message: 'Provide either a topicId or a canonicalCourseId for this note.'
+  });
 
 export const updateTopicNoteSchema = z
   .object({
+    topicId: z.string().uuid('topicId must be a valid UUID.').nullable().optional(),
     title: z
       .string()
       .trim()
@@ -35,28 +41,56 @@ export const updateTopicNoteSchema = z
       .string()
       .trim()
       .min(1, 'Note content cannot be empty.')
-      .max(8000, 'Note content must be 8,000 characters or fewer.')
+      .max(20000, 'Note content must be 20,000 characters or fewer.')
       .optional()
   })
-  .refine((value) => value.title !== undefined || value.content !== undefined, {
-    message: 'Provide at least a title or content to update.'
-  });
+  .refine(
+    (value) =>
+      value.title !== undefined || value.content !== undefined || value.topicId !== undefined,
+    {
+      message: 'Provide at least a title, content, or topicId to update.'
+    }
+  );
 
 export const listNotesQuerySchema = z.object({
   topicId: z.string().uuid('topicId must be a valid UUID.').optional(),
+  canonicalCourseId: z.string().uuid('canonicalCourseId must be a valid UUID.').optional(),
   courseSlug: z
     .string()
     .trim()
     .min(1)
     .max(80)
     .regex(/^[a-z0-9-]+$/i, 'Invalid courseSlug format.')
+    .optional(),
+  search: z.string().trim().min(1).max(120).optional(),
+  unassignedOnly: z
+    .enum(['true', 'false', '1', '0'])
+    .transform((v) => v === 'true' || v === '1')
     .optional()
+});
+
+export const listCourseBankQuerySchema = z.object({
+  courseSlug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[a-z0-9-]+$/i, 'Invalid courseSlug format.')
+    .optional(),
+  canonicalCourseId: z.string().uuid('canonicalCourseId must be a valid UUID.').optional(),
+  topicId: z.string().uuid('topicId must be a valid UUID.').optional(),
+  kind: z.enum(['past_question', 'lecture_note', 'handout', 'media']).optional(),
+  academicSession: z.string().trim().min(1).max(20).optional(),
+  search: z.string().trim().min(1).max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+  offset: z.coerce.number().int().min(0).max(500).default(0)
 });
 
 export type CreateBookmarkInput = z.infer<typeof createBookmarkSchema>;
 export type CreateTopicNoteInput = z.infer<typeof createTopicNoteSchema>;
 export type UpdateTopicNoteInput = z.infer<typeof updateTopicNoteSchema>;
 export type ListNotesQuery = z.infer<typeof listNotesQuerySchema>;
+export type ListCourseBankQuery = z.infer<typeof listCourseBankQuerySchema>;
 
 export interface LibraryBookmarkItem {
   topicId: string;
@@ -71,9 +105,9 @@ export interface LibraryBookmarkItem {
 
 export interface LibraryNoteItem {
   id: string;
-  topicId: string;
-  topicTitle: string;
-  topicSortOrder: number;
+  topicId: string | null;
+  topicTitle: string | null;
+  topicSortOrder: number | null;
   canonicalCourseId: string;
   courseCode: string;
   courseTitle: string;
@@ -88,12 +122,15 @@ export interface LibraryMaterialItem {
   id: string;
   canonicalCourseId: string;
   courseOfferingId: string | null;
+  topicId: string | null;
+  topicTitle: string | null;
   courseCode: string;
   courseTitle: string;
   courseSlug: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
   academicSession: string | null;
+  uploaderDisplayName: string | null;
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
@@ -103,6 +140,25 @@ export interface LibraryMaterialItem {
   canDownloadOriginal: boolean;
   downloadAvailable: boolean;
   createdAt: string;
+}
+
+export interface CourseBankFilterCourse {
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+}
+
+export interface CourseBankResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  offlineStorageConfigured: boolean;
+  items: LibraryMaterialItem[];
+  filters: {
+    courses: CourseBankFilterCourse[];
+    sessions: string[];
+  };
 }
 
 export interface LibraryOverviewSummary {
@@ -140,8 +196,11 @@ export class CreateBookmarkRequestDto {
 }
 
 export class CreateTopicNoteRequestDto {
-  @ApiProperty({ format: 'uuid' })
-  topicId!: string;
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  topicId?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  canonicalCourseId?: string;
 
   @ApiProperty({ example: 'Asymptotic notation summary' })
   title!: string;
@@ -151,6 +210,9 @@ export class CreateTopicNoteRequestDto {
 }
 
 export class UpdateTopicNoteRequestDto {
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  topicId?: string | null;
+
   @ApiPropertyOptional({ example: 'Updated summary' })
   title?: string;
 
@@ -188,14 +250,14 @@ export class LibraryNoteItemDto implements LibraryNoteItem {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ format: 'uuid' })
-  topicId!: string;
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  topicId!: string | null;
 
-  @ApiProperty()
-  topicTitle!: string;
+  @ApiPropertyOptional({ nullable: true })
+  topicTitle!: string | null;
 
-  @ApiProperty()
-  topicSortOrder!: number;
+  @ApiPropertyOptional({ nullable: true })
+  topicSortOrder!: number | null;
 
   @ApiProperty({ format: 'uuid' })
   canonicalCourseId!: string;
@@ -232,6 +294,12 @@ export class LibraryMaterialItemDto implements LibraryMaterialItem {
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
   courseOfferingId!: string | null;
 
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  topicId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  topicTitle!: string | null;
+
   @ApiProperty()
   courseCode!: string;
 
@@ -249,6 +317,9 @@ export class LibraryMaterialItemDto implements LibraryMaterialItem {
 
   @ApiPropertyOptional({ nullable: true })
   academicSession!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  uploaderDisplayName!: string | null;
 
   @ApiProperty()
   mimeType!: string;
