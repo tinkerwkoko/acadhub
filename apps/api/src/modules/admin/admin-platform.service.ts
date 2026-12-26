@@ -43,44 +43,22 @@ export class AdminPlatformService {
     user: AuthenticatedUser,
     params: { search?: string; status?: string; isTest?: string; limit?: number; offset?: number }
   ) {
-    const needle = (params.search ?? '').trim().toLowerCase();
+    const search = (params.search ?? '').trim() || null;
     const limit = Math.max(1, Math.min(params.limit ?? 30, 100));
     const offset = Math.max(0, params.offset ?? 0);
-    const statusFilter = params.status?.trim() || '';
+    const statusFilter = params.status?.trim() || null;
     const testFilter =
       params.isTest === 'true' ? true : params.isTest === 'false' ? false : null;
 
     return this.databaseService.withUserContext(user, async (tx) => {
       const res = await tx.execute(sql`
-        select
-          p.id,
-          p.full_name,
-          u.email::text as email,
-          p.role::text as role,
-          p.account_status,
-          p.is_test_account,
-          p.academic_level,
-          p.active_semester::text as active_semester,
-          p.course_selection_status,
-          p.onboarding_completed_steps,
-          p.onboarding_total_steps,
-          i.short_name as institution_short_name,
-          pr.name as programme_name,
-          (select count(*)::int from public.student_courses sc where sc.user_id = p.id) as enrolled_courses,
-          (select count(*)::int from public.course_pod_members pm where pm.user_id = p.id) as active_pods,
-          (select count(*)::int from public.study_sessions ss where ss.user_id = p.id) as study_sessions,
-          p.created_at,
-          p.updated_at
-        from public.profiles p
-        left join auth.users u on u.id = p.id
-        left join public.institutions i on i.id = p.institution_id
-        left join public.programmes pr on pr.id = p.programme_id
-        where (${needle} = '' or lower(p.full_name) like ${'%' + needle + '%'} or lower(coalesce(u.email, '')) like ${'%' + needle + '%'})
-          and (${statusFilter} = '' or p.account_status = ${statusFilter})
-          and (${testFilter}::boolean is null or p.is_test_account = ${testFilter}::boolean)
-        order by p.created_at desc
-        limit ${limit}
-        offset ${offset}
+        select * from public.admin_list_users(
+          ${search}::text,
+          ${statusFilter}::text,
+          ${testFilter}::boolean,
+          ${limit}::integer,
+          ${offset}::integer
+        )
       `);
       return { users: res.rows, limit, offset };
     });
@@ -88,145 +66,14 @@ export class AdminPlatformService {
 
   async getStudentProfile360(user: AuthenticatedUser, targetUserId: string) {
     return this.databaseService.withUserContext(user, async (tx) => {
-      const profileRes = await tx.execute(sql`
-        select
-          p.id,
-          p.full_name,
-          u.email::text as email,
-          u.email_confirmed_at,
-          p.role::text as role,
-          p.study_tier::text as study_tier,
-          p.account_status,
-          p.suspended_at,
-          p.suspended_reason,
-          p.is_test_account,
-          p.academic_level,
-          p.active_semester::text as active_semester,
-          p.course_selection_status,
-          p.onboarding_completed_steps,
-          p.onboarding_total_steps,
-          p.ndpa_analytics_consent,
-          i.name as institution_name,
-          i.short_name as institution_short_name,
-          d.name as department_name,
-          pr.name as programme_name,
-          pr.programme_type::text as programme_type,
-          p.created_at,
-          p.updated_at
-        from public.profiles p
-        left join auth.users u on u.id = p.id
-        left join public.institutions i on i.id = p.institution_id
-        left join public.departments d on d.id = p.department_id
-        left join public.programmes pr on pr.id = p.programme_id
-        where p.id = ${targetUserId}::uuid
-        limit 1
+      const res = await tx.execute(sql`
+        select public.admin_get_student_360(${targetUserId}::uuid) as payload
       `);
-      const profile = profileRes.rows[0];
-      if (!profile) {
+      const payload = (res.rows[0] as { payload?: Record<string, unknown> | null } | undefined)?.payload;
+      if (!payload) {
         throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Student account not found.' });
       }
-
-      const [
-        coursesRes,
-        studyRes,
-        podsRes,
-        matchingRes,
-        contributionsRes,
-        reportsRes,
-        paymentsRes,
-        ticketsRes,
-        privacyRes,
-        timelineRes
-      ] = await Promise.all([
-        tx.execute(sql`
-          select sc.id, sc.created_at, co.course_code as code, co.title, co.semester::text as semester
-          from public.student_courses sc
-          join public.course_offerings co on co.id = sc.course_offering_id
-          where sc.user_id = ${targetUserId}::uuid
-          order by sc.created_at desc
-          limit 50
-        `),
-        tx.execute(sql`
-          select
-            count(*)::int as session_count,
-            coalesce(sum(duration_seconds), 0)::bigint as total_seconds,
-            max(started_at) as last_studied_at
-          from public.study_sessions
-          where user_id = ${targetUserId}::uuid
-        `),
-        tx.execute(sql`
-          select sp.id, sp.name, sp.status, pm.role as member_role, pm.joined_at
-          from public.course_pod_members pm
-          join public.course_pods sp on sp.id = pm.pod_id
-          where pm.user_id = ${targetUserId}::uuid
-          order by pm.joined_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select
-            count(*) filter (where requester_id = ${targetUserId}::uuid)::int as sent_requests,
-            count(*) filter (where recipient_id = ${targetUserId}::uuid)::int as received_requests,
-            count(*) filter (where status = 'accepted' and (requester_id = ${targetUserId}::uuid or recipient_id = ${targetUserId}::uuid))::int as accepted_partnerships
-          from public.partner_match_requests
-        `),
-        tx.execute(sql`
-          select id, title, kind::text as kind, status, created_at
-          from public.material_contributions
-          where submitted_by = ${targetUserId}::uuid
-          order by created_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select id, target_type, status, severity, enforcement_action, created_at
-          from public.content_reports
-          where reporter_id = ${targetUserId}::uuid
-          order by created_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select id, provider, provider_reference, amount_minor, currency, status, is_sandbox, created_at
-          from public.payment_transactions
-          where user_id = ${targetUserId}::uuid
-          order by created_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select id, ticket_number, category, subject, priority, status, created_at
-          from public.support_tickets
-          where user_id = ${targetUserId}::uuid
-          order by created_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select id, request_type, status, created_at, completed_at
-          from public.privacy_requests
-          where user_id = ${targetUserId}::uuid
-          order by created_at desc
-          limit 20
-        `),
-        tx.execute(sql`
-          select event_name, feature_area, created_at
-          from public.analytics_events
-          where user_id = ${targetUserId}::uuid
-          order by created_at desc
-          limit 40
-        `)
-      ]);
-
-      return {
-        profile,
-        courses: coursesRes.rows,
-        studySummary: studyRes.rows[0] ?? { session_count: 0, total_seconds: 0, last_studied_at: null },
-        pods: podsRes.rows,
-        matchingSummary: matchingRes.rows[0] ?? { sent_requests: 0, received_requests: 0, accepted_partnerships: 0 },
-        contributions: contributionsRes.rows,
-        reportsFiled: reportsRes.rows,
-        payments: paymentsRes.rows,
-        supportTickets: ticketsRes.rows,
-        privacyRequests: privacyRes.rows,
-        activityTimeline: timelineRes.rows,
-        privacyNotice: 'Private notes, personal chat messages, DMs, passwords, and tokens are never returned.'
-      };
+      return payload;
     });
   }
 
