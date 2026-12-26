@@ -45,6 +45,7 @@ export interface RawCandidateRow {
 
 export interface ScoreCandidatesOptions {
   scope: MatchingScope;
+  programmePoolReady?: boolean;
   courseCode?: string;
   studyStyle?: 'quiet' | 'discussion' | 'mixed';
 }
@@ -125,6 +126,15 @@ export function rankPartnerCandidates(
       sameInstitution && Boolean(caller.departmentId) && caller.departmentId === cand.departmentId;
     const sameProgramme =
       sameDepartment && Boolean(caller.programmeId) && caller.programmeId === cand.programmeId;
+
+    // Strict FT/PT separation within the same department: never mix Full-Time and Part-Time
+    // students from the same department across different programme tracks.
+    if (sameDepartment && !sameProgramme) continue;
+
+    // Enforce >= 4 programme cohort privacy threshold: withhold same-programme peers until
+    // at least 4 verified classmates in the caller's programme have opted in.
+    const programmePoolReady = options.programmePoolReady ?? true;
+    if (sameProgramme && !programmePoolReady) continue;
 
     // Respect explicit scope filter
     if (options.scope === 'programme' && !sameProgramme) continue;

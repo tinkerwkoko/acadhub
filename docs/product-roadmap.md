@@ -158,8 +158,8 @@ Frontend integration happens progressively alongside each backend module. A modu
 
 ### Module 5: One-to-One Study Partner Matching & Partner DMs — **IN PROGRESS (Priority 5)**
 - **Purpose:** Private 1-to-1 study partner discovery, explicit request/accept workflow, blocking/unmatching, and private `partner_dm` threads — strictly separate from Course Pods.
-- **Database migration (`0016_partner_matching_and_dms.sql`, staging `acadhub-dev` only):**
-  - Adds `matching_cross_institution` and `matching_preferred_courses` on `public.profiles` plus matching pool index.
+- **Database migrations (`0016_partner_matching_and_dms.sql` & `0017_matching_programme_cohort_count.sql`, staging `acadhub-dev` only):**
+  - Adds `matching_cross_institution` and `matching_preferred_courses` on `public.profiles` plus matching pool index, and `public.get_my_programme_matching_cohort_count()` for the `>= 4` programme cohort privacy gate with strict FT/PT isolation.
   - Hardens `public.partner_match_requests` with `responded_at`, `updated_at`, concurrency-safe active-pair uniqueness (`uq_partner_match_active_pair`), and lazy `pending -> expired` transitions.
   - Tightens `private.can_access_chat_thread` and `private.is_accepted_match_participant` so unmatching OR blocking immediately revokes Partner DM read/write access while preserving historical rows.
   - Adds least-privilege `SECURITY DEFINER` helpers (`get_partner_matching_candidates`, `get_partner_directory_profiles`, `validate_partner_request_target`, `accept_partner_match_request`, `block_partner_user`).
