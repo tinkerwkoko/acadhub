@@ -79,6 +79,9 @@ interface ResolvedOfferingRow {
   units: number;
   isSuggestedWeekOne: boolean;
   isOfficialReleased: boolean;
+  academicSession?: string;
+  verificationStatus?: 'official' | 'curated' | 'student_proposed';
+  sourceName?: string | null;
 }
 
 @Injectable()
@@ -327,6 +330,9 @@ export class CoursesService {
         isEnrolled,
         isSuggestedWeekOne: offering.isSuggestedWeekOne,
         isOfficialReleased: offering.isOfficialReleased,
+        academicSession: offering.academicSession ?? '2025/2026',
+        verificationStatus: offering.verificationStatus ?? (offering.isOfficialReleased ? 'official' : 'curated'),
+        sourceName: offering.sourceName ?? null,
         topics,
         progress
       };
@@ -438,7 +444,10 @@ export class CoursesService {
         semester: courseOfferings.semester,
         units: courseOfferings.units,
         isSuggestedWeekOne: courseOfferings.isSuggestedWeekOne,
-        isOfficialReleased: courseOfferings.isOfficialReleased
+        isOfficialReleased: courseOfferings.isOfficialReleased,
+        academicSession: courseOfferings.academicSession,
+        verificationStatus: courseOfferings.verificationStatus,
+        sourceName: courseOfferings.sourceName
       })
       .from(courseOfferings)
       .innerJoin(canonicalCourses, eq(courseOfferings.canonicalCourseId, canonicalCourses.id))

@@ -7,6 +7,7 @@ import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 
 export type LibraryFilterKey =
   | 'all'
+  | 'course_bank'
   | 'past_question'
   | 'topic_note'
   | 'bookmarked'
@@ -32,7 +33,7 @@ export function buildLibraryShelfView(params: {
   const { filter, offlineRecords, materials, notes, bookmarks } = params;
 
   const visibleOffline =
-    filter === 'all' || filter === 'saved_offline'
+    filter === 'all' || filter === 'saved_offline' || filter === 'course_bank'
       ? offlineRecords
       : filter === 'past_question'
         ? offlineRecords.filter((item) => item.kind === 'past_question')
@@ -47,8 +48,11 @@ export function buildLibraryShelfView(params: {
   );
 
   const visiblePastPapers =
-    filter === 'all' || filter === 'past_question' ? publishedPastPapers : [];
-  const visibleOtherMaterials = filter === 'all' ? publishedOtherMaterials : [];
+    filter === 'all' || filter === 'course_bank' || filter === 'past_question'
+      ? publishedPastPapers
+      : [];
+  const visibleOtherMaterials =
+    filter === 'all' || filter === 'course_bank' ? publishedOtherMaterials : [];
   const visibleNotes = filter === 'all' || filter === 'topic_note' ? notes : [];
   const visibleBookmarks = filter === 'all' || filter === 'bookmarked' ? bookmarks : [];
 

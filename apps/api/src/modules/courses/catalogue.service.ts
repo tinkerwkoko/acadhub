@@ -68,8 +68,26 @@ export class CatalogueService {
       const academicLevel = query.academicLevel ?? me?.academicLevel ?? '300L';
       const activeSemester = query.semester ?? me?.activeSemester ?? 'first';
       const academicSession = query.academicSession ?? DEFAULT_ACADEMIC_SESSION;
-      const departmentName = me?.departmentName ?? 'Computer Science';
-      const programmeName = me?.programmeName ?? null;
+      let departmentName = me?.departmentName ?? 'Computer Science';
+      let programmeName = me?.programmeName ?? null;
+
+      // When caller passes an explicit programmeId (e.g. Onboarding Step 2 before profile is saved),
+      // resolve its true department & programme name so suggestionReason always matches the chosen track.
+      if (query.programmeId && query.programmeId !== me?.programmeId) {
+        const [progMeta] = await tx
+          .select({
+            programmeName: programmes.name,
+            departmentName: departments.name
+          })
+          .from(programmes)
+          .innerJoin(departments, eq(programmes.departmentId, departments.id))
+          .where(eq(programmes.id, query.programmeId))
+          .limit(1);
+        if (progMeta) {
+          programmeName = progMeta.programmeName;
+          departmentName = progMeta.departmentName;
+        }
+      }
 
       if (!programmeId) {
         return {
@@ -327,7 +345,8 @@ export class CatalogueService {
             ${input.academicLevel},
             ${input.semester}::public.academic_semester,
             ${academicSession},
-            ${units}::integer
+            ${units}::integer,
+            ${input.programmeId ?? null}::uuid
           )`
         );
 
