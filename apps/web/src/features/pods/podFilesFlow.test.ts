@@ -4,12 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 import {
   buildOfflineRecordKey,
+  reconcileOfflineMaterialsForUser,
   removeOfflineMaterialsByPrefix,
+  saveCourseMaterialOffline,
   type OfflineMaterialStore
 } from '../../lib/offlineMaterialsService';
 import {
   buildPodOfflineMaterialId,
   buildPodOfflinePrefix,
+  canDownloadOriginalPodFile,
   classifyPodFileViewerKind,
   fetchAuthenticatedPodFileContent,
   formatPodFileTypeLabel,
@@ -239,16 +242,206 @@ describe('Course Pod File Sharing, Availability, Validation & In-App Viewer', ()
     expect(podWorkspaceSource).toContain('removeOfflineMaterialsByPrefix');
     expect(podWorkspaceSource).toContain('No verified PDF materials have been published for');
 
-    // In-app viewer renders PDF via WatermarkedPdfReader, images via revoked object URL, and safe <pre> text
+    // In-app viewer renders PDF via WatermarkedPdfReader, images via revoked object URL, safe <pre> text,
+    // streams via authenticated /view (no signed R2 URL), and gates Download strictly on uploader ownership
     expect(viewerSource).toContain('WatermarkedPdfReader');
     expect(viewerSource).toContain('URL.createObjectURL');
     expect(viewerSource).toContain('URL.revokeObjectURL');
     expect(viewerSource).toContain('<pre');
-    expect(viewerSource).toContain('apiClient.getPodFileAccessUrl(podId, file.id, false)');
+    expect(viewerSource).toContain('apiClient.fetchPodFileViewResponse(podId, file.id');
+    expect(viewerSource).toContain('file.isOwner === true');
+    expect(viewerSource).toContain('file.canDownloadOriginal === true');
+    expect(viewerSource).toContain('canDownloadOriginalProp === true');
     expect(viewerSource).not.toContain('dangerouslySetInnerHTML');
+
+    // PodWorkspacePage uses fail-closed ownership gate and tracks loaded user ID across account switches
+    expect(podWorkspaceSource).toContain('canDownloadOriginalPodFile');
+    expect(podWorkspaceSource).toContain('podFilesOwnerUserId');
+    expect(podWorkspaceSource).toContain('{canDownloadPodFile(file) ? (');
+    expect(podWorkspaceSource).toContain('canDownloadOriginal={canDownloadPodFile(viewingFile)}');
+    expect(podWorkspaceSource).not.toContain('{file.canDownloadOriginal ?');
 
     // General Library stays separate and never exposes student uploads
     expect(librarySource).not.toContain('type="file"');
+    expect(librarySource).toContain('LibraryMaterialViewerModal');
+    expect(librarySource).toContain('canDownloadOriginalMaterial');
+    expect(librarySource).toContain('reconcileOfflineMaterialsForUser');
+  });
+
+  it('enforces fail-closed original download checks for pod files across owners, non-owners, mismatched uploaders, and account switches', () => {
+    const ownerId = '61d5433e-e6b5-4b71-bfad-f3a3b9ca9ea0';
+    const nonOwnerId = 'de2eee4a-4d52-4f3b-9a92-bc44f7c2e3d9';
+
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(true);
+
+    // Non-owner or mismatched uploader ID always fails closed even if stale flags are true
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: nonOwnerId,
+        loading: false,
+        file: { isOwner: false, canDownloadOriginal: false, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: nonOwnerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: nonOwnerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: nonOwnerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: true,
+        file: { isOwner: true, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalPodFile({
+        isAuthenticated: true,
+        currentUserId: ownerId,
+        loadedForUserId: ownerId,
+        loading: false,
+        file: { isOwner: undefined, canDownloadOriginal: true, uploadedBy: { id: ownerId } }
+      })
+    ).toBe(false);
+  });
+
+  it('allows enrolled non-owners to save PDFs offline via controlled stream and purges revoked/unenrolled cached copies on reconciliation', async () => {
+    const store = createMemoryStore();
+
+    // Enrolled non-owner saves published course material via authenticated /offline stream (no signed R2 URL)
+    const saved = await saveCourseMaterialOffline({
+      userId: 'non-owner-student',
+      watermarkLabel: 'Student · LASU',
+      material: {
+        id: 'mat-csc301',
+        courseCode: 'CSC 301',
+        courseSlug: 'csc-301',
+        title: 'CSC 301 Sample Study Guide',
+        kind: 'handout',
+        sizeBytes: 12
+      },
+      fetchOfflineResponse: async () =>
+        new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline' }
+        }),
+      store
+    });
+    expect(saved.ownerUserId).toBe('non-owner-student');
+    expect(saved.materialId).toBe('mat-csc301');
+
+    // Add a second material that the student later loses enrollment to, plus a pod PDF from a left pod
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', 'mat-revoked'),
+      materialId: 'mat-revoked'
+    });
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', buildPodOfflineMaterialId('pod-kept', 'f1')),
+      materialId: buildPodOfflineMaterialId('pod-kept', 'f1')
+    });
+    await store.put({
+      ...saved,
+      id: buildOfflineRecordKey('non-owner-student', buildPodOfflineMaterialId('pod-left', 'f2')),
+      materialId: buildPodOfflineMaterialId('pod-left', 'f2')
+    });
+
+    const { removedIds } = await reconcileOfflineMaterialsForUser({
+      userId: 'non-owner-student',
+      authorizedCourseMaterialIds: ['mat-csc301'],
+      authorizedPodIds: ['pod-kept'],
+      store
+    });
+
+    expect(removedIds.sort()).toEqual(
+      ['mat-revoked', buildPodOfflineMaterialId('pod-left', 'f2')].sort()
+    );
+    const remaining = await store.listByOwner('non-owner-student');
+    expect(remaining.map((r) => r.materialId).sort()).toEqual(
+      ['mat-csc301', buildPodOfflineMaterialId('pod-kept', 'f1')].sort()
+    );
+  });
+
+  it('supports full-screen document viewing, Escape-key precedence, zero-refetch toggling, and cleanup', () => {
+    // Escape exits full screen first (preserving open document), then closes viewer
+    expect(resolvePodViewerEscapeAction(true)).toBe('exit_fullscreen');
+    expect(resolvePodViewerEscapeAction(false)).toBe('close_viewer');
+
+    const viewerSource = readFileSync(
+      resolve(process.cwd(), 'src/components/PodFileViewerModal.tsx'),
+      'utf8'
+    );
+    const pdfReaderSource = readFileSync(
+      resolve(process.cwd(), 'src/components/WatermarkedPdfReader.tsx'),
+      'utf8'
+    );
+
+    // Full-screen toggle toolbar controls & responsive viewport classes
+    expect(viewerSource).toContain('Maximize2');
+    expect(viewerSource).toContain('Minimize2');
+    expect(viewerSource).toContain('Full Screen');
+    expect(viewerSource).toContain('Exit Full Screen');
+    expect(viewerSource).toContain('aria-pressed={isFullScreen}');
+    expect(viewerSource).toContain('resolvePodViewerEscapeAction(isFullScreen)');
+    expect(viewerSource).toContain('100dvh');
+    expect(viewerSource).toContain('overflow-x-hidden');
+    expect(viewerSource).toContain('motion-reduce:transition-none');
+    expect(viewerSource).toContain('fullScreen={isFullScreen}');
+
+    // Closing viewer restores normal layout (resets isFullScreen to false)
+    expect(viewerSource).toMatch(/if\s*\(!open\)\s*\{\s*setIsFullScreen\(false\);/);
+
+    // Reliability: toggling full screen MUST NOT trigger document refetch or recreate/revoke object URLs
+    const fetchEffectDeps = viewerSource.match(
+      /fetchAuthenticatedPodFileContent[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(fetchEffectDeps?.[1]).toBeDefined();
+    expect(fetchEffectDeps?.[1]).not.toContain('isFullScreen');
+
+    const objectUrlEffectDeps = viewerSource.match(
+      /URL\.createObjectURL\(content\.blob\)[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(objectUrlEffectDeps?.[1]).toBeDefined();
+    expect(objectUrlEffectDeps?.[1]).not.toContain('isFullScreen');
+
+    // WatermarkedPdfReader preserves pdfBlob object URL & render task without depending on fullScreen
+    const pdfBlobEffectDeps = pdfReaderSource.match(
+      /URL\.createObjectURL\(pdfBlob\)[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(pdfBlobEffectDeps?.[1]).toBeDefined();
+    expect(pdfBlobEffectDeps?.[1]).not.toContain('fullScreen');
+
+    const pdfRenderEffectDeps = pdfReaderSource.match(
+      /pdfjsLib\.getDocument[\s\S]*?\},\s*\[([^\]]+)\]\);/
+    );
+    expect(pdfRenderEffectDeps?.[1]).toBeDefined();
+    expect(pdfRenderEffectDeps?.[1]).not.toContain('fullScreen');
   });
 
   it('supports full-screen document viewing, Escape-key precedence, zero-refetch toggling, and cleanup', () => {

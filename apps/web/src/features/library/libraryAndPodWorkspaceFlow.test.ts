@@ -11,6 +11,7 @@ import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
 import {
   buildLibraryShelfView,
+  canDownloadOriginalMaterial,
   formatBytesReadable,
   validateTopicNoteForm
 } from './libraryController';
@@ -198,23 +199,30 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
     expect(podsPageSource).toContain('Open Pod');
 
     // Full Pod workspace exposes all 6 tabs, quoted-message jump, skeletons, and paginated upward-scroll messaging
+    const podConversationSource = readFileSync(
+      resolve(process.cwd(), 'src/features/pods/PodConversationPanel.tsx'),
+      'utf8'
+    );
     for (const tabLabel of ['Overview', 'Materials', 'Links', 'Notes', 'Messages', 'Members']) {
       expect(podWorkspaceSource).toContain(`label: '${tabLabel}'`);
     }
-    expect(podWorkspaceSource).toContain('Load older messages');
-    expect(podWorkspaceSource).toContain('handleMessagesScroll');
-    expect(podWorkspaceSource).toContain('handleJumpToQuotedMessage');
-    expect(podWorkspaceSource).toContain('aroundMessageId');
-    expect(podWorkspaceSource).toContain('highlightedMessageId');
+    expect(podWorkspaceSource).toContain('PodConversationPanel');
     expect(podWorkspaceSource).toContain('PodWorkspaceSkeleton');
-    expect(podWorkspaceSource).toContain('PodMessagesSkeleton');
+    expect(podConversationSource).toContain('Load earlier messages');
+    expect(podConversationSource).toContain('handleLoadOlderMessages');
+    expect(podConversationSource).toContain('handleJumpToQuotedMessage');
+    expect(podConversationSource).toContain('aroundMessageId');
+    expect(podConversationSource).toContain('highlightedMessageId');
+    expect(podConversationSource).toContain('PodMessagesSkeleton');
     expect(podWorkspaceSource).toContain('ConfirmDialog');
     expect(podWorkspaceSource).toContain('saveCourseMaterialOffline');
 
-    // LibraryPage supports offline reading via signed access URLs and uses redesigned LibraryShelfSkeleton
+    // LibraryPage supports controlled offline reading & owner-only original download without signed R2 URLs
     expect(librarySource).toContain('LibraryShelfSkeleton');
     expect(librarySource).toContain('saveCourseMaterialOffline');
-    expect(librarySource).toContain('getLibraryMaterialAccessUrl');
+    expect(librarySource).toContain('fetchLibraryMaterialOfflineResponse');
+    expect(librarySource).toContain('downloadLibraryMaterialOriginal');
+    expect(librarySource).not.toContain('getLibraryMaterialAccessUrl');
     expect(librarySource).toContain('isOnline');
 
     // General Library and CourseDetail MUST NOT expose device file uploads
@@ -227,9 +235,11 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
       expect(src).not.toContain('Load Local PDF');
     }
 
-    // PodWorkspace supports pod-restricted private file uploads (with explicit 10 MB pod-only guard)
+    // PodWorkspace supports pod-restricted private file uploads, offline PDF save, and uploader-only download
     expect(podWorkspaceSource).toContain('uploadPodFile');
-    expect(podWorkspaceSource).toContain('getPodFileAccessUrl');
+    expect(podWorkspaceSource).toContain('fetchPodFileOfflineResponse');
+    expect(podWorkspaceSource).toContain('downloadPodFileOriginal');
+    expect(podWorkspaceSource).not.toContain('getPodFileAccessUrl');
     expect(podWorkspaceSource).toContain('deletePodFile');
     expect(podWorkspaceSource).toContain('LeavePodConfirmDialog');
     expect(podsPageSource).toContain('LeavePodConfirmDialog');
@@ -306,6 +316,160 @@ describe('Library filtering, topic notes, and Course Pod workspace flows', () =>
       })
     );
     expect(expired401.error).toContain('session');
+  });
+
+  it('enforces fail-closed Download Original gating for owners vs non-owners, missing/inconsistent flags, loading, and account switches', () => {
+    const ownerUserId = '61d5433e-e6b5-4b71-bfad-f3a3b9ca9ea0';
+    const nonOwnerUserId = 'de2eee4a-4d52-4f3b-9a92-bc44f7c2e3d9';
+
+    // 1. Material owner with explicit isOwner === true && canDownloadOriginal === true -> allowed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: ownerUserId,
+        loadedForUserId: ownerUserId,
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(true);
+
+    // 2. Enrolled non-owner -> NEVER allowed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: nonOwnerUserId,
+        loading: false,
+        material: { isOwner: false, canDownloadOriginal: false }
+      })
+    ).toBe(false);
+
+    // 3. Inconsistent flags (isOwner: false but canDownloadOriginal: true, or vice versa) -> fail closed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: nonOwnerUserId,
+        loading: false,
+        material: { isOwner: false, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: ownerUserId,
+        loadedForUserId: ownerUserId,
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: false }
+      })
+    ).toBe(false);
+
+    // 4. Null / missing / undefined ownership or capability metadata -> fail closed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: nonOwnerUserId,
+        loading: false,
+        material: { isOwner: undefined, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: nonOwnerUserId,
+        loading: false,
+        material: { isOwner: null, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: nonOwnerUserId,
+        loading: false,
+        material: null
+      })
+    ).toBe(false);
+
+    // 5. Loading, unauthenticated, or missing user ID -> fail closed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: ownerUserId,
+        loadedForUserId: ownerUserId,
+        loading: true,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: false,
+        currentUserId: ownerUserId,
+        loadedForUserId: ownerUserId,
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: '',
+        loadedForUserId: '',
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+
+    // 6. Account switch / stale state (materials loaded for Ko ko while signed in as Kosiso) -> fail closed
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: ownerUserId,
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+    expect(
+      canDownloadOriginalMaterial({
+        isAuthenticated: true,
+        currentUserId: nonOwnerUserId,
+        loadedForUserId: null,
+        loading: false,
+        material: { isOwner: true, canDownloadOriginal: true }
+      })
+    ).toBe(false);
+
+    // 7. Verify all Course Material UI surfaces use fail-closed ownership gating (no CSS hiding, no downloadAvailable fallback)
+    const librarySource = readFileSync(
+      resolve(process.cwd(), 'src/features/library/LibraryPage.tsx'),
+      'utf8'
+    );
+    const courseDetailSource = readFileSync(
+      resolve(process.cwd(), 'src/features/courses/CourseDetailPage.tsx'),
+      'utf8'
+    );
+    const materialViewerSource = readFileSync(
+      resolve(process.cwd(), 'src/components/LibraryMaterialViewerModal.tsx'),
+      'utf8'
+    );
+    const apiClientSource = readFileSync(resolve(process.cwd(), 'src/lib/apiClient.ts'), 'utf8');
+
+    for (const src of [librarySource, courseDetailSource]) {
+      expect(src).toContain('canDownloadOriginalMaterial');
+      expect(src).toContain('materialsOwnerUserId');
+      expect(src).toContain('{canDownloadMaterial(material) ? (');
+      expect(src).toContain('canDownloadOriginal={canDownloadMaterial(viewingMaterial)}');
+      expect(src).not.toContain('{material.canDownloadOriginal ?');
+      expect(src).not.toContain('downloadAvailable');
+    }
+
+    expect(materialViewerSource).toContain('canDownloadOriginalProp === true');
+    expect(materialViewerSource).toContain('material.isOwner === true');
+    expect(materialViewerSource).toContain('material.canDownloadOriginal === true');
+    expect(apiClientSource).toContain("options.auth ? { cache: 'no-store' }");
   });
 });
 

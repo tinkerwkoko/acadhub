@@ -50,6 +50,7 @@ export const chatThreads = pgTable('chat_threads', {
 });
 
 // Mirrors public.chat_messages in supabase/migrations/0003_pods_matching_messaging.sql
+// and 0015_pod_messaging_attachments_edit_delete.sql
 export const chatMessages = pgTable('chat_messages', {
   id: uuid('id').primaryKey().defaultRandom(),
   threadId: uuid('thread_id')
@@ -58,11 +59,51 @@ export const chatMessages = pgTable('chat_messages', {
   senderId: uuid('sender_id')
     .notNull()
     .references(() => profiles.id, { onDelete: 'cascade' }),
-  kind: text('kind').$type<'text' | 'voice_note'>().notNull().default('text'),
+  kind: text('kind').$type<'text' | 'voice_note' | 'image'>().notNull().default('text'),
   body: text('body'),
   voiceNoteR2Key: text('voice_note_r2_key'),
   voiceDurationSec: integer('voice_duration_sec'),
   replyToMessageId: uuid('reply_to_message_id'),
+  clientMutationId: text('client_mutation_id'),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+// Mirrors public.chat_message_attachments in supabase/migrations/0015_pod_messaging_attachments_edit_delete.sql
+export const chatMessageAttachments = pgTable('chat_message_attachments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  podId: uuid('pod_id')
+    .notNull()
+    .references(() => coursePods.id, { onDelete: 'cascade' }),
+  threadId: uuid('thread_id')
+    .notNull()
+    .references(() => chatThreads.id, { onDelete: 'cascade' }),
+  messageId: uuid('message_id').references(() => chatMessages.id, { onDelete: 'cascade' }),
+  uploaderId: uuid('uploader_id')
+    .notNull()
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'image' | 'voice_note'>().notNull(),
+  storageObjectKey: text('storage_object_key').notNull().unique(),
+  originalFilename: text('original_filename').notNull(),
+  mimeType: text('mime_type')
+    .$type<
+      | 'image/png'
+      | 'image/jpeg'
+      | 'image/webp'
+      | 'audio/webm'
+      | 'audio/ogg'
+      | 'audio/mp4'
+      | 'audio/mpeg'
+      | 'audio/wav'
+    >()
+    .notNull(),
+  fileSizeBytes: integer('file_size_bytes').notNull(),
+  sha256Hex: text('sha256_hex').notNull(),
+  durationSec: integer('duration_sec'),
+  width: integer('width'),
+  height: integer('height'),
+  sortOrder: integer('sort_order').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 });
 

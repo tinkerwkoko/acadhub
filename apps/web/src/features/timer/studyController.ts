@@ -49,7 +49,14 @@ export function calculateScheduledBlockDuration(
   startRaw: string,
   endRaw: string
 ):
-  | { ok: true; allocatedMinutes: number; normalizedStart: string; normalizedEnd: string }
+  | {
+      ok: true;
+      allocatedMinutes: number;
+      normalizedStart: string;
+      normalizedEnd: string;
+      startMinute: number;
+      endMinute: number;
+    }
   | { ok: false; error: string } {
   const start = parse12HourClock(startRaw);
   const end = parse12HourClock(endRaw);
@@ -79,8 +86,291 @@ export function calculateScheduledBlockDuration(
     ok: true,
     allocatedMinutes: diff,
     normalizedStart: start.normalized,
-    normalizedEnd: end.normalized
+    normalizedEnd: end.normalized,
+    startMinute: start.minutesSinceMidnight,
+    endMinute: end.minutesSinceMidnight
   };
+}
+
+export interface TimeSlotOption {
+  value: string; // e.g. "10:30 AM"
+  minutesSinceMidnight: number;
+  hourGroupLabel: string; // e.g. "10 AM"
+  durationLabel?: string; // e.g. "1h 30m" for End Time picker
+  disabled?: boolean;
+  conflictLabel?: string;
+}
+
+export interface TimeSlotHourGroup {
+  groupLabel: string;
+  options: TimeSlotOption[];
+}
+
+export function minutesTo12HourLabel(minutesSinceMidnight: number): string {
+  const clamped = Math.max(0, Math.min(1439, Math.floor(minutesSinceMidnight)));
+  const hour24 = Math.floor(clamped / 60);
+  const minute = clamped % 60;
+  const period: ClockPeriod = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return format12HourClock(hour12, minute, period);
+}
+
+export function minutesToHourGroupLabel(minutesSinceMidnight: number): string {
+  const clamped = Math.max(0, Math.min(1439, Math.floor(minutesSinceMidnight)));
+  const hour24 = Math.floor(clamped / 60);
+  const period: ClockPeriod = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12} ${period}`;
+}
+
+export function intervalsOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number
+): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+export function extractBlockMinuteWindow(
+  block: Pick<
+    StudyTimerApiResponse,
+    'scheduledStartTime' | 'scheduledEndTime' | 'scheduledStartMinute' | 'scheduledEndMinute'
+  >
+): { startMinute: number; endMinute: number } | null {
+  if (
+    typeof block.scheduledStartMinute === 'number' &&
+    typeof block.scheduledEndMinute === 'number' &&
+    block.scheduledEndMinute > block.scheduledStartMinute
+  ) {
+    return {
+      startMinute: block.scheduledStartMinute,
+      endMinute: block.scheduledEndMinute
+    };
+  }
+  if (block.scheduledStartTime && block.scheduledEndTime) {
+    const start = parse12HourClock(block.scheduledStartTime);
+    const end = parse12HourClock(block.scheduledEndTime);
+    if (start && end && end.minutesSinceMidnight > start.minutesSinceMidnight) {
+      return {
+        startMinute: start.minutesSinceMidnight,
+        endMinute: end.minutesSinceMidnight
+      };
+    }
+  }
+  return null;
+}
+
+export function findOverlappingBlockOnDate(params: {
+  scheduledDateWat: string;
+  startMinute: number;
+  endMinute: number;
+  existingBlocks: readonly StudyTimerApiResponse[];
+  excludeTimerId?: string;
+}): StudyTimerApiResponse | null {
+  for (const block of params.existingBlocks) {
+    if (params.excludeTimerId && block.id === params.excludeTimerId) continue;
+    if (block.status === 'abandoned') continue;
+    const blockDate = block.scheduledDateWat ?? getWatTodayIso(new Date(block.createdAt));
+    if (blockDate !== params.scheduledDateWat) continue;
+    const window = extractBlockMinuteWindow(block);
+    if (!window) continue;
+    if (intervalsOverlap(params.startMinute, params.endMinute, window.startMinute, window.endMinute)) {
+      return block;
+    }
+  }
+  return null;
+}
+
+export function formatBlockConflictMessage(conflict: StudyTimerApiResponse): string {
+  const windowText =
+    conflict.scheduledStartTime && conflict.scheduledEndTime
+      ? `${conflict.scheduledStartTime} – ${conflict.scheduledEndTime}`
+      : 'an existing time slot';
+  const suggestion = conflict.scheduledEndTime
+    ? ` Try starting at ${conflict.scheduledEndTime} or pick another slot.`
+    : ' Choose a non-overlapping time window.';
+  return `Overlaps with your ${conflict.courseCode} block (${windowText}).${suggestion}`;
+}
+
+/**
+ * Generates clean 15-minute start-time slots across the full 12-hour AM/PM day
+ * (00:00 -> 23:30 so at least one 15-min end time always exists), marking any
+ * start instant that falls inside an existing non-abandoned block on `scheduledDateWat`.
+ */
+export function buildStartTimeOptions(params?: {
+  scheduledDateWat?: string;
+  existingBlocks?: readonly StudyTimerApiResponse[];
+  excludeTimerId?: string;
+  stepMinutes?: number;
+}): TimeSlotOption[] {
+  const step = params?.stepMinutes ?? 15;
+  const options: TimeSlotOption[] = [];
+
+  for (let m = 0; m <= 1440 - step * 2; m += step) {
+    let conflictLabel: string | undefined;
+    if (params?.scheduledDateWat && params.existingBlocks?.length) {
+      // A start time is blocked if an existing block already occupies `[m, m + step)`
+      const conflict = findOverlappingBlockOnDate({
+        scheduledDateWat: params.scheduledDateWat,
+        startMinute: m,
+        endMinute: m + step,
+        existingBlocks: params.existingBlocks,
+        excludeTimerId: params.excludeTimerId
+      });
+      if (conflict) {
+        conflictLabel = `Booked · ${conflict.courseCode}`;
+      }
+    }
+    options.push({
+      value: minutesTo12HourLabel(m),
+      minutesSinceMidnight: m,
+      hourGroupLabel: minutesToHourGroupLabel(m),
+      disabled: Boolean(conflictLabel),
+      conflictLabel
+    });
+  }
+  return options;
+}
+
+/**
+ * Generates valid end-time slots strictly after `startRaw` (up to 12 hours),
+ * displaying readable duration hints (Teams-style) and flagging any end time
+ * whose `[start, end)` range would cross an existing block on `scheduledDateWat`.
+ */
+export function buildEndTimeOptionsForStart(params: {
+  startRaw: string;
+  scheduledDateWat?: string;
+  existingBlocks?: readonly StudyTimerApiResponse[];
+  excludeTimerId?: string;
+  stepMinutes?: number;
+}): TimeSlotOption[] {
+  const start = parse12HourClock(params.startRaw);
+  if (!start) return [];
+  const step = params.stepMinutes ?? 15;
+  const maxEnd = Math.min(1439, start.minutesSinceMidnight + MAX_STUDY_TIMER_MINUTES);
+  const options: TimeSlotOption[] = [];
+
+  for (let endMin = start.minutesSinceMidnight + step; endMin <= maxEnd; endMin += step) {
+    const durationMin = endMin - start.minutesSinceMidnight;
+    if (durationMin < MIN_STUDY_TIMER_MINUTES) continue;
+
+    let conflictLabel: string | undefined;
+    if (params.scheduledDateWat && params.existingBlocks?.length) {
+      const conflict = findOverlappingBlockOnDate({
+        scheduledDateWat: params.scheduledDateWat,
+        startMinute: start.minutesSinceMidnight,
+        endMinute: endMin,
+        existingBlocks: params.existingBlocks,
+        excludeTimerId: params.excludeTimerId
+      });
+      if (conflict) {
+        conflictLabel = `Overlaps ${conflict.courseCode}`;
+      }
+    }
+
+    options.push({
+      value: minutesTo12HourLabel(endMin),
+      minutesSinceMidnight: endMin,
+      hourGroupLabel: minutesToHourGroupLabel(endMin),
+      durationLabel: formatMinutesReadable(durationMin),
+      disabled: Boolean(conflictLabel),
+      conflictLabel
+    });
+  }
+  return options;
+}
+
+/**
+ * When a student picks a new start time, smoothly keeps the previous block duration
+ * (default 60–120 min) if valid and non-overlapping, or picks the nearest valid end time.
+ */
+export function adjustEndTimeForNewStart(params: {
+  newStartRaw: string;
+  previousStartRaw: string;
+  previousEndRaw: string;
+  scheduledDateWat?: string;
+  existingBlocks?: readonly StudyTimerApiResponse[];
+  excludeTimerId?: string;
+}): string {
+  const newStart = parse12HourClock(params.newStartRaw);
+  if (!newStart) return params.previousEndRaw;
+
+  const prevStart = parse12HourClock(params.previousStartRaw);
+  const prevEnd = parse12HourClock(params.previousEndRaw);
+  const prevDuration =
+    prevStart && prevEnd && prevEnd.minutesSinceMidnight > prevStart.minutesSinceMidnight
+      ? prevEnd.minutesSinceMidnight - prevStart.minutesSinceMidnight
+      : 60;
+
+  const endOptions = buildEndTimeOptionsForStart({
+    startRaw: params.newStartRaw,
+    scheduledDateWat: params.scheduledDateWat,
+    existingBlocks: params.existingBlocks,
+    excludeTimerId: params.excludeTimerId
+  });
+
+  const desiredEndMin = newStart.minutesSinceMidnight + prevDuration;
+  const exactValid = endOptions.find(
+    (opt) => !opt.disabled && opt.minutesSinceMidnight === desiredEndMin
+  );
+  if (exactValid) return exactValid.value;
+
+  const firstValid = endOptions.find((opt) => !opt.disabled);
+  if (firstValid) return firstValid.value;
+
+  return endOptions[0]?.value ?? params.previousEndRaw;
+}
+
+export function groupTimeOptionsByHour(options: readonly TimeSlotOption[]): TimeSlotHourGroup[] {
+  const groups: TimeSlotHourGroup[] = [];
+  for (const opt of options) {
+    const last = groups[groups.length - 1];
+    if (last && last.groupLabel === opt.hourGroupLabel) {
+      last.options.push(opt);
+    } else {
+      groups.push({ groupLabel: opt.hourGroupLabel, options: [opt] });
+    }
+  }
+  return groups;
+}
+
+/** Suggests a clean default non-overlapping slot (preferring 10:00 AM–12:00 PM or next free 1-hr slot). */
+export function suggestInitialStudySlot(params: {
+  scheduledDateWat: string;
+  existingBlocks: readonly StudyTimerApiResponse[];
+}): { startTime: string; endTime: string } {
+  const preferredStart = 10 * 60; // 10:00 AM
+  const preferredEnd = 12 * 60; // 12:00 PM
+  if (
+    !findOverlappingBlockOnDate({
+      scheduledDateWat: params.scheduledDateWat,
+      startMinute: preferredStart,
+      endMinute: preferredEnd,
+      existingBlocks: params.existingBlocks
+    })
+  ) {
+    return { startTime: '10:00 AM', endTime: '12:00 PM' };
+  }
+
+  for (let start = 8 * 60; start <= 21 * 60; start += 30) {
+    const end = start + 60;
+    if (
+      !findOverlappingBlockOnDate({
+        scheduledDateWat: params.scheduledDateWat,
+        startMinute: start,
+        endMinute: end,
+        existingBlocks: params.existingBlocks
+      })
+    ) {
+      return {
+        startTime: minutesTo12HourLabel(start),
+        endTime: minutesTo12HourLabel(end)
+      };
+    }
+  }
+
+  return { startTime: '10:00 AM', endTime: '11:00 AM' };
 }
 
 export function formatFlipParts(totalSeconds: number): { hh: string; mm: string; ss: string } {
@@ -170,10 +460,13 @@ export function computeLiveTimerDisplay(
 export function validateScheduledStudyBlockForm(input: {
   courseOfferingId: string;
   name: string;
+  scheduledDateWat?: string;
   scheduledStartTime: string;
   scheduledEndTime: string;
-  timerMode: StudyTimerModeApi;
+  timerMode?: StudyTimerModeApi;
   currentTimerCount: number;
+  existingBlocks?: readonly StudyTimerApiResponse[];
+  excludeTimerId?: string;
   maxTimers?: number;
 }):
   | {
@@ -181,6 +474,7 @@ export function validateScheduledStudyBlockForm(input: {
       payload: {
         courseOfferingId: string;
         name?: string;
+        scheduledDateWat: string;
         scheduledStartTime: string;
         scheduledEndTime: string;
         timerMode: StudyTimerModeApi;
@@ -189,7 +483,7 @@ export function validateScheduledStudyBlockForm(input: {
     }
   | { ok: false; error: string } {
   const maxTimers = input.maxTimers ?? ACADHUB_CONFIG.maxAllocatedCourseTimers;
-  if (input.currentTimerCount >= maxTimers) {
+  if (!input.excludeTimerId && input.currentTimerCount >= maxTimers) {
     return {
       ok: false,
       error: `You have reached the maximum of ${maxTimers} study blocks. Delete one before creating another.`
@@ -198,9 +492,25 @@ export function validateScheduledStudyBlockForm(input: {
   if (!input.courseOfferingId.trim()) {
     return { ok: false, error: 'Select one of your enrolled courses.' };
   }
+  const scheduledDateWat = input.scheduledDateWat?.trim() || getWatTodayIso();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledDateWat)) {
+    return { ok: false, error: 'Select a valid study date.' };
+  }
   const calc = calculateScheduledBlockDuration(input.scheduledStartTime, input.scheduledEndTime);
   if (!calc.ok) {
     return calc;
+  }
+  if (input.existingBlocks?.length) {
+    const conflict = findOverlappingBlockOnDate({
+      scheduledDateWat,
+      startMinute: calc.startMinute,
+      endMinute: calc.endMinute,
+      existingBlocks: input.existingBlocks,
+      excludeTimerId: input.excludeTimerId
+    });
+    if (conflict) {
+      return { ok: false, error: formatBlockConflictMessage(conflict) };
+    }
   }
   const trimmedName = input.name.trim();
   if (trimmedName.length > 80) {
@@ -211,9 +521,10 @@ export function validateScheduledStudyBlockForm(input: {
     payload: {
       courseOfferingId: input.courseOfferingId.trim(),
       name: trimmedName || undefined,
+      scheduledDateWat,
       scheduledStartTime: calc.normalizedStart,
       scheduledEndTime: calc.normalizedEnd,
-      timerMode: input.timerMode,
+      timerMode: input.timerMode ?? 'stopwatch',
       allocatedMinutes: calc.allocatedMinutes
     }
   };

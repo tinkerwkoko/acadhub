@@ -65,7 +65,14 @@ export function calculateScheduledBlockMinutes(
   startRaw: string,
   endRaw: string
 ):
-  | { ok: true; allocatedMinutes: number; normalizedStart: string; normalizedEnd: string }
+  | {
+      ok: true;
+      allocatedMinutes: number;
+      normalizedStart: string;
+      normalizedEnd: string;
+      startMinute: number;
+      endMinute: number;
+    }
   | { ok: false; error: string } {
   const start = parse12HourClockTime(startRaw);
   const end = parse12HourClockTime(endRaw);
@@ -98,8 +105,91 @@ export function calculateScheduledBlockMinutes(
     ok: true,
     allocatedMinutes: diff,
     normalizedStart: start.normalized,
-    normalizedEnd: end.normalized
+    normalizedEnd: end.normalized,
+    startMinute: start.minutesSinceMidnight,
+    endMinute: end.minutesSinceMidnight
   };
+}
+
+/**
+ * Half-open interval `[start, end)` overlap check.
+ * Allows adjacent blocks where one ends exactly when the next begins (`aEnd === bStart`).
+ */
+export function intervalsOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number
+): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+export interface SchedulableBlockLike {
+  id: string;
+  courseCode: string;
+  name?: string | null;
+  status: string;
+  scheduledDateWat: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  scheduledStartMinute?: number | null;
+  scheduledEndMinute?: number | null;
+}
+
+/**
+ * Finds any non-abandoned scheduled study block on the same Africa/Lagos date
+ * whose `[startMinute, endMinute)` interval overlaps the candidate interval.
+ * Excludes `excludeTimerId` when editing an existing block.
+ */
+export function findOverlappingStudyBlock<T extends SchedulableBlockLike>(params: {
+  scheduledDateWat: string;
+  startMinute: number;
+  endMinute: number;
+  existingBlocks: readonly T[];
+  excludeTimerId?: string;
+}): T | null {
+  for (const block of params.existingBlocks) {
+    if (params.excludeTimerId && block.id === params.excludeTimerId) {
+      continue;
+    }
+    if (block.status === 'abandoned') {
+      continue;
+    }
+    if (block.scheduledDateWat !== params.scheduledDateWat) {
+      continue;
+    }
+    let existingStart = block.scheduledStartMinute ?? null;
+    let existingEnd = block.scheduledEndMinute ?? null;
+    if ((existingStart === null || existingEnd === null) && block.scheduledStartTime && block.scheduledEndTime) {
+      const parsedStart = parse12HourClockTime(block.scheduledStartTime);
+      const parsedEnd = parse12HourClockTime(block.scheduledEndTime);
+      if (parsedStart && parsedEnd) {
+        existingStart = parsedStart.minutesSinceMidnight;
+        existingEnd = parsedEnd.minutesSinceMidnight;
+      }
+    }
+    if (existingStart === null || existingEnd === null) {
+      continue;
+    }
+    if (intervalsOverlap(params.startMinute, params.endMinute, existingStart, existingEnd)) {
+      return block;
+    }
+  }
+  return null;
+}
+
+export function formatStudyBlockConflictMessage(
+  conflict: Pick<SchedulableBlockLike, 'courseCode' | 'scheduledStartTime' | 'scheduledEndTime' | 'scheduledDateWat'>
+): string {
+  const windowText =
+    conflict.scheduledStartTime && conflict.scheduledEndTime
+      ? `${conflict.scheduledStartTime} – ${conflict.scheduledEndTime}`
+      : 'an existing time slot';
+  const dateSuffix = conflict.scheduledDateWat ? ` on ${conflict.scheduledDateWat}` : '';
+  const suggestion = conflict.scheduledEndTime
+    ? ` Choose another time or start at ${conflict.scheduledEndTime}.`
+    : ' Choose a non-overlapping time window.';
+  return `This time overlaps with your ${conflict.courseCode} study block (${windowText})${dateSuffix}.${suggestion}`;
 }
 
 const optionalIdempotencyKeySchema = z
@@ -121,9 +211,13 @@ export const createStudyTimerSchema = z
       .min(1, 'Timer name cannot be empty.')
       .max(80, 'Timer name must be 80 characters or fewer.')
       .optional(),
+    scheduledDateWat: z
+      .string()
+      .regex(isoDateRegex, 'scheduledDateWat must use YYYY-MM-DD format.')
+      .optional(),
     scheduledStartTime: z.string().trim().optional(),
     scheduledEndTime: z.string().trim().optional(),
-    timerMode: z.enum(STUDY_TIMER_MODES).default('countdown'),
+    timerMode: z.enum(STUDY_TIMER_MODES).default('stopwatch'),
     allocatedMinutes: z
       .number()
       .int('Duration must be a whole number of minutes.')
@@ -176,6 +270,11 @@ export const updateStudyTimerSchema = z
       .max(80, 'Timer name must be 80 characters or fewer.')
       .nullable()
       .optional(),
+    scheduledDateWat: z
+      .string()
+      .regex(isoDateRegex, 'scheduledDateWat must use YYYY-MM-DD format.')
+      .nullable()
+      .optional(),
     scheduledStartTime: z.string().trim().nullable().optional(),
     scheduledEndTime: z.string().trim().nullable().optional(),
     timerMode: z.enum(STUDY_TIMER_MODES).optional(),
@@ -190,6 +289,7 @@ export const updateStudyTimerSchema = z
     const hasAnyField =
       val.name !== undefined ||
       val.allocatedMinutes !== undefined ||
+      val.scheduledDateWat !== undefined ||
       val.scheduledStartTime !== undefined ||
       val.scheduledEndTime !== undefined ||
       val.timerMode !== undefined;
@@ -329,8 +429,11 @@ export interface StudyTimerResponse {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledDateWat: string | null;
   scheduledStartTime: string | null;
   scheduledEndTime: string | null;
+  scheduledStartMinute: number | null;
+  scheduledEndMinute: number | null;
   timerMode: StudyTimerMode;
   allocatedMinutes: number;
   allocatedSeconds: number;

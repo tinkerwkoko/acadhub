@@ -39,6 +39,14 @@ export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObjec
     .addTag('Courses', 'Authenticated student course enrollments, details, and syllabus topic progress')
     .addTag('Exams', 'Authenticated student exam timetable management endpoints')
     .addTag('Pods', 'Authenticated Course Pods discovery, creation, and membership endpoints')
+    .addTag(
+      'Matching',
+      'Authenticated 1-to-1 Study Partner discovery, request lifecycle, blocks, and private Partner DMs'
+    )
+    .addTag(
+      'Quizzes',
+      'Authenticated MCQ practice quizzes, server-scored attempts, post-submission explanations, and progress tracking'
+    )
     .addBearerAuth(
       {
         type: 'http',

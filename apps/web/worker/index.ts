@@ -7,13 +7,28 @@ const ALLOWED_POD_CONTENT_TYPES = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',
-  'text/plain'
+  'text/plain',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav'
 ]);
+
+interface R2ObjectBodyLike {
+  body: ReadableStream;
+  size?: number;
+  range?: { offset?: number; length?: number; suffix?: number };
+  httpMetadata?: { contentType?: string };
+}
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   MEDIA_BUCKET: {
-    get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+    get(
+      key: string,
+      options?: { range?: Headers | { offset?: number; length?: number; suffix?: number } }
+    ): Promise<R2ObjectBodyLike | null>;
     put(
       key: string,
       value: ReadableStream | ArrayBuffer,
@@ -58,7 +73,12 @@ async function verifyMediaToken(
 }
 
 function isSafePodObjectKey(objectKey: string): boolean {
-  return /^pods\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|png|jpg|webp|txt)$/i.test(objectKey);
+  return (
+    /^pods\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|png|jpg|webp|txt)$/i.test(objectKey) ||
+    /^pods\/[0-9a-f-]{36}\/messages\/[0-9a-f-]{36}\.(png|jpg|webp|webm|ogg|m4a|mp3|wav)$/i.test(
+      objectKey
+    )
+  );
 }
 
 function sanitizeAttachmentFilename(raw: string | null): string {
@@ -164,24 +184,55 @@ export default {
         return Response.json({ error: 'Invalid media signature' }, { status: 403 });
       }
 
-      const object = await env.MEDIA_BUCKET.get(objectKey);
+      const rangeHeader = request.headers.get('range');
+      const object = await env.MEDIA_BUCKET.get(
+        objectKey,
+        rangeHeader ? { range: request.headers } : undefined
+      );
       if (!object) {
         return Response.json({ error: 'File not found' }, { status: 404 });
       }
 
       const headers = new Headers({
         'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
-        'Cache-Control': objectKey.startsWith('pods/') ? 'private, no-store' : 'private, max-age=300',
+        'Cache-Control': 'private, no-store, max-age=0',
+        'Accept-Ranges': 'bytes',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox"
       });
 
+      let status = 200;
+      if (rangeHeader && object.range && typeof object.size === 'number' && object.size > 0) {
+        const offset =
+          typeof object.range.offset === 'number'
+            ? object.range.offset
+            : typeof object.range.suffix === 'number'
+              ? Math.max(0, object.size - object.range.suffix)
+              : 0;
+        const length =
+          typeof object.range.length === 'number'
+            ? object.range.length
+            : object.size - offset;
+        const end = Math.min(object.size - 1, offset + length - 1);
+        if (offset >= object.size || offset > end) {
+          headers.set('Content-Range', `bytes */${object.size}`);
+          return new Response(null, { status: 416, headers });
+        }
+        headers.set('Content-Range', `bytes ${offset}-${end}/${object.size}`);
+        headers.set('Content-Length', String(end - offset + 1));
+        status = 206;
+      } else if (typeof object.size === 'number') {
+        headers.set('Content-Length', String(object.size));
+      }
+
       if (url.searchParams.get('download') === '1') {
         const filename = sanitizeAttachmentFilename(url.searchParams.get('filename'));
         headers.set('Content-Disposition', `attachment; filename="${filename}"`);
+      } else {
+        headers.set('Content-Disposition', 'inline');
       }
 
-      return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+      return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
     }
 
     return env.ASSETS.fetch(request);

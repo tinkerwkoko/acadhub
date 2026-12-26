@@ -21,6 +21,11 @@ export const profiles = pgTable('profiles', {
   studyStyle: studyStyleEnum('study_style').default('mixed'),
   preferredSlot: text('preferred_slot').default('Weekday Evenings'),
   optInMatching: boolean('opt_in_matching').notNull().default(false),
+  matchingCrossInstitution: boolean('matching_cross_institution').notNull().default(true),
+  matchingPreferredCourses: text('matching_preferred_courses')
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   contactHandle: text('contact_handle'),
   studyTier: studyTierEnum('study_tier').notNull().default('New'),
   onboardingCompletedSteps: integer('onboarding_completed_steps').notNull().default(0),

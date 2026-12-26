@@ -84,6 +84,8 @@ export interface StudentProfileApiResponse {
   studyStyle: StudyStyle | null;
   preferredSlot: string | null;
   optInMatching: boolean;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
   contactHandle: string | null;
   studyTier: StudyTierApi;
   onboardingCompletedSteps: number;
@@ -106,6 +108,8 @@ export interface UpdateProfileApiPayload {
   studyStyle?: StudyStyle | null;
   preferredSlot?: string | null;
   optInMatching?: boolean;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
   contactHandle?: string | null;
   ndpaAnalyticsConsent?: boolean;
   quietHoursStart?: string;
@@ -125,6 +129,180 @@ export interface CompleteOnboardingApiPayload {
 }
 
 export type PodScope = 'mine' | 'discover';
+
+export type MatchingScope = 'all' | 'programme' | 'institution';
+export type CompatibilityTier = 'high' | 'good' | 'partial';
+export type PartnerRequestStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'cancelled'
+  | 'expired'
+  | 'unmatched';
+
+export interface MatchingPreferencesApiResponse {
+  optInMatching: boolean;
+  studyStyle: StudyStyle;
+  preferredSlot: string;
+  matchingCrossInstitution: boolean;
+  matchingPreferredCourses: string[];
+  contactHandle: string | null;
+  onboardingComplete: boolean;
+}
+
+export interface UpdateMatchingPreferencesApiPayload {
+  optInMatching?: boolean;
+  studyStyle?: StudyStyle;
+  preferredSlot?: string;
+  matchingCrossInstitution?: boolean;
+  matchingPreferredCourses?: string[];
+  contactHandle?: string | null;
+}
+
+export interface PartnerSuggestionItem {
+  candidateId: string;
+  displayName: string;
+  firstName: string;
+  initials: string;
+  institutionName: string | null;
+  institutionShortName: string | null;
+  departmentName: string | null;
+  programmeType: ProgrammeType | null;
+  academicLevel: string | null;
+  activeSemester: AcademicSemester | null;
+  studyStyle: StudyStyle | null;
+  preferredSlot: string | null;
+  studyTier: StudyTierApi;
+  sameInstitution: boolean;
+  sameDepartment: boolean;
+  sameProgramme: boolean;
+  sharedCourses: string[];
+  preferredCourseMatches: string[];
+  compatibilityTier: CompatibilityTier;
+  compatibilityLabel: string;
+  compatibilityReasons: string[];
+}
+
+export interface PartnerSuggestionsApiResponse {
+  matchingEnabled: boolean;
+  onboardingComplete: boolean;
+  programmePoolReady: boolean;
+  programmeCohortCount: number;
+  minProgrammeCohortSize: number;
+  scope: MatchingScope;
+  totalCandidates: number;
+  hasMore: boolean;
+  items: PartnerSuggestionItem[];
+}
+
+export interface PartnerPersonSummary {
+  userId: string;
+  displayName: string;
+  firstName: string;
+  initials: string;
+  institutionShortName: string | null;
+  departmentName: string | null;
+  programmeType: ProgrammeType | null;
+  academicLevel: string | null;
+  studyStyle: StudyStyle | null;
+  preferredSlot: string | null;
+  studyTier: StudyTierApi;
+  contactHandle: string | null;
+}
+
+export interface PartnerLatestMessagePreview {
+  id: string;
+  bodyPreview: string;
+  senderFirstName: string;
+  isMine: boolean;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface PartnerRequestItem {
+  id: string;
+  direction: 'incoming' | 'outgoing';
+  status: PartnerRequestStatus;
+  introNote: string | null;
+  courseOfferingId: string | null;
+  courseCode: string | null;
+  threadId: string | null;
+  expiresAt: string;
+  respondedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  partner: PartnerPersonSummary;
+  latestMessage?: PartnerLatestMessagePreview | null;
+}
+
+export interface PartnerRequestsOverviewApiResponse {
+  incoming: PartnerRequestItem[];
+  outgoing: PartnerRequestItem[];
+  partners: PartnerRequestItem[];
+  history: PartnerRequestItem[];
+}
+
+export interface AcceptPartnerRequestApiResponse {
+  requestId: string;
+  status: 'accepted';
+  threadId: string;
+}
+
+export interface BlockedUserItem {
+  blockedUserId: string;
+  displayName: string;
+  initials: string;
+  institutionShortName: string | null;
+  academicLevel: string | null;
+  blockedAt: string;
+}
+
+export interface PartnerDmThreadSummary {
+  threadId: string;
+  matchRequestId: string;
+  courseCode: string | null;
+  partner: PartnerPersonSummary;
+  latestMessage: PartnerLatestMessagePreview | null;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
+export interface PartnerDmMessageReplyPreview {
+  id: string;
+  senderFirstName: string;
+  bodyPreview: string;
+  isDeleted: boolean;
+}
+
+export interface PartnerDmMessageItem {
+  id: string;
+  threadId: string;
+  senderId: string;
+  senderFirstName: string;
+  senderDisplayName: string;
+  senderInitials: string;
+  isMine: boolean;
+  body: string | null;
+  isDeleted: boolean;
+  editedAt: string | null;
+  deletedAt: string | null;
+  replyToMessageId: string | null;
+  replyTo: PartnerDmMessageReplyPreview | null;
+  clientMutationId: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface PartnerDmMessagesPageResponse {
+  threadId: string;
+  matchRequestId: string;
+  partner: PartnerPersonSummary;
+  items: PartnerDmMessageItem[];
+  hasMoreOlder: boolean;
+  hasMoreNewer: boolean;
+  nextBeforeCursor: { createdAt: string; id: string } | null;
+}
 export type PodJoinPolicy = 'open' | 'approval_required';
 export type PodStatus = 'active' | 'inactive';
 export type PodMemberRole = 'leader' | 'member';
@@ -154,6 +332,16 @@ export interface CoursePodMember {
   isCreator: boolean;
 }
 
+export interface PodLatestMessagePreview {
+  id: string;
+  kind: 'text' | 'voice_note' | 'image';
+  bodyPreview: string;
+  senderFirstName: string;
+  isMine: boolean;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
 export interface CoursePodSummary {
   id: string;
   name: string;
@@ -169,6 +357,7 @@ export interface CoursePodSummary {
   isCreator: boolean;
   isMember: boolean;
   myRole: PodMemberRole | null;
+  latestMessage?: PodLatestMessagePreview | null;
   lastActivityAt: string;
   createdAt: string;
 }
@@ -251,6 +440,9 @@ export interface CourseDetailResponse {
   isEnrolled: boolean;
   isSuggestedWeekOne: boolean;
   isOfficialReleased: boolean;
+  academicSession?: string;
+  verificationStatus?: CourseVerificationStatus;
+  sourceName?: string | null;
   topics: CourseTopicItem[];
   progress: CourseTopicProgressSummary;
 }
@@ -309,9 +501,9 @@ export interface LibraryBookmarkItem {
 
 export interface LibraryNoteItem {
   id: string;
-  topicId: string;
-  topicTitle: string;
-  topicSortOrder: number;
+  topicId: string | null;
+  topicTitle: string | null;
+  topicSortOrder: number | null;
   canonicalCourseId: string;
   courseCode: string;
   courseTitle: string;
@@ -326,17 +518,236 @@ export interface LibraryMaterialItem {
   id: string;
   canonicalCourseId: string;
   courseOfferingId: string | null;
+  topicId?: string | null;
+  topicTitle?: string | null;
   courseCode: string;
   courseTitle: string;
   courseSlug: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
   academicSession: string | null;
+  uploaderDisplayName?: string | null;
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   downloadAvailable: boolean;
   createdAt: string;
+}
+
+export interface CourseBankFilterCourse {
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+}
+
+export interface CourseBankApiResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  offlineStorageConfigured: boolean;
+  items: LibraryMaterialItem[];
+  filters: {
+    courses: CourseBankFilterCourse[];
+    sessions: string[];
+  };
+}
+
+export type CourseVerificationStatus = 'official' | 'curated' | 'student_proposed';
+
+export interface CourseSuggestionItem {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  sourceName: string | null;
+  lastVerifiedAt: string | null;
+  confirmationCount: number;
+  isEnrolled: boolean;
+  isConfirmedByMe: boolean;
+  statusBadge: 'Confirmed' | 'Likely';
+  isMostStudentsTaking: boolean;
+  mostStudentsLabel: string | null;
+}
+
+export interface CourseSuggestionsApiResponse {
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  departmentName: string;
+  programmeName: string | null;
+  suggestionReason: string;
+  mostStudentsThreshold: number;
+  items: CourseSuggestionItem[];
+}
+
+export interface ConfirmCoursesApiResponse {
+  confirmedCount: number;
+  courseOfferingIds: string[];
+  academicSession: string;
+}
+
+export interface ProposeCourseApiPayload {
+  programmeId?: string;
+  courseCode: string;
+  title: string;
+  academicLevel: AcademicLevel;
+  semester: AcademicSemester;
+  academicSession?: string;
+  units?: number;
+}
+
+export interface ProposeCourseApiResponse {
+  courseOfferingId: string;
+  canonicalCourseId: string;
+  slug: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  academicSession: string;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  wasReused: boolean;
+  detectedSignalType: string | null;
+}
+
+export interface CourseHistoryEntry {
+  id: string;
+  academicSession: string;
+  courseCode: string;
+  title: string;
+  academicLevel: string;
+  semester: AcademicSemester;
+  units: number;
+  verificationStatus: CourseVerificationStatus;
+  sourceName: string | null;
+  recordedAt: string;
+}
+
+export interface CourseHistoryApiResponse {
+  canonicalCourseId: string;
+  courseCode: string;
+  title: string;
+  items: CourseHistoryEntry[];
+}
+
+export type QuizFlagReason = 'wrong_answer' | 'unclear' | 'off_topic' | 'outdated';
+
+export interface PracticeQuizSummaryItem {
+  id: string;
+  canonicalCourseId: string;
+  courseCode: string;
+  courseTitle: string;
+  courseSlug: string;
+  topicId: string | null;
+  topicTitle: string | null;
+  title: string;
+  instructions: string;
+  academicSession: string | null;
+  questionCount: number;
+  attemptCount: number;
+  bestPercentage: number | null;
+  lastPercentage: number | null;
+  inProgressAttemptId: string | null;
+  createdAt: string;
+}
+
+export interface PracticeQuizQuestionPublic {
+  id: string;
+  topicId: string | null;
+  sortOrder: number;
+  questionType: 'mcq' | 'true_false' | 'theory';
+  sourceCategory: 'curriculum' | 'lecture_material' | 'past_question';
+  prompt: string;
+  options: string[];
+}
+
+export interface QuizAttemptSummary {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseSlug: string;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  totalQuestions: number;
+  percentage: number | null;
+  startedAt: string;
+  submittedAt: string | null;
+}
+
+export interface PracticeQuizDetailApiResponse {
+  quiz: PracticeQuizSummaryItem;
+  questions: PracticeQuizQuestionPublic[];
+  previousAttempts: QuizAttemptSummary[];
+}
+
+export interface StartQuizAttemptApiResponse {
+  attemptId: string;
+  quizId: string;
+  status: 'in_progress';
+  resumed: boolean;
+  totalQuestions: number;
+  savedAnswers: Record<string, number>;
+  startedAt: string;
+}
+
+export interface GradedQuizQuestionReview {
+  questionId: string;
+  topicId: string | null;
+  sortOrder: number;
+  questionType: string;
+  sourceCategory: string;
+  prompt: string;
+  options: string[];
+  selectedIndex: number | null;
+  correctIndex: number;
+  isCorrect: boolean;
+  explanation: string;
+}
+
+export interface QuizAttemptDetailApiResponse {
+  attemptId: string;
+  quizId: string;
+  quizTitle: string;
+  courseCode: string;
+  courseSlug: string;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  totalQuestions: number;
+  percentage: number | null;
+  startedAt: string;
+  submittedAt: string | null;
+  savedAnswers: Record<string, number>;
+  review: GradedQuizQuestionReview[] | null;
+}
+
+export interface TopicQuizPerformanceItem {
+  topicId: string;
+  topicTitle: string;
+  courseCode: string;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+}
+
+export interface QuizProgressApiResponse {
+  totalSubmittedAttempts: number;
+  quizzesAttemptedCount: number;
+  averagePercentage: number | null;
+  recentAttempts: QuizAttemptSummary[];
+  topicPerformance: TopicQuizPerformanceItem[];
 }
 
 export interface LibraryOverviewSummary {
@@ -410,6 +821,10 @@ export interface PodSharedMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   downloadAvailable: boolean;
   topicId: string | null;
   topicTitle: string | null;
@@ -434,10 +849,38 @@ export interface ListPodMaterialsResponse {
   availableCourseMaterials: PodAvailableCourseMaterial[];
 }
 
+export interface PodMessageAttachmentItem {
+  id: string;
+  kind: 'image' | 'voice_note';
+  mimeType:
+    | 'image/png'
+    | 'image/jpeg'
+    | 'image/webp'
+    | 'audio/webm'
+    | 'audio/ogg'
+    | 'audio/mp4'
+    | 'audio/mpeg'
+    | 'audio/wav';
+  originalFilename: string;
+  fileSizeBytes: number;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  sortOrder: number;
+}
+
+export interface UploadedPodMessageMediaResponse extends PodMessageAttachmentItem {
+  podId: string;
+  createdAt: string;
+}
+
 export interface PodMessageReplySummary {
   id: string;
   senderName: string;
+  kind?: 'text' | 'voice_note' | 'image';
+  attachmentCount?: number;
   bodyPreview: string;
+  deleted?: boolean;
   unavailable?: boolean;
 }
 
@@ -445,10 +888,16 @@ export interface PodMessageItem {
   id: string;
   podId: string;
   threadId: string;
-  kind: 'text' | 'voice_note';
+  kind: 'text' | 'voice_note' | 'image';
   body: string;
+  attachments: PodMessageAttachmentItem[];
   sender: PodAuthorSummary;
   isMine: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  editedAt: string | null;
+  deletedAt: string | null;
+  isDeleted: boolean;
   replyTo: PodMessageReplySummary | null;
   createdAt: string;
 }
@@ -457,10 +906,16 @@ export interface ListPodMessagesResponse {
   threadId: string;
   items: PodMessageItem[];
   hasMoreOlder: boolean;
+  hasMoreNewer?: boolean;
   nextBeforeCursor: {
     createdAt: string;
     id: string;
   } | null;
+  mediaUploadConfigured?: boolean;
+  maxImageSizeBytes?: number;
+  maxVoiceSizeBytes?: number;
+  maxImagesPerMessage?: number;
+  maxVoiceDurationSec?: number;
 }
 
 export interface PodSharedFileItem {
@@ -472,6 +927,10 @@ export interface PodSharedFileItem {
   fileSizeBytes: number;
   description: string | null;
   uploadedBy: PodAuthorSummary;
+  isOwner?: boolean;
+  canView?: boolean;
+  canSaveOffline?: boolean;
+  canDownloadOriginal?: boolean;
   canDelete: boolean;
   createdAt: string;
 }
@@ -503,8 +962,11 @@ export interface StudyTimerApiResponse {
   courseCode: string;
   courseTitle: string;
   name: string | null;
+  scheduledDateWat?: string | null;
   scheduledStartTime: string | null;
   scheduledEndTime: string | null;
+  scheduledStartMinute?: number | null;
+  scheduledEndMinute?: number | null;
   timerMode: StudyTimerModeApi;
   allocatedMinutes: number;
   allocatedSeconds: number;
@@ -872,6 +1334,7 @@ export function createApiClient(deps: ApiClientDeps) {
     const init: RequestInit = {
       method,
       headers,
+      ...(options.auth ? { cache: 'no-store' } : {}),
       ...(serializedBody !== undefined ? { body: serializedBody } : {})
     };
 
@@ -1203,6 +1666,80 @@ export function createApiClient(deps: ApiClientDeps) {
       });
     },
 
+    async fetchAuthenticatedBinary(
+      path: string,
+      options?: { signal?: AbortSignal; timeoutMs?: number }
+    ): Promise<Response> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+      const response = await executeFetch(
+        `${baseUrl}${path}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: '*/*'
+          },
+          cache: 'no-store',
+          signal: options?.signal
+        },
+        options?.timeoutMs ?? 60_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      return response;
+    },
+
+    fetchLibraryMaterialViewResponse(
+      materialId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/view`,
+        { signal, timeoutMs: 60_000 }
+      );
+    },
+
+    fetchLibraryMaterialOfflineResponse(
+      materialId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/offline`,
+        { signal, timeoutMs: 120_000 }
+      );
+    },
+
+    async downloadLibraryMaterialOriginal(
+      materialId: string,
+      fallbackFilename = 'course-material.pdf'
+    ): Promise<{ blob: Blob; filename: string }> {
+      const response = await this.fetchAuthenticatedBinary(
+        `/api/v1/library/materials/${encodeURIComponent(materialId)}/download`,
+        { timeoutMs: 120_000 }
+      );
+      const blob = await response.blob();
+      const disp = response.headers.get('content-disposition') ?? '';
+      const match = /filename="([^"]+)"/i.exec(disp);
+      const filename = match?.[1]?.trim() || fallbackFilename;
+      return { blob, filename };
+    },
+
     getLibraryMaterialAccessUrl(
       materialId: string,
       download = true
@@ -1235,9 +1772,40 @@ export function createApiClient(deps: ApiClientDeps) {
       );
     },
 
+    fetchCourseBank(params?: {
+      courseSlug?: string;
+      canonicalCourseId?: string;
+      topicId?: string;
+      kind?: 'past_question' | 'lecture_note' | 'handout' | 'media';
+      academicSession?: string;
+      search?: string;
+      limit?: number;
+      offset?: number;
+      signal?: AbortSignal;
+    }): Promise<CourseBankApiResponse> {
+      return request<CourseBankApiResponse>('/api/v1/library/bank', {
+        method: 'GET',
+        auth: true,
+        query: {
+          courseSlug: params?.courseSlug,
+          canonicalCourseId: params?.canonicalCourseId,
+          topicId: params?.topicId,
+          kind: params?.kind,
+          academicSession: params?.academicSession,
+          search: params?.search,
+          limit: params?.limit,
+          offset: params?.offset
+        },
+        signal: params?.signal
+      });
+    },
+
     async listTopicNotes(params?: {
       topicId?: string;
+      canonicalCourseId?: string;
       courseSlug?: string;
+      search?: string;
+      unassignedOnly?: boolean;
       signal?: AbortSignal;
     }): Promise<LibraryNoteItem[]> {
       const res = await request<{ items: LibraryNoteItem[] }>('/api/v1/library/notes', {
@@ -1245,7 +1813,10 @@ export function createApiClient(deps: ApiClientDeps) {
         auth: true,
         query: {
           topicId: params?.topicId,
-          courseSlug: params?.courseSlug
+          canonicalCourseId: params?.canonicalCourseId,
+          courseSlug: params?.courseSlug,
+          search: params?.search,
+          unassignedOnly: params?.unassignedOnly
         },
         signal: params?.signal
       });
@@ -1253,7 +1824,8 @@ export function createApiClient(deps: ApiClientDeps) {
     },
 
     createTopicNote(payload: {
-      topicId: string;
+      topicId?: string | null;
+      canonicalCourseId?: string;
       title: string;
       content: string;
     }): Promise<LibraryNoteItem> {
@@ -1266,7 +1838,7 @@ export function createApiClient(deps: ApiClientDeps) {
 
     updateTopicNote(
       noteId: string,
-      payload: { title?: string; content?: string }
+      payload: { topicId?: string | null; title?: string; content?: string }
     ): Promise<LibraryNoteItem> {
       return request<LibraryNoteItem>(`/api/v1/library/notes/${encodeURIComponent(noteId)}`, {
         method: 'PATCH',
@@ -1451,13 +2023,203 @@ export function createApiClient(deps: ApiClientDeps) {
 
     sendPodMessage(
       podId: string,
-      payload: { body: string; replyToMessageId?: string | null }
+      payload: {
+        body?: string;
+        replyToMessageId?: string | null;
+        attachmentIds?: string[];
+        clientMutationId?: string | null;
+      }
     ): Promise<PodMessageItem> {
       return request<PodMessageItem>(`/api/v1/pods/${encodeURIComponent(podId)}/messages`, {
         method: 'POST',
         auth: true,
         body: payload
       });
+    },
+
+    editPodMessage(
+      podId: string,
+      messageId: string,
+      payload: { body: string }
+    ): Promise<PodMessageItem> {
+      return request<PodMessageItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePodMessage(podId: string, messageId: string): Promise<PodMessageItem> {
+      return request<PodMessageItem>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async uploadPodMessageMedia(
+      podId: string,
+      payload: {
+        file: Blob;
+        filename: string;
+        mediaKind: 'image' | 'voice_note';
+        durationSec?: number | null;
+        width?: number | null;
+        height?: number | null;
+        onProgress?: (percent: number) => void;
+      }
+    ): Promise<UploadedPodMessageMediaResponse> {
+      if (!baseUrl) {
+        throw new ApiClientError({
+          statusCode: 0,
+          error: 'Configuration Error',
+          messages: ['API base URL is not configured.'],
+          isNetworkError: true
+        });
+      }
+      const token = await deps.getAccessToken();
+      if (!token) {
+        throw new ApiClientError({
+          statusCode: 401,
+          error: 'Unauthorized',
+          messages: ['Your session has expired. Please log in again.']
+        });
+      }
+
+      const url = `${baseUrl}/api/v1/pods/${encodeURIComponent(podId)}/messages/media`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/octet-stream',
+        'X-AcadHub-Media-Kind': payload.mediaKind,
+        'X-AcadHub-Filename': encodeURIComponent(payload.filename)
+      };
+      if (typeof payload.durationSec === 'number' && Number.isFinite(payload.durationSec)) {
+        headers['X-AcadHub-Duration-Sec'] = String(Math.max(1, Math.round(payload.durationSec)));
+      }
+      if (typeof payload.width === 'number' && Number.isFinite(payload.width) && payload.width > 0) {
+        headers['X-AcadHub-Width'] = String(Math.round(payload.width));
+      }
+      if (typeof payload.height === 'number' && Number.isFinite(payload.height) && payload.height > 0) {
+        headers['X-AcadHub-Height'] = String(Math.round(payload.height));
+      }
+
+      if (typeof XMLHttpRequest !== 'undefined') {
+        return new Promise<UploadedPodMessageMediaResponse>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', url, true);
+          for (const [k, v] of Object.entries(headers)) {
+            xhr.setRequestHeader(k, v);
+          }
+
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+              payload.onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 0,
+                error: 'Network Error',
+                messages: ['Upload interrupted. Check your connection and try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.ontimeout = () => {
+            reject(
+              new ApiClientError({
+                statusCode: 504,
+                error: 'Timeout',
+                messages: ['Upload timed out. Please try again.'],
+                isNetworkError: true
+              })
+            );
+          };
+
+          xhr.onload = () => {
+            let parsed: unknown = null;
+            try {
+              parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+            } catch {
+              parsed = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              payload.onProgress?.(100);
+              resolve(parsed as UploadedPodMessageMediaResponse);
+            } else {
+              const body = parsed as { error?: unknown; message?: unknown } | null;
+              const errorLabel =
+                typeof body?.error === 'string' && body.error
+                  ? body.error
+                  : xhr.statusText || (xhr.status >= 500 ? 'Server Error' : 'Request Error');
+              const messages = Array.isArray(body?.message)
+                ? body.message.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+                : typeof body?.message === 'string' && body.message.trim().length > 0
+                  ? [body.message.trim()]
+                  : [`Request failed with status ${xhr.status}.`];
+              reject(
+                new ApiClientError({
+                  statusCode: xhr.status || 500,
+                  error: errorLabel,
+                  messages: messages.length > 0 ? messages : [errorLabel]
+                })
+              );
+            }
+          };
+
+          xhr.timeout = 120_000;
+          xhr.send(payload.file);
+        });
+      }
+
+      const response = await executeFetch(
+        url,
+        {
+          method: 'POST',
+          headers,
+          body: payload.file
+        },
+        120_000
+      );
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+      const parsed = await response.json();
+      payload.onProgress?.(100);
+      return parsed as UploadedPodMessageMediaResponse;
+    },
+
+    discardPodMessageMedia(
+      podId: string,
+      attachmentId: string
+    ): Promise<DeleteLibraryItemResponse> {
+      return request<DeleteLibraryItemResponse>(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/media/${encodeURIComponent(attachmentId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    fetchPodMessageMediaResponse(
+      podId: string,
+      attachmentId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/messages/media/${encodeURIComponent(attachmentId)}/stream`,
+        { signal, timeoutMs: 60_000 }
+      );
     },
 
     fetchPodFiles(podId: string, signal?: AbortSignal): Promise<ListPodFilesResponse> {
@@ -1598,6 +2360,44 @@ export function createApiClient(deps: ApiClientDeps) {
       return parsed as PodSharedFileItem;
     },
 
+    fetchPodFileViewResponse(
+      podId: string,
+      fileId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/view`,
+        { signal, timeoutMs: 60_000 }
+      );
+    },
+
+    fetchPodFileOfflineResponse(
+      podId: string,
+      fileId: string,
+      signal?: AbortSignal
+    ): Promise<Response> {
+      return this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/offline`,
+        { signal, timeoutMs: 120_000 }
+      );
+    },
+
+    async downloadPodFileOriginal(
+      podId: string,
+      fileId: string,
+      fallbackFilename = 'pod-file'
+    ): Promise<{ blob: Blob; filename: string }> {
+      const response = await this.fetchAuthenticatedBinary(
+        `/api/v1/pods/${encodeURIComponent(podId)}/files/${encodeURIComponent(fileId)}/download`,
+        { timeoutMs: 120_000 }
+      );
+      const blob = await response.blob();
+      const disp = response.headers.get('content-disposition') ?? '';
+      const match = /filename="([^"]+)"/i.exec(disp);
+      const filename = match?.[1]?.trim() || fallbackFilename;
+      return { blob, filename };
+    },
+
     getPodFileAccessUrl(
       podId: string,
       fileId: string,
@@ -1636,6 +2436,7 @@ export function createApiClient(deps: ApiClientDeps) {
     createStudyTimer(payload: {
       courseOfferingId: string;
       name?: string;
+      scheduledDateWat?: string;
       scheduledStartTime?: string;
       scheduledEndTime?: string;
       timerMode?: StudyTimerModeApi;
@@ -1652,6 +2453,7 @@ export function createApiClient(deps: ApiClientDeps) {
       timerId: string,
       payload: {
         name?: string | null;
+        scheduledDateWat?: string | null;
         scheduledStartTime?: string | null;
         scheduledEndTime?: string | null;
         timerMode?: StudyTimerModeApi;
@@ -1794,6 +2596,384 @@ export function createApiClient(deps: ApiClientDeps) {
         },
         signal
       });
+    },
+
+    // --- Module 5: 1-to-1 Study Partner Matching & Partner DMs ---
+
+    fetchMatchingSuggestions(
+      query: {
+        scope?: MatchingScope;
+        courseCode?: string;
+        studyStyle?: StudyStyle;
+        limit?: number;
+        offset?: number;
+        signal?: AbortSignal;
+      } = {}
+    ): Promise<PartnerSuggestionsApiResponse> {
+      return request<PartnerSuggestionsApiResponse>('/api/v1/matching/suggestions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          scope: query.scope,
+          courseCode: query.courseCode,
+          studyStyle: query.studyStyle,
+          limit: query.limit,
+          offset: query.offset
+        },
+        signal: query.signal
+      });
+    },
+
+    fetchMatchingPreferences(signal?: AbortSignal): Promise<MatchingPreferencesApiResponse> {
+      return request<MatchingPreferencesApiResponse>('/api/v1/matching/preferences', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    updateMatchingPreferences(
+      payload: UpdateMatchingPreferencesApiPayload
+    ): Promise<MatchingPreferencesApiResponse> {
+      return request<MatchingPreferencesApiResponse>('/api/v1/matching/preferences', {
+        method: 'PATCH',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchPartnerRequests(signal?: AbortSignal): Promise<PartnerRequestsOverviewApiResponse> {
+      return request<PartnerRequestsOverviewApiResponse>('/api/v1/matching/requests', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    createPartnerRequest(payload: {
+      recipientId: string;
+      courseOfferingId?: string | null;
+      introNote?: string | null;
+    }): Promise<PartnerRequestItem> {
+      return request<PartnerRequestItem>('/api/v1/matching/requests', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    acceptPartnerRequest(requestId: string): Promise<AcceptPartnerRequestApiResponse> {
+      return request<AcceptPartnerRequestApiResponse>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/accept`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    declinePartnerRequest(requestId: string): Promise<{ requestId: string; status: 'declined' }> {
+      return request<{ requestId: string; status: 'declined' }>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/decline`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    cancelPartnerRequest(requestId: string): Promise<{ requestId: string; status: 'cancelled' }> {
+      return request<{ requestId: string; status: 'cancelled' }>(
+        `/api/v1/matching/requests/${encodeURIComponent(requestId)}/cancel`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    removeStudyPartner(requestId: string): Promise<{ requestId: string; status: 'unmatched' }> {
+      return request<{ requestId: string; status: 'unmatched' }>(
+        `/api/v1/matching/partners/${encodeURIComponent(requestId)}/remove`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    async fetchBlockedUsers(signal?: AbortSignal): Promise<BlockedUserItem[]> {
+      const res = await request<{ items: BlockedUserItem[] }>('/api/v1/matching/blocks', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    blockPartnerUser(
+      blockedUserId: string
+    ): Promise<{ blockedUserId: string; revokedRequests: number }> {
+      return request<{ blockedUserId: string; revokedRequests: number }>(
+        '/api/v1/matching/blocks',
+        {
+          method: 'POST',
+          auth: true,
+          body: { blockedUserId }
+        }
+      );
+    },
+
+    unblockPartnerUser(
+      blockedUserId: string
+    ): Promise<{ blockedUserId: string; unblocked: boolean }> {
+      return request<{ blockedUserId: string; unblocked: boolean }>(
+        `/api/v1/matching/blocks/${encodeURIComponent(blockedUserId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    async fetchPartnerThreads(signal?: AbortSignal): Promise<PartnerDmThreadSummary[]> {
+      const res = await request<{ items: PartnerDmThreadSummary[] }>('/api/v1/matching/threads', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    fetchPartnerDmMessages(
+      threadId: string,
+      params?: {
+        limit?: number;
+        beforeCreatedAt?: string;
+        beforeId?: string;
+        afterCreatedAt?: string;
+        afterId?: string;
+        aroundMessageId?: string;
+        signal?: AbortSignal;
+      }
+    ): Promise<PartnerDmMessagesPageResponse> {
+      return request<PartnerDmMessagesPageResponse>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages`,
+        {
+          method: 'GET',
+          auth: true,
+          query: {
+            limit: params?.limit,
+            beforeCreatedAt: params?.beforeCreatedAt,
+            beforeId: params?.beforeId,
+            afterCreatedAt: params?.afterCreatedAt,
+            afterId: params?.afterId,
+            aroundMessageId: params?.aroundMessageId
+          },
+          signal: params?.signal
+        }
+      );
+    },
+
+    sendPartnerDmMessage(
+      threadId: string,
+      payload: {
+        body: string;
+        replyToMessageId?: string | null;
+        clientMutationId?: string;
+      }
+    ): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    editPartnerDmMessage(
+      threadId: string,
+      messageId: string,
+      payload: { body: string }
+    ): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'PATCH',
+          auth: true,
+          body: payload
+        }
+      );
+    },
+
+    deletePartnerDmMessage(threadId: string, messageId: string): Promise<PartnerDmMessageItem> {
+      return request<PartnerDmMessageItem>(
+        `/api/v1/matching/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'DELETE',
+          auth: true
+        }
+      );
+    },
+
+    // --- Module 6: Adaptive Academic Catalogue & Semester Course Suggestions ---
+
+    fetchCourseSuggestions(params?: {
+      programmeId?: string;
+      academicLevel?: AcademicLevel;
+      semester?: AcademicSemester;
+      academicSession?: string;
+      signal?: AbortSignal;
+    }): Promise<CourseSuggestionsApiResponse> {
+      return request<CourseSuggestionsApiResponse>('/api/v1/courses/suggestions', {
+        method: 'GET',
+        auth: true,
+        query: {
+          programmeId: params?.programmeId,
+          academicLevel: params?.academicLevel,
+          semester: params?.semester,
+          academicSession: params?.academicSession
+        },
+        signal: params?.signal
+      });
+    },
+
+    confirmCourses(payload: {
+      courseOfferingIds: string[];
+      academicSession?: string;
+    }): Promise<ConfirmCoursesApiResponse> {
+      return request<ConfirmCoursesApiResponse>('/api/v1/courses/confirm', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    proposeCourse(payload: ProposeCourseApiPayload): Promise<ProposeCourseApiResponse> {
+      return request<ProposeCourseApiResponse>('/api/v1/courses/proposals', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    fetchCourseHistory(slug: string, signal?: AbortSignal): Promise<CourseHistoryApiResponse> {
+      return request<CourseHistoryApiResponse>(
+        `/api/v1/courses/${encodeURIComponent(slug)}/history`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    // --- Module 6: Practice Quizzes ---
+
+    async fetchQuizzes(params?: {
+      courseSlug?: string;
+      canonicalCourseId?: string;
+      topicId?: string;
+      signal?: AbortSignal;
+    }): Promise<PracticeQuizSummaryItem[]> {
+      const res = await request<{ items: PracticeQuizSummaryItem[] }>('/api/v1/quizzes', {
+        method: 'GET',
+        auth: true,
+        query: {
+          courseSlug: params?.courseSlug,
+          canonicalCourseId: params?.canonicalCourseId,
+          topicId: params?.topicId
+        },
+        signal: params?.signal
+      });
+      return Array.isArray(res.items) ? res.items : [];
+    },
+
+    fetchQuizDetail(quizId: string, signal?: AbortSignal): Promise<PracticeQuizDetailApiResponse> {
+      return request<PracticeQuizDetailApiResponse>(
+        `/api/v1/quizzes/${encodeURIComponent(quizId)}`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    startOrResumeQuizAttempt(quizId: string): Promise<StartQuizAttemptApiResponse> {
+      return request<StartQuizAttemptApiResponse>(
+        `/api/v1/quizzes/${encodeURIComponent(quizId)}/attempts`,
+        {
+          method: 'POST',
+          auth: true
+        }
+      );
+    },
+
+    fetchQuizAttempt(attemptId: string, signal?: AbortSignal): Promise<QuizAttemptDetailApiResponse> {
+      return request<QuizAttemptDetailApiResponse>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}`,
+        {
+          method: 'GET',
+          auth: true,
+          signal
+        }
+      );
+    },
+
+    saveQuizAttemptAnswers(
+      attemptId: string,
+      answers: Array<{ questionId: string; selectedIndex: number }>
+    ): Promise<{ attemptId: string; savedCount: number }> {
+      return request<{ attemptId: string; savedCount: number }>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}/answers`,
+        {
+          method: 'PUT',
+          auth: true,
+          body: { answers }
+        }
+      );
+    },
+
+    submitQuizAttempt(
+      attemptId: string,
+      payload?: {
+        answers?: Array<{ questionId: string; selectedIndex: number }>;
+        clientSubmissionId?: string;
+      }
+    ): Promise<QuizAttemptDetailApiResponse> {
+      return request<QuizAttemptDetailApiResponse>(
+        `/api/v1/quizzes/attempts/${encodeURIComponent(attemptId)}/submit`,
+        {
+          method: 'POST',
+          auth: true,
+          body: payload ?? {}
+        }
+      );
+    },
+
+    fetchQuizProgress(signal?: AbortSignal): Promise<QuizProgressApiResponse> {
+      return request<QuizProgressApiResponse>('/api/v1/quizzes/progress', {
+        method: 'GET',
+        auth: true,
+        signal
+      });
+    },
+
+    flagQuizQuestion(
+      questionId: string,
+      reason: QuizFlagReason
+    ): Promise<{ questionId: string; flagged: boolean }> {
+      return request<{ questionId: string; flagged: boolean }>(
+        `/api/v1/quizzes/questions/${encodeURIComponent(questionId)}/flags`,
+        {
+          method: 'POST',
+          auth: true,
+          body: { reason }
+        }
+      );
     }
   };
 }

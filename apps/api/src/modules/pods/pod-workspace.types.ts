@@ -113,13 +113,39 @@ export const listPodMessagesQuerySchema = z.object({
   aroundMessageId: z.string().uuid('aroundMessageId must be a valid UUID.').optional()
 });
 
-export const sendPodMessageSchema = z.object({
+export const sendPodMessageSchema = z
+  .object({
+    body: z
+      .string()
+      .trim()
+      .max(2000, 'Message must be 2,000 characters or fewer.')
+      .optional()
+      .default(''),
+    replyToMessageId: z.string().uuid('replyToMessageId must be a valid UUID.').nullable().optional(),
+    attachmentIds: z
+      .array(z.string().uuid('Each attachmentId must be a valid UUID.'))
+      .max(4, 'You can attach up to 4 images per message.')
+      .optional()
+      .default([]),
+    clientMutationId: z
+      .string()
+      .trim()
+      .min(8, 'clientMutationId must be at least 8 characters.')
+      .max(128, 'clientMutationId must be 128 characters or fewer.')
+      .regex(/^[A-Za-z0-9._:-]+$/, 'Invalid clientMutationId format.')
+      .nullable()
+      .optional()
+  })
+  .refine((val) => val.body.length > 0 || val.attachmentIds.length > 0, {
+    message: 'Enter a message or attach an image or voice note before sending.'
+  });
+
+export const editPodMessageSchema = z.object({
   body: z
     .string()
     .trim()
-    .min(1, 'Message cannot be empty.')
-    .max(2000, 'Message must be 2,000 characters or fewer.'),
-  replyToMessageId: z.string().uuid('replyToMessageId must be a valid UUID.').nullable().optional()
+    .min(1, 'Edited message cannot be empty.')
+    .max(2000, 'Message must be 2,000 characters or fewer.')
 });
 
 export type CreatePodLinkInput = z.infer<typeof createPodLinkSchema>;
@@ -129,6 +155,7 @@ export type UpdatePodNoteInput = z.infer<typeof updatePodNoteSchema>;
 export type SharePodMaterialInput = z.infer<typeof sharePodMaterialSchema>;
 export type ListPodMessagesQuery = z.infer<typeof listPodMessagesQuerySchema>;
 export type SendPodMessageInput = z.infer<typeof sendPodMessageSchema>;
+export type EditPodMessageInput = z.infer<typeof editPodMessageSchema>;
 
 export interface PodAuthorSummary {
   id: string;
@@ -172,6 +199,10 @@ export interface PodSharedMaterialItem {
   mimeType: string;
   fileSizeBytes: number;
   offlineTtlDays: number;
+  isOwner: boolean;
+  canView: boolean;
+  canSaveOffline: boolean;
+  canDownloadOriginal: boolean;
   downloadAvailable: boolean;
   topicId: string | null;
   topicTitle: string | null;
@@ -196,10 +227,38 @@ export interface ListPodMaterialsResponse {
   availableCourseMaterials: PodAvailableCourseMaterial[];
 }
 
+export interface PodMessageAttachmentItem {
+  id: string;
+  kind: 'image' | 'voice_note';
+  mimeType:
+    | 'image/png'
+    | 'image/jpeg'
+    | 'image/webp'
+    | 'audio/webm'
+    | 'audio/ogg'
+    | 'audio/mp4'
+    | 'audio/mpeg'
+    | 'audio/wav';
+  originalFilename: string;
+  fileSizeBytes: number;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  sortOrder: number;
+}
+
+export interface UploadedPodMessageMediaResponse extends PodMessageAttachmentItem {
+  podId: string;
+  createdAt: string;
+}
+
 export interface PodMessageReplySummary {
   id: string;
   senderName: string;
+  kind?: 'text' | 'voice_note' | 'image';
+  attachmentCount?: number;
   bodyPreview: string;
+  deleted?: boolean;
   unavailable?: boolean;
 }
 
@@ -207,10 +266,16 @@ export interface PodMessageItem {
   id: string;
   podId: string;
   threadId: string;
-  kind: 'text' | 'voice_note';
+  kind: 'text' | 'voice_note' | 'image';
   body: string;
+  attachments: PodMessageAttachmentItem[];
   sender: PodAuthorSummary;
   isMine: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  editedAt: string | null;
+  deletedAt: string | null;
+  isDeleted: boolean;
   replyTo: PodMessageReplySummary | null;
   createdAt: string;
 }
@@ -219,10 +284,16 @@ export interface ListPodMessagesResponse {
   threadId: string;
   items: PodMessageItem[];
   hasMoreOlder: boolean;
+  hasMoreNewer: boolean;
   nextBeforeCursor: {
     createdAt: string;
     id: string;
   } | null;
+  mediaUploadConfigured: boolean;
+  maxImageSizeBytes: number;
+  maxVoiceSizeBytes: number;
+  maxImagesPerMessage: number;
+  maxVoiceDurationSec: number;
 }
 
 export interface DeleteWorkspaceResourceResponse {
@@ -239,6 +310,10 @@ export interface PodSharedFileItem {
   fileSizeBytes: number;
   description: string | null;
   uploadedBy: PodAuthorSummary;
+  isOwner: boolean;
+  canView: boolean;
+  canSaveOffline: boolean;
+  canDownloadOriginal: boolean;
   canDelete: boolean;
   createdAt: string;
 }
@@ -309,10 +384,21 @@ export class SharePodMaterialRequestDto {
 }
 
 export class SendPodMessageRequestDto {
-  @ApiProperty({ example: 'Are we solving questions 1-5 before Thursday check-in?' })
-  body!: string;
+  @ApiPropertyOptional({ example: 'Are we solving questions 1-5 before Thursday check-in?' })
+  body?: string;
 
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
   replyToMessageId?: string | null;
+
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  attachmentIds?: string[];
+
+  @ApiPropertyOptional({ nullable: true })
+  clientMutationId?: string | null;
+}
+
+export class EditPodMessageRequestDto {
+  @ApiProperty({ example: 'Updated: questions 1-6 before Thursday check-in.' })
+  body!: string;
 }
 

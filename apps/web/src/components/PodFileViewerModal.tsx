@@ -33,6 +33,7 @@ interface PodFileViewerModalProps {
   isSavedOffline: boolean;
   isSavingOffline: boolean;
   savingOfflineProgress: number;
+  canDownloadOriginal?: boolean;
   onSaveOffline?: (file: PodSharedFileItem) => void;
   onDownload?: (file: PodSharedFileItem) => void;
   onAccessRevoked?: () => void;
@@ -50,6 +51,7 @@ export function PodFileViewerModal({
   isSavedOffline,
   isSavingOffline,
   savingOfflineProgress,
+  canDownloadOriginal: canDownloadOriginalProp = false,
   onSaveOffline,
   onDownload,
   onAccessRevoked,
@@ -96,21 +98,24 @@ export function PodFileViewerModal({
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     setContent(null);
     setImageZoom(1);
 
     void fetchAuthenticatedPodFileContent({
-      requestAccessUrl: () => apiClient.getPodFileAccessUrl(podId, file.id, false)
+      fetchViewResponse: () => apiClient.fetchPodFileViewResponse(podId, file.id, controller.signal),
+      expectedFilename: file.originalFilename,
+      expectedMimeType: file.mimeType,
+      expectedSizeBytes: file.fileSizeBytes
     })
       .then((loaded) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setContent(loaded);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (err instanceof PodFileAccessError && err.code === 'ACCESS_REVOKED') {
           onAccessRevoked?.();
         }
@@ -121,11 +126,11 @@ export function PodFileViewerModal({
         );
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [open, podId, file?.id, reloadNonce]);
 
@@ -146,6 +151,12 @@ export function PodFileViewerModal({
 
   const isPdf = file.mimeType === 'application/pdf';
   const typeLabel = formatPodFileTypeLabel(file.mimeType);
+  // Fail closed: require explicit caller gate AND backend isOwner + canDownloadOriginal.
+  const allowOriginalDownload =
+    canDownloadOriginalProp === true &&
+    file.isOwner === true &&
+    file.canDownloadOriginal === true &&
+    Boolean(onDownload);
 
   return (
     <div
@@ -231,14 +242,14 @@ export function PodFileViewerModal({
               </button>
             ) : null}
 
-            {onDownload ? (
+            {allowOriginalDownload && onDownload ? (
               <button
                 type="button"
                 onClick={() => onDownload(file)}
                 className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
               >
                 <Download size={12} aria-hidden="true" />
-                <span>Download</span>
+                <span>Download Original</span>
               </button>
             ) : null}
 

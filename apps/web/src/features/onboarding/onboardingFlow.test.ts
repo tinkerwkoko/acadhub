@@ -686,7 +686,7 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
     );
 
     const labelTags = onboardingPage.match(/<label\b[^>]*>/g) ?? [];
-    expect(labelTags.length).toBe(2);
+    expect(labelTags.length).toBe(5);
     for (const tag of labelTags) {
       expect(tag).toMatch(/\bhtmlFor=/);
     }

@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards
 } from '@nestjs/common';
 import {
@@ -21,6 +22,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse
 } from '@nestjs/swagger';
@@ -29,6 +31,21 @@ import { ApiErrorResponseDto, SUPABASE_BEARER_AUTH_NAME } from '../../docs/opena
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import { CatalogueService } from './catalogue.service';
+import {
+  ConfirmCoursesDto,
+  confirmCoursesSchema,
+  getCourseSuggestionsQuerySchema,
+  ProposeCourseDto,
+  proposeCourseSchema,
+  type ConfirmCoursesInput,
+  type ConfirmCoursesResponse,
+  type CourseHistoryResponse,
+  type CourseSuggestionsResponse,
+  type GetCourseSuggestionsQuery,
+  type ProposeCourseInput,
+  type ProposeCourseResponse
+} from './catalogue.types';
 import { CoursesService } from './courses.service';
 import {
   CourseDetailResponseDto,
@@ -53,7 +70,66 @@ import {
 @UseGuards(SupabaseAuthGuard)
 @Controller('courses')
 export class CoursesController {
-  constructor(private readonly coursesService: CoursesService) {}
+  constructor(
+    private readonly coursesService: CoursesService,
+    private readonly catalogueService: CatalogueService
+  ) {}
+
+  @Get('suggestions')
+  @ApiOperation({
+    summary: 'Get adaptive semester course suggestions for the student academic track',
+    description:
+      'Returns curated, official, and peer-proposed courses for the student programme, level, and semester along with independent confirmation counts and PRD suggestion badges.'
+  })
+  @ApiQuery({ name: 'programmeId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'academicLevel', required: false, example: '300L' })
+  @ApiQuery({ name: 'semester', required: false, enum: ['first', 'second'] })
+  @ApiQuery({ name: 'academicSession', required: false, example: '2025/2026' })
+  @ApiOkResponse({ description: 'Adaptive course suggestions for the student.' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  getSuggestions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(getCourseSuggestionsQuerySchema))
+    query: GetCourseSuggestionsQuery
+  ): Promise<CourseSuggestionsResponse> {
+    return this.catalogueService.getSuggestions(user, query);
+  }
+
+  @Post('confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirm a set of semester courses for the authenticated student',
+    description:
+      'Idempotently enrolls and confirms the selected course offerings for the student active programme, incrementing each course independent confirmation count at most once per student.'
+  })
+  @ApiBody({ type: ConfirmCoursesDto })
+  @ApiOkResponse({ description: 'Selected courses confirmed.' })
+  @ApiBadRequestResponse({ description: 'Invalid course selection.', type: ApiErrorResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  confirmCourses(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(confirmCoursesSchema)) body: ConfirmCoursesInput
+  ): Promise<ConfirmCoursesResponse> {
+    return this.catalogueService.confirmCourses(user, body);
+  }
+
+  @Post('proposals')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Add a missing course to the student programme catalogue as student-proposed',
+    description:
+      'Creates or reuses a provisional student-proposed course offering for the student programme, enrolls and confirms the caller, and logs curriculum-change signals without auto-merging similar titles or editing official courses.'
+  })
+  @ApiBody({ type: ProposeCourseDto })
+  @ApiCreatedResponse({ description: 'Student-proposed course created or reused.' })
+  @ApiBadRequestResponse({ description: 'Invalid proposal or missing programme.', type: ApiErrorResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  proposeCourse(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(proposeCourseSchema)) body: ProposeCourseInput
+  ): Promise<ProposeCourseResponse> {
+    return this.catalogueService.proposeCourse(user, body);
+  }
 
   @Get('enrollments')
   @ApiOperation({
@@ -166,6 +242,23 @@ export class CoursesController {
     @Param('slug', new ZodValidationPipe(courseSlugParamSchema)) slug: string
   ): Promise<CourseDetailResponseDto> {
     return this.coursesService.getCourseDetail(user, slug);
+  }
+
+  @Get(':slug/history')
+  @ApiOperation({
+    summary: 'Get historical session records for a course offering',
+    description:
+      'Returns preserved session-by-session history for the course within its programme so prior sessions are never overwritten when curricula evolve.'
+  })
+  @ApiParam({ name: 'slug', example: 'csc-301' })
+  @ApiOkResponse({ description: 'Preserved session history for the course.' })
+  @ApiNotFoundResponse({ description: 'Course not found.', type: ApiErrorResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  getCourseHistory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('slug', new ZodValidationPipe(courseSlugParamSchema)) slug: string
+  ): Promise<CourseHistoryResponse> {
+    return this.catalogueService.getCourseHistory(user, slug);
   }
 
   @Get(':slug/topics')

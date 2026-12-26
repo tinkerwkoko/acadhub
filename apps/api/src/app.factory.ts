@@ -27,17 +27,28 @@ export const ALLOWED_CORS_HEADERS = [
   'Authorization',
   'Content-Type',
   'Accept',
+  'Range',
   'X-Request-Id',
   'X-AcadHub-Filename',
   'X-AcadHub-Title',
-  'X-AcadHub-Description'
+  'X-AcadHub-Description',
+  'X-AcadHub-Media-Kind',
+  'X-AcadHub-Duration-Sec',
+  'X-AcadHub-Width',
+  'X-AcadHub-Height'
 ];
 export const EXPOSED_CORS_HEADERS = [
   'X-Request-Id',
   'Retry-After',
   'RateLimit-Limit',
   'RateLimit-Remaining',
-  'RateLimit-Reset'
+  'RateLimit-Reset',
+  'Content-Disposition',
+  'Content-Length',
+  'Content-Range',
+  'Accept-Ranges',
+  'X-AcadHub-Access-Mode',
+  'X-AcadHub-Offline-Ttl-Days'
 ];
 
 export interface ConfigureApiAppOptions {
@@ -151,7 +162,29 @@ function registerSecurityHeadersHook(
 
     const pathOnly = (request.url ?? '').split('?')[0] ?? '';
     if (pathOnly.startsWith(`/${API_GLOBAL_PREFIX}/`)) {
-      reply.header('Cache-Control', 'no-store');
+      const existingCacheControl = reply.getHeader('cache-control');
+      if (request.headers.authorization) {
+        if (!existingCacheControl) {
+          reply.header('Cache-Control', 'private, no-store, max-age=0');
+        }
+        const existingVary = reply.getHeader('vary');
+        const varyValues = (
+          Array.isArray(existingVary)
+            ? existingVary.join(',')
+            : typeof existingVary === 'string'
+              ? existingVary
+              : ''
+        )
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+        if (!varyValues.some((v) => v.toLowerCase() === 'authorization')) {
+          varyValues.push('Authorization');
+          reply.header('Vary', varyValues.join(', '));
+        }
+      } else if (!existingCacheControl) {
+        reply.header('Cache-Control', 'no-store');
+      }
     }
 
     return payload;

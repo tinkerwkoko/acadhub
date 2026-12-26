@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Plus, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CheckCircle2, Plus, X } from 'lucide-react';
 import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { useSession } from '../../context/SessionContext';
+import { StudyPartnersSection } from '../matching/StudyPartnersSection';
 import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
   apiClient,
@@ -29,9 +30,7 @@ const MAX_MEMBER_OPTIONS = [2, 3, 4, 5] as const;
 export function PodsPartnersPage() {
   const {
     profile,
-    partners,
-    togglePartnerRequest,
-    completeMatchingOnboarding,
+    refreshPods: refreshSessionPods,
     showToast
   } = useSession();
 
@@ -49,6 +48,7 @@ export function PodsPartnersPage() {
     [setSearchParams]
   );
   const [courseFilter, setCourseFilter] = useState('');
+  const [myPodStatusFilter, setMyPodStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
   const [search, setSearch] = useState('');
 
   // Live Course Pods data from NestJS API
@@ -142,7 +142,8 @@ export function PodsPartnersPage() {
 
   const refreshPods = useCallback(() => {
     setReloadTick((t) => t + 1);
-  }, []);
+    void refreshSessionPods();
+  }, [refreshSessionPods]);
 
   // Load Pod Details when a pod is opened
   useEffect(() => {
@@ -178,10 +179,16 @@ export function PodsPartnersPage() {
     return () => controller.abort();
   }, [activePodId]);
 
-  const filteredMyPods = useMemo(
-    () => filterPodsForUi(myPods, { courseOfferingId: courseFilter }),
-    [myPods, courseFilter]
+  const archivedMyPodsCount = useMemo(
+    () => myPods.filter((p) => p.status === 'inactive').length,
+    [myPods]
   );
+
+  const filteredMyPods = useMemo(() => {
+    const byCourse = filterPodsForUi(myPods, { courseOfferingId: courseFilter });
+    if (myPodStatusFilter === 'all') return byCourse;
+    return byCourse.filter((pod) => pod.status === myPodStatusFilter);
+  }, [myPods, courseFilter, myPodStatusFilter]);
 
   const filteredDiscoverPods = useMemo(
     () => filterPodsForUi(discoverPods, { courseOfferingId: courseFilter, search }),
@@ -261,6 +268,7 @@ export function PodsPartnersPage() {
         )
       );
       setMyPods((prev) => [joined, ...prev.filter((pod) => pod.id !== joined.id)]);
+      void refreshSessionPods();
       showToast(`Joined ${joined.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
@@ -472,25 +480,57 @@ export function PodsPartnersPage() {
           <PodsGridSkeleton count={4} />
         ) : tab === 'mine' ? (
           <div className="space-y-5">
-            {enrolledCourses.length > 1 && myPods.length > 0 ? (
+            {myPods.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
-                    Course:
-                  </label>
-                  <select
-                    id="my-pods-course-filter"
-                    value={courseFilter}
-                    onChange={(e) => setCourseFilter(e.target.value)}
-                    className="px-3.5 py-2 rounded-full bg-white border border-divider text-xs text-ink"
-                  >
-                    <option value="">All enrolled courses</option>
-                    {enrolledCourses.map((c) => (
-                      <option key={c.courseOfferingId} value={c.courseOfferingId}>
-                        {c.courseCode} · {c.title}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {enrolledCourses.length > 1 ? (
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
+                        Course:
+                      </label>
+                      <select
+                        id="my-pods-course-filter"
+                        value={courseFilter}
+                        onChange={(e) => setCourseFilter(e.target.value)}
+                        className="px-3.5 py-2 rounded-full bg-white border border-divider text-xs text-ink"
+                      >
+                        <option value="">All enrolled courses</option>
+                        {enrolledCourses.map((c) => (
+                          <option key={c.courseOfferingId} value={c.courseOfferingId}>
+                            {c.courseCode} · {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  {archivedMyPodsCount > 0 ? (
+                    <div
+                      className="inline-flex items-center gap-1 p-1 rounded-full bg-oat text-[11px] font-semibold"
+                      role="group"
+                      aria-label="Filter My Pods by status"
+                    >
+                      {(
+                        [
+                          { key: 'active', label: 'Active' },
+                          { key: 'inactive', label: `Archived (${archivedMyPodsCount})` },
+                          { key: 'all', label: 'All' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setMyPodStatusFilter(opt.key)}
+                          className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                            myPodStatusFilter === opt.key
+                              ? 'bg-wine text-white'
+                              : 'text-slateWarm hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <span className="text-xs text-slateWarm">Max 1 active pod per course each semester</span>
               </div>
@@ -551,6 +591,13 @@ export function PodsPartnersPage() {
                         >
                           {pod.isCreator ? 'Quick Edit' : 'Details'}
                         </button>
+                        <Link
+                          to={`/app/pods/${pod.id}?tab=messages`}
+                          state={{ fromTab: 'mine' }}
+                          className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold"
+                        >
+                          Open Chat
+                        </Link>
                         <Link
                           to={`/app/pods/${pod.id}`}
                           state={{ fromTab: 'mine' }}
@@ -726,89 +773,8 @@ export function PodsPartnersPage() {
         )}
       </section>
 
-      {/* 1-to-1 Study Partners */}
-      <section className="space-y-5">
-        <div>
-          <h2 className="font-serif text-2xl font-semibold text-ink">1-to-1 Study Partners</h2>
-          <p className="text-sm text-slateWarm mt-1">
-            Contact details stay private until accepted. Accepted partners appear in your Messages inbox.
-          </p>
-        </div>
-
-        {partners.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {partners.map((p) => (
-              <div key={p.id} className="card-float p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold">
-                        {p.initials}
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-ink">{p.name}</p>
-                        <p className="text-xs text-slateWarm">{p.levelLabel}</p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink text-[11px] font-semibold">
-                      {p.tier}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-wine mb-1">{p.sharedCourses}</p>
-                  <p className="text-xs text-slateWarm">{p.whyMatch}</p>
-                </div>
-
-                {p.accepted && p.dmThreadId ? (
-                  <Link
-                    to={`/app/messages?thread=${p.dmThreadId}`}
-                    className="mt-5 w-full py-2.5 rounded-full bg-wineSoft hover:bg-wineMuted/40 text-wineSoftInk text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <span>Message {p.name.split(' ')[0]}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => togglePartnerRequest(p.id)}
-                    className={`mt-5 w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      p.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
-                    }`}
-                  >
-                    {p.requested ? (
-                      <>
-                        <Check size={13} aria-hidden="true" />
-                        <span>Request Sent</span>
-                      </>
-                    ) : (
-                      <span>Send 1-to-1 Request</span>
-                    )}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="card-float p-8 text-center space-y-3">
-            <h3 className="font-serif text-xl font-semibold text-ink">
-              {profile.matchingOptIn ? 'Waiting for classmates in your programme' : 'Partner matching is currently off'}
-            </h3>
-            <p className="text-xs text-slateWarm max-w-md mx-auto">
-              {profile.matchingOptIn
-                ? 'Private 1-to-1 suggestions unlock automatically once at least 4 verified classmates in your programme opt in.'
-                : 'Opt in to match privately with classmates who share your courses, schedule, and consistency.'}
-            </p>
-            {!profile.matchingOptIn ? (
-              <button
-                type="button"
-                onClick={completeMatchingOnboarding}
-                className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
-              >
-                Opt into 1-to-1 Matching
-              </button>
-            ) : null}
-          </div>
-        )}
-      </section>
+      {/* 1-to-1 Study Partners (Module 5 — strictly separate from Course Pods) */}
+      <StudyPartnersSection />
 
       {/* Create Pod Modal */}
       {createOpen ? (
