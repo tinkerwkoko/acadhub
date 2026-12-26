@@ -4,6 +4,7 @@ import { STUDY_STYLE_VALUES } from '../profile/profile.types';
 
 export const MATCHING_SCOPE_VALUES = ['all', 'programme', 'institution'] as const;
 export type MatchingScope = (typeof MATCHING_SCOPE_VALUES)[number];
+export const MIN_PROGRAMME_COHORT_SIZE = 4;
 
 export const PARTNER_REQUEST_STATUS_VALUES = [
   'pending',
@@ -161,6 +162,9 @@ export interface PartnerSuggestionItem {
 export interface PartnerSuggestionsResponse {
   matchingEnabled: boolean;
   onboardingComplete: boolean;
+  programmePoolReady: boolean;
+  programmeCohortCount: number;
+  minProgrammeCohortSize: number;
   scope: MatchingScope;
   totalCandidates: number;
   hasMore: boolean;
