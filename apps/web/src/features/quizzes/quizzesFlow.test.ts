@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderSafeMarkdownInline } from '../../components/MarkdownNoteEditor';
 import { createApiClient } from '../../lib/apiClient';
 import {
+  buildLibraryShelfView,
   canDownloadOriginalMaterial,
   validateTopicNoteForm
 } from '../library/libraryController';
@@ -147,6 +148,7 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
     await client.fetchCourseSuggestions({ academicLevel: '300L', semester: 'first' });
     await client.confirmCourses({ courseOfferingIds: ['off-1'] });
     await client.proposeCourse({
+      programmeId: 'prog-ft-1',
       courseCode: 'CSC 315',
       title: 'Compiler Construction',
       academicLevel: '300L',
@@ -160,6 +162,8 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
       title: 'General note',
       content: '- Point 1'
     });
+    await client.updateTopicNote('note-1', { topicId: 'topic-2' });
+    await client.fetchCourseHistory('csc-301');
     await client.fetchQuizzes({ courseSlug: 'csc-301' });
 
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
@@ -168,7 +172,36 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
       'POST /api/v1/courses/proposals',
       'GET /api/v1/library/bank',
       'POST /api/v1/library/notes',
+      'PATCH /api/v1/library/notes/note-1',
+      'GET /api/v1/courses/csc-301/history',
       'GET /api/v1/quizzes'
     ]);
+
+    const courseBankView = buildLibraryShelfView({
+      filter: 'course_bank',
+      offlineRecords: [],
+      materials: [
+        {
+          id: 'mat-1',
+          canonicalCourseId: 'canon-1',
+          courseOfferingId: 'off-1',
+          courseCode: 'CSC 301',
+          courseTitle: 'Data Structures',
+          courseSlug: 'csc-301',
+          title: 'Lecture Handout',
+          kind: 'handout',
+          academicSession: '2025/2026',
+          mimeType: 'application/pdf',
+          fileSizeBytes: 2048,
+          offlineTtlDays: 60,
+          downloadAvailable: false,
+          createdAt: '2026-12-25T00:00:00Z'
+        }
+      ],
+      notes: [],
+      bookmarks: []
+    });
+    expect(courseBankView.otherMaterials).toHaveLength(1);
+    expect(courseBankView.totalVisibleCount).toBe(1);
   });
 });
