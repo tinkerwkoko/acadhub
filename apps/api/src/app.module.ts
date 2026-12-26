@@ -11,6 +11,7 @@ import { ExamsModule } from './modules/exams/exams.module';
 import { HealthModule } from './modules/health/health.module';
 import { LibraryModule } from './modules/library/library.module';
 import { MatchingModule } from './modules/matching/matching.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { PodsModule } from './modules/pods/pods.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
@@ -33,6 +34,7 @@ export class AppModule {
         ExamsModule,
         LibraryModule,
         MatchingModule,
+        PaymentsModule,
         ProfileModule,
         PodsModule,
         QuizzesModule,

@@ -115,6 +115,55 @@ export class AnalyticsService {
   }
 
   /**
+   * Privacy-safe website visitor event ingestion (separate from authenticated
+   * student analytics_events; stores zero IP addresses or fingerprinting data).
+   */
+  async ingestVisitorEvent(input: {
+    eventId: string;
+    visitorSessionId: string;
+    eventName: string;
+    path: string;
+    referrerDomain?: string | null;
+    utmSource?: string | null;
+    utmMedium?: string | null;
+    utmCampaign?: string | null;
+    utmTerm?: string | null;
+    utmContent?: string | null;
+    deviceCategory?: string | null;
+    browserFamily?: string | null;
+    osFamily?: string | null;
+    countryCode?: string | null;
+  }): Promise<{ recorded: boolean }> {
+    try {
+      const res = await this.databaseService.withAnonymousRpcContext(async (tx) => {
+        return tx.execute(sql`
+          select public.ingest_visitor_event(
+            ${input.eventId}::uuid,
+            ${input.visitorSessionId}::text,
+            ${input.eventName}::text,
+            ${input.path}::text,
+            ${input.referrerDomain ?? null}::text,
+            ${input.utmSource ?? null}::text,
+            ${input.utmMedium ?? null}::text,
+            ${input.utmCampaign ?? null}::text,
+            ${input.utmTerm ?? null}::text,
+            ${input.utmContent ?? null}::text,
+            ${input.deviceCategory ?? 'unknown'}::text,
+            ${input.browserFamily ?? null}::text,
+            ${input.osFamily ?? null}::text,
+            ${input.countryCode ?? null}::text,
+            ${this.environment}::text
+          ) as stored
+        `);
+      });
+      return { recorded: Boolean((res.rows[0] as { stored?: unknown } | undefined)?.stored) };
+    } catch {
+      this.logger.debug('Non-fatal visitor event ingestion skipped.');
+      return { recorded: false };
+    }
+  }
+
+  /**
    * Authoritative server-side event capture. Never throws so domain operations
    * (onboarding, course confirmations, quizzes, matching, pods) remain resilient.
    */
