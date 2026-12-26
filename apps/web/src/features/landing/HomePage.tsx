@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, BookOpen, Users } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
+import { trackVisitorEvent } from '../../lib/analyticsClient';
 import { INITIAL_COURSES } from '../../lib/seedData';
 
 export function HomePage() {
   const [track, setTrack] = useState<'full_time' | 'part_time'>('full_time');
   const shownCourses = INITIAL_COURSES.filter((c) => c.programme === track).slice(0, 3);
+
+  useEffect(() => {
+    trackVisitorEvent('landing_view', '/');
+  }, []);
 
   return (
     <div>

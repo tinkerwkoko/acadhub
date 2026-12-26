@@ -214,6 +214,37 @@ export class AdminPlatformController {
     return this.platformService.getLearningOverview(req.user!);
   }
 
+  @Get('quizzes/:id/questions')
+  @RequireAdminPermissions('quizzes.manage')
+  listQuizQuestions(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) quizId: string
+  ) {
+    return this.platformService.listQuizQuestions(req.user!, quizId);
+  }
+
+  @Patch('quizzes/:id/status')
+  @RequireAdminPermissions('quizzes.manage')
+  setQuizPublished(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) quizId: string,
+    @Body(new ZodValidationPipe(z.object({ isPublished: z.boolean() }))) body: { isPublished: boolean }
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.platformService.setQuizPublished(req.user!, quizId, body.isPublished, correlationId);
+  }
+
+  @Patch('quizzes/questions/:questionId/visibility')
+  @RequireAdminPermissions('quizzes.manage')
+  setQuizQuestionHidden(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @Body(new ZodValidationPipe(z.object({ isHidden: z.boolean() }))) body: { isHidden: boolean }
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.platformService.setQuizQuestionHidden(req.user!, questionId, body.isHidden, correlationId);
+  }
+
   @Get('matching/overview')
   @RequireAdminPermissions('matching.read')
   getMatchingOverview(@Req() req: AdminAuthenticatedRequest) {
@@ -273,6 +304,31 @@ export class AdminPlatformController {
     return this.platformService.createSupportTicket(req.user!, body);
   }
 
+  @Get('support/tickets/:id')
+  @RequireAdminPermissions('support.read')
+  getTicketDetail(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) ticketId: string
+  ) {
+    return this.platformService.getSupportTicketDetail(req.user!, ticketId);
+  }
+
+  @Patch('support/tickets/:id/status')
+  @RequireAdminPermissions('support.manage')
+  updateTicketStatus(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) ticketId: string,
+    @Body(
+      new ZodValidationPipe(
+        z.object({ status: z.enum(['open', 'in_progress', 'waiting_student', 'resolved', 'closed']) })
+      )
+    )
+    body: { status: string }
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.platformService.updateSupportTicketStatus(req.user!, ticketId, body.status, correlationId);
+  }
+
   @Post('support/tickets/:id/messages')
   @RequireAdminPermissions('support.manage')
   addTicketMessage(
@@ -297,6 +353,27 @@ export class AdminPlatformController {
   ) {
     const correlationId = typeof req.id === 'string' ? req.id : null;
     return this.platformService.createAnnouncement(req.user!, body, correlationId);
+  }
+
+  @Patch('announcements/:id/status')
+  @RequireAdminPermissions('announcements.manage')
+  updateAnnouncementStatus(
+    @Req() req: AdminAuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) announcementId: string,
+    @Body(
+      new ZodValidationPipe(
+        z.object({ status: z.enum(['draft', 'scheduled', 'published', 'expired', 'archived']) })
+      )
+    )
+    body: { status: string }
+  ) {
+    const correlationId = typeof req.id === 'string' ? req.id : null;
+    return this.platformService.updateAnnouncementStatus(
+      req.user!,
+      announcementId,
+      body.status,
+      correlationId
+    );
   }
 
   @Get('notifications')
