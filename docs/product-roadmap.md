@@ -169,17 +169,12 @@ Frontend integration happens progressively alongside each backend module. A modu
 - **Frontend work:** Integrated `<StudyPartnersSection>` (Discover, Requests, My Partners, Preferences + Blocks) on `PodsPartnersPage.tsx`, `<PartnerConversationPanel>` & live `1-to-1 DMs` tab in `MessagesPage.tsx`, and live 1-to-1 Partner summary card on `DashboardPage.tsx`.
 - **Status note:** Remains **IN PROGRESS** until CI and live staging acceptance pass (and legacy `match-partners` Edge Function retirement is confirmed).
 
-### Module 6: Shared Course Bank, Topic Notes and Practice Quizzes — **UPCOMING (Priority 6)**
-- **Purpose:** Provide shared, course-grounded topic notes and a multi-question practice quiz bank amortized across all students in the same canonical course.
-- **Existing frontend:** `CourseDetailPage.tsx` (topic notes + quiz tab).
-- **Existing DB tables:** `shared_topic_notes`, `shared_quiz_questions`, `quiz_question_flags` (with existing `trg_quiz_flag_autohide` at 3 distinct student flags).
-- **Backend scope:**
-  - `GET /api/v1/courses/:slug/topics/:topicId/notes` (with `source_citations`)
-  - `GET /api/v1/courses/:slug/quiz-questions` (filterable by topic, type, Study/Exam mode)
-  - `POST /api/v1/quiz-questions/:id/flags`
-  - Controlled, grounded content generation (admin/owner or quota-bounded workflow replacing legacy `ai-generate` Edge Function).
-- **Essential:** Shared topic notes with citations, MCQ & True/False Study Mode with explanations, real flagging + 3-flag auto-hide (replacing the single hardcoded AVL MCQ).
-- **Optional:** Timed Exam Mode, theory questions/rubric grading, quiz score history on Analytics, student-triggered generation.
+### Module 6: Shared Course Bank, Topic Notes, Practice Quizzes & Adaptive Academic Catalogue — **IN PROGRESS (Priority 6)**
+- **Purpose:** Adaptive academic catalogue with distinct student status (`Likely`/`Confirmed`) vs catalogue provenance (`Official`/`Curated`/`Student Proposed`), semester-separated course organisation, protected book-like study material reading, Course Bank with semester/topic filters, private topic notes, and multi-question practice quizzes.
+- **Database migrations (`0018`–`0021`, staging `acadhub-dev` only):**
+  - `0018`–`0020`: Adaptive catalogue provenance & session history, student proposals & confirmations (`course_offering_confirmations`, `course_change_signals`), Course Bank & topic notes, practice quizzes & attempts.
+  - `0021_course_selection_status_and_flagging.sql`: Adds `profiles.course_selection_status` (`not_started` | `skipped` | `confirmed`) separating profile completion from course-selection completion, and least-privilege `SECURITY DEFINER` `public.flag_course_offering_issue(...)` for reporting course discrepancies without mutating official records.
+- **Status note:** Remains **IN PROGRESS** pending live staging browser acceptance across onboarding, semester organisation, book-like PDF reader, partner matching request creation (4-column grant fix), course confirmation/flagging, and direct Dashboard Course Pod navigation.
 
 ### Module 7: Administration, Moderation, Student Contributions & Account Lifecycle — **DEFERRED / UPCOMING (Priority 7)**
 - **Deferred Specification (Authoritative):** [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md) — **Status: DEFERRED (not authorized for implementation during the current student-facing delivery phases).**
@@ -213,7 +208,7 @@ Frontend integration happens progressively alongside each backend module. A modu
 | 3 | Course materials and protected library (R2) | **Completed** (verified on staging; PRs #43, #47–#49, #52) |
 | 4 | Course Pod group messaging | **Completed** (verified on staging; PRs #53, #54) |
 | 5 | One-to-one study partner matching & DMs | **In Progress** (merged to staging; awaiting final live acceptance) |
-| 6 | Shared course bank, topic notes, practice quizzes & adaptive academic catalogue | **In Progress** (migrations `0018`–`0019`, curated LASU CS import CLI, backend APIs & frontend implemented; awaiting CI & live staging browser acceptance) |
+| 6 | Shared course bank, topic notes, practice quizzes & adaptive academic catalogue | **In Progress** (migrations `0018`–`0021`, curated LASU CS import CLI, backend APIs, book-like reader & acceptance corrections implemented; awaiting live staging re-acceptance) |
 | 7 | Administration, moderation, account lifecycle & post-pilot billing | Deferred / Upcoming |
 
 ---
