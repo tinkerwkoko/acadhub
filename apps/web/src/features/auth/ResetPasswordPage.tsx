@@ -14,6 +14,7 @@ import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
 import { createRecoveryOwnerToken, describeSignOutOutcome } from '../../lib/authLifecycle';
 import { supabase } from '../../lib/supabase';
+import { extractOtpDigits } from './otpController';
 
 export function ResetPasswordPage() {
   const {
@@ -43,6 +44,7 @@ export function ResetPasswordPage() {
   const hasRecoverySessionRef = useRef(false);
   const isMountedRef = useRef(true);
   const ownerTokenRef = useRef<string | null>(null);
+  const otpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
   if (!ownerTokenRef.current) {
     ownerTokenRef.current = createRecoveryOwnerToken();
   }
@@ -52,6 +54,12 @@ export function ResetPasswordPage() {
     const id = window.setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => window.clearInterval(id);
   }, [step, cooldown]);
+
+  useEffect(() => {
+    if (step === 2) {
+      otpInputsRef.current[0]?.focus();
+    }
+  }, [step]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -349,15 +357,53 @@ export function ResetPasswordPage() {
             {digits.map((d, idx) => (
               <input
                 key={idx}
+                ref={(el) => {
+                  otpInputsRef.current[idx] = el;
+                }}
                 type="text"
                 inputMode="numeric"
-                maxLength={1}
+                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                aria-label={`Reset code digit ${idx + 1} of 6`}
+                maxLength={6}
+                disabled={submitting}
                 value={d}
-                onChange={(e) => {
-                  const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 1);
-                  setDigits((prev) => prev.map((x, i) => (i === idx ? val : x)));
+                onPaste={(e) => {
+                  if (submitting) return;
+                  const pasted = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
+                  if (!pasted) return;
+                  e.preventDefault();
+                  setDigits(extractOtpDigits(pasted));
+                  setError(null);
+                  otpInputsRef.current[Math.min(5, pasted.length)]?.focus();
                 }}
-                className="w-11 h-13 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider focus:outline-none focus:border-wine"
+                onChange={(e) => {
+                  if (submitting) return;
+                  const clean = e.target.value.replace(/[^0-9]/g, '');
+                  if (clean.length > 1) {
+                    setDigits(extractOtpDigits(clean));
+                    setError(null);
+                    otpInputsRef.current[Math.min(5, clean.length)]?.focus();
+                    return;
+                  }
+                  const single = clean.slice(0, 1);
+                  setDigits((prev) => prev.map((x, i) => (i === idx ? single : x)));
+                  setError(null);
+                  if (single && idx < 5) {
+                    otpInputsRef.current[idx + 1]?.focus();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Backspace' && !d && idx > 0) {
+                    otpInputsRef.current[idx - 1]?.focus();
+                  } else if (e.key === 'ArrowLeft' && idx > 0) {
+                    e.preventDefault();
+                    otpInputsRef.current[idx - 1]?.focus();
+                  } else if (e.key === 'ArrowRight' && idx < 5) {
+                    e.preventDefault();
+                    otpInputsRef.current[idx + 1]?.focus();
+                  }
+                }}
+                className="w-11 h-13 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider focus:outline-none focus:border-wine disabled:opacity-60"
               />
             ))}
           </div>

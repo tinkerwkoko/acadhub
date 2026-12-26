@@ -242,6 +242,12 @@ export function VerifyOtpPage() {
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !digit && idx > 0) {
                 inputsRef.current[idx - 1]?.focus();
+              } else if (e.key === 'ArrowLeft' && idx > 0) {
+                e.preventDefault();
+                inputsRef.current[idx - 1]?.focus();
+              } else if (e.key === 'ArrowRight' && idx < 5) {
+                e.preventDefault();
+                inputsRef.current[idx + 1]?.focus();
               }
             }}
             className="w-11 h-13 sm:w-12 sm:h-14 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider text-ink focus:outline-none focus:border-wine disabled:opacity-60"
