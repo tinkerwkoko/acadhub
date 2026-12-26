@@ -373,6 +373,217 @@ export function createAdminApiClient(deps: {
         body: { reason },
         reauthConfirmed: true
       });
+    },
+
+    // --- Module 7 Slice 2 ---
+
+    getCatalogue(): Promise<{
+      institutions: Array<{
+        id: string;
+        slug: string;
+        name: string;
+        short_name: string;
+        is_pilot_active: boolean;
+        department_count: number;
+        programme_count: number;
+      }>;
+      offerings: Array<{
+        id: string;
+        course_code: string;
+        title: string;
+        academic_level: string;
+        semester: string;
+        academic_session: string;
+        units: number;
+        verification_status: 'official' | 'curated' | 'student_proposed';
+        source_name: string | null;
+        last_verified_at: string | null;
+        programme_slug: string;
+        programme_type: string;
+        department_name: string;
+        confirmation_count: number;
+        topic_count: number;
+      }>;
+      signals: Array<{
+        id: string;
+        course_offering_id: string | null;
+        academic_session: string;
+        signal_type: string;
+        status: string;
+        evidence_summary: Record<string, unknown>;
+        created_at: string;
+        course_code: string | null;
+        course_title: string | null;
+      }>;
+    }> {
+      return request('/api/v1/admin/catalogue');
+    },
+
+    verifyOffering(
+      offeringId: string,
+      payload: {
+        verificationStatus: 'official' | 'curated' | 'student_proposed';
+        sourceName?: string;
+        reason: string;
+      }
+    ): Promise<{ updated: boolean }> {
+      return request(`/api/v1/admin/catalogue/offerings/${encodeURIComponent(offeringId)}/verify`, {
+        method: 'PATCH',
+        body: payload,
+        reauthConfirmed: true
+      });
+    },
+
+    resolveCourseSignal(
+      signalId: string,
+      payload: { status: 'resolved' | 'dismissed'; reason?: string }
+    ): Promise<{ updated: boolean }> {
+      return request(`/api/v1/admin/catalogue/signals/${encodeURIComponent(signalId)}`, {
+        method: 'PATCH',
+        body: payload
+      });
+    },
+
+    getModerationQueue(): Promise<{
+      contributions: Array<{
+        id: string;
+        submittedBy: string;
+        courseCode: string;
+        title: string;
+        kind: string;
+        academicSession: string | null;
+        sourceDescription: string | null;
+        fileSizeBytes: number;
+        fileSha256: string;
+        status: string;
+        reviewFeedback: string | null;
+        publishedMaterialId: string | null;
+        createdAt: string;
+      }>;
+      contentReports: Array<{
+        id: string;
+        targetType: string;
+        targetId: string;
+        reason: string;
+        details: string | null;
+        status: string;
+        enforcementAction: string;
+        moderatorNotes: string | null;
+        resolvedAt: string | null;
+        createdAt: string;
+      }>;
+      materialReports: Array<{
+        id: string;
+        materialId: string;
+        reason: string;
+        details: string | null;
+        status: string;
+        createdAt: string;
+        resolvedAt: string | null;
+      }>;
+    }> {
+      return request('/api/v1/admin/moderation');
+    },
+
+    reviewContribution(
+      contributionId: string,
+      payload: {
+        decision: 'approved_published' | 'rejected' | 'correction_requested';
+        feedback?: string;
+      }
+    ): Promise<{ contributionId: string; status: string }> {
+      return request(
+        `/api/v1/admin/moderation/contributions/${encodeURIComponent(contributionId)}`,
+        { method: 'PATCH', body: payload }
+      );
+    },
+
+    moderateReport(
+      reportId: string,
+      payload: {
+        status: 'in_review' | 'resolved' | 'dismissed' | 'appealed';
+        enforcementAction: 'none' | 'warning' | 'content_hidden' | 'content_removed' | 'account_suspended';
+        notes?: string;
+      }
+    ): Promise<{ updated: boolean }> {
+      return request(`/api/v1/admin/moderation/reports/${encodeURIComponent(reportId)}`, {
+        method: 'PATCH',
+        body: payload
+      });
+    },
+
+    searchAccounts(params?: {
+      search?: string;
+      status?: string;
+      limit?: number;
+      offset?: number;
+    }): Promise<{
+      items: Array<{
+        id: string;
+        fullName: string;
+        email: string | null;
+        role: string;
+        accountStatus: string;
+        suspendedReason: string | null;
+        isTestAccount: boolean;
+        academicLevel: string | null;
+        onboardingCompletedSteps: number;
+        onboardingTotalSteps: number;
+        courseSelectionStatus: string;
+        enrolledCourseCount: number;
+        institutionShortName: string | null;
+        programmeName: string | null;
+        createdAt: string;
+      }>;
+    }> {
+      return request('/api/v1/admin/accounts', { query: params });
+    },
+
+    setAccountStatus(
+      userId: string,
+      payload: { status: 'active' | 'suspended' | 'pending_deletion'; reason: string }
+    ): Promise<{ updated: boolean }> {
+      return request(`/api/v1/admin/accounts/${encodeURIComponent(userId)}/status`, {
+        method: 'PATCH',
+        body: payload,
+        reauthConfirmed: true
+      });
+    },
+
+    getBillingFoundation(): Promise<{
+      paymentsActivated: boolean;
+      provider: string;
+      plans: Array<{
+        id: string;
+        plan_code: string;
+        display_name: string;
+        description: string | null;
+        billing_interval: string;
+        amount_minor: number;
+        currency: string;
+        is_active: boolean;
+      }>;
+      rewardDefinitions: Array<{
+        id: string;
+        reward_code: string;
+        display_name: string;
+        reward_type: string;
+        reward_value: number;
+        monthly_cap_per_user: number;
+        is_active: boolean;
+      }>;
+      subscriptionCounts: { active: number; cancelled: number; expired: number; total: number };
+      recentLedger: Array<{
+        id: string;
+        contribution_id: string;
+        recipient_user_id: string;
+        reward_type: string;
+        reward_value: number;
+        status: string;
+        created_at: string;
+      }>;
+    }> {
+      return request('/api/v1/admin/billing');
     }
   };
 }
