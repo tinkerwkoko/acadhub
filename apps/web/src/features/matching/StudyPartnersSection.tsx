@@ -56,6 +56,9 @@ export function StudyPartnersSection() {
   const [hasMore, setHasMore] = useState(false);
   const [matchingEnabled, setMatchingEnabled] = useState<boolean>(profile.matchingOptIn);
   const [onboardingComplete, setOnboardingComplete] = useState<boolean>(true);
+  const [programmePoolReady, setProgrammePoolReady] = useState<boolean>(true);
+  const [programmeCohortCount, setProgrammeCohortCount] = useState<number>(0);
+  const [minProgrammeCohortSize, setMinProgrammeCohortSize] = useState<number>(4);
   const [loadingSuggestions, setLoadingSuggestions] = useState<boolean>(isApiConfigured);
   const [loadingMore, setLoadingMore] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
@@ -121,6 +124,9 @@ export function StudyPartnersSection() {
         if (opts?.signal?.aborted) return;
         setMatchingEnabled(res.matchingEnabled);
         setOnboardingComplete(res.onboardingComplete);
+        setProgrammePoolReady(res.programmePoolReady);
+        setProgrammeCohortCount(res.programmeCohortCount);
+        setMinProgrammeCohortSize(res.minProgrammeCohortSize);
         setTotalCandidates(res.totalCandidates);
         setHasMore(res.hasMore);
         setSuggestions((prev) => (opts?.append ? [...prev, ...res.items] : res.items));
@@ -580,6 +586,17 @@ export function StudyPartnersSection() {
                   {totalCandidates} compatible {totalCandidates === 1 ? 'student' : 'students'}
                 </span>
               </div>
+
+              {!programmePoolReady && !loadingSuggestions ? (
+                <div className="p-3.5 rounded-2xl bg-oatSoft border border-divider/70 text-xs text-ink leading-relaxed">
+                  <strong>Programme privacy threshold ({programmeCohortCount}/{minProgrammeCohortSize}):</strong>{' '}
+                  Same-programme classmate matching unlocks automatically once at least{' '}
+                  {minProgrammeCohortSize} verified students in your programme opt in.
+                  {scope === 'all' && suggestions.length > 0
+                    ? ' Showing compatible shared-course peers from other departments/institutions below.'
+                    : ''}
+                </div>
+              ) : null}
 
               {suggestionsError ? (
                 <div

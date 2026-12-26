@@ -204,6 +204,29 @@ describe('Module 5 Compatibility Scoring Engine (rankPartnerCandidates)', () => 
       matchingPreferredCourses: [],
       enrolledCanonicalCodes: ['CSC 301', 'CSC 305', 'CSC 307']
     },
+    // Same department, different study mode (Part-Time vs Full-Time) -> must stay strictly isolated
+    {
+      userId: '10000000-0000-4000-8000-000000000006',
+      firstName: 'Kemi',
+      displayAlias: 'Kemi A.',
+      initials: 'KA',
+      institutionId: INST_LASU,
+      institutionName: 'Lagos State University',
+      institutionShortName: 'LASU',
+      departmentId: DEPT_CS,
+      departmentName: 'Computer Science',
+      programmeId: PROG_PT,
+      programmeName: 'B.Sc. CS PT',
+      programmeType: 'part_time',
+      academicLevel: '300L',
+      activeSemester: 'first',
+      studyStyle: 'mixed',
+      preferredSlot: 'Weekday Evenings',
+      studyTier: 'Silver',
+      matchingCrossInstitution: true,
+      matchingPreferredCourses: [],
+      enrolledCanonicalCodes: ['CSC 301', 'CSC 305', 'CSC 307']
+    },
     // Different level (400L), zero course overlap (excluded for 300L caller)
     {
       userId: '10000000-0000-4000-8000-000000000005',
@@ -232,9 +255,10 @@ describe('Module 5 Compatibility Scoring Engine (rankPartnerCandidates)', () => 
   it('ranks strong same-programme matches highest, includes cross-institution matches, excludes self & zero-overlap peers, and provides clear reasons', () => {
     const ranked = rankPartnerCandidates(caller, candidates, { scope: 'all' });
 
-    // Self and zero-overlap 400L peer excluded
+    // Self, zero-overlap 400L peer, and same-department Part-Time peer (FT/PT isolation) excluded
     expect(ranked.map((r) => r.suggestion.candidateId)).not.toContain(USER_A);
     expect(ranked.map((r) => r.suggestion.firstName)).not.toContain('Adaeze');
+    expect(ranked.map((r) => r.suggestion.firstName)).not.toContain('Kemi');
 
     // Tunde ranks #1 (3 shared courses + same programme + matched style & slot)
     expect(ranked[0]?.suggestion.firstName).toBe('Tunde');
@@ -274,6 +298,21 @@ describe('Module 5 Compatibility Scoring Engine (rankPartnerCandidates)', () => 
       courseCode: 'csc 307'
     });
     expect(csc307Only.map((r) => r.suggestion.firstName)).toEqual(['Tunde', 'Emeka']);
+
+    // Enforce >= 4 programme cohort privacy gate: when programmePoolReady=false,
+    // same-programme peers (Tunde, Zainab) are withheld cleanly.
+    const smallCohortProgramme = rankPartnerCandidates(caller, candidates, {
+      scope: 'programme',
+      programmePoolReady: false
+    });
+    expect(smallCohortProgramme).toHaveLength(0);
+
+    const smallCohortAll = rankPartnerCandidates(caller, candidates, {
+      scope: 'all',
+      programmePoolReady: false
+    });
+    expect(smallCohortAll.every((r) => !r.suggestion.sameProgramme)).toBe(true);
+    expect(smallCohortAll.map((r) => r.suggestion.firstName)).toContain('Emeka');
   });
 });
 
@@ -378,6 +417,9 @@ describe('Module 5 HTTP API (/api/v1/matching/*) Auth, Validation & Lifecycle', 
     mockMatchingService.getSuggestions.mockResolvedValue({
       matchingEnabled: true,
       onboardingComplete: true,
+      programmePoolReady: true,
+      programmeCohortCount: 8,
+      minProgrammeCohortSize: 4,
       scope: 'all',
       totalCandidates: 1,
       hasMore: false,
@@ -559,5 +601,16 @@ describe('Migration 0016 Partner Matching & DM Security Invariants', () => {
     // Revokes partner_dm access when user_blocks exists
     expect(sqlText).toContain('private.can_access_chat_thread');
     expect(sqlText).toContain('from public.user_blocks ub');
+
+    // Migration 0017 least-privilege programme cohort count helper for >= 4 privacy gate
+    const sql0017 = readFileSync(
+      resolve(process.cwd(), '../../supabase/migrations/0017_matching_programme_cohort_count.sql'),
+      'utf8'
+    );
+    expect(sql0017).toContain('public.get_my_programme_matching_cohort_count()');
+    expect(sql0017).toContain("set search_path = ''");
+    expect(sql0017).toContain(
+      'revoke all on function public.get_my_programme_matching_cohort_count() from public, anon, authenticated'
+    );
   });
 });

@@ -186,6 +186,9 @@ export interface PartnerSuggestionItem {
 export interface PartnerSuggestionsApiResponse {
   matchingEnabled: boolean;
   onboardingComplete: boolean;
+  programmePoolReady: boolean;
+  programmeCohortCount: number;
+  minProgrammeCohortSize: number;
   scope: MatchingScope;
   totalCandidates: number;
   hasMore: boolean;

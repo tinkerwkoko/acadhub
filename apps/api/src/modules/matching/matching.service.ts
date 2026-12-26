@@ -24,18 +24,19 @@ import {
   type CallerMatchingProfile,
   type RawCandidateRow
 } from './matching-scoring';
-import type {
-  AcceptPartnerRequestResponse,
-  BlockedUserItem,
-  CreatePartnerRequestInput,
-  ListSuggestionsQuery,
-  MatchingPreferencesResponse,
-  PartnerLatestMessagePreview,
-  PartnerPersonSummary,
-  PartnerRequestItem,
-  PartnerRequestsOverviewResponse,
-  PartnerSuggestionsResponse,
-  UpdateMatchingPreferencesInput
+import {
+  MIN_PROGRAMME_COHORT_SIZE,
+  type AcceptPartnerRequestResponse,
+  type BlockedUserItem,
+  type CreatePartnerRequestInput,
+  type ListSuggestionsQuery,
+  type MatchingPreferencesResponse,
+  type PartnerLatestMessagePreview,
+  type PartnerPersonSummary,
+  type PartnerRequestItem,
+  type PartnerRequestsOverviewResponse,
+  type PartnerSuggestionsResponse,
+  type UpdateMatchingPreferencesInput
 } from './matching.types';
 
 function toIso(value: Date | string): string {
@@ -211,11 +212,22 @@ export class MatchingService {
         throw new NotFoundException('Profile not found.');
       }
 
+      const cohortRes = await tx.execute(
+        sql`select public.get_my_programme_matching_cohort_count() as cohort_count`
+      );
+      const programmeCohortCount = Number(
+        (cohortRes.rows[0] as { cohort_count?: number } | undefined)?.cohort_count ?? 0
+      );
+      const programmePoolReady = programmeCohortCount >= MIN_PROGRAMME_COHORT_SIZE;
+
       const onboardingComplete = me.onboardingCompletedSteps >= ONBOARDING_TOTAL_STEPS;
       if (!onboardingComplete || !me.optInMatching) {
         return {
           matchingEnabled: me.optInMatching,
           onboardingComplete,
+          programmePoolReady,
+          programmeCohortCount,
+          minProgrammeCohortSize: MIN_PROGRAMME_COHORT_SIZE,
           scope: query.scope,
           totalCandidates: 0,
           hasMore: false,
@@ -280,6 +292,7 @@ export class MatchingService {
 
       const ranked = rankPartnerCandidates(callerProfile, rawCandidates, {
         scope: query.scope,
+        programmePoolReady,
         courseCode: query.courseCode,
         studyStyle: query.studyStyle
       });
@@ -291,6 +304,9 @@ export class MatchingService {
       return {
         matchingEnabled: true,
         onboardingComplete: true,
+        programmePoolReady,
+        programmeCohortCount,
+        minProgrammeCohortSize: MIN_PROGRAMME_COHORT_SIZE,
         scope: query.scope,
         totalCandidates: ranked.length,
         hasMore: query.offset + pageItems.length < ranked.length,
