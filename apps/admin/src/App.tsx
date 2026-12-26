@@ -1,11 +1,15 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AdminLayout } from './components/AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from './context/AdminAuthContext';
+import { AccountsPage } from './pages/AccountsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { BillingPage } from './pages/BillingPage';
+import { CataloguePage } from './pages/CataloguePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FeaturesPage } from './pages/FeaturesPage';
 import { FunnelsPage } from './pages/FunnelsPage';
 import { LoginPage } from './pages/LoginPage';
+import { ModerationPage } from './pages/ModerationPage';
 import { OperationsPage } from './pages/OperationsPage';
 import { RetentionPage } from './pages/RetentionPage';
 import { RolesPage } from './pages/RolesPage';
@@ -52,6 +56,10 @@ function AdminRoutes() {
             <Route path="analytics/features" element={<FeaturesPage />} />
           </>
         ) : null}
+        {can('catalogue.read') ? <Route path="catalogue" element={<CataloguePage />} /> : null}
+        {can('moderation.read') ? <Route path="moderation" element={<ModerationPage />} /> : null}
+        {can('accounts.read') ? <Route path="accounts" element={<AccountsPage />} /> : null}
+        {can('subscriptions.read') ? <Route path="billing" element={<BillingPage />} /> : null}
         {can('operations.read') ? <Route path="operations" element={<OperationsPage />} /> : null}
         {can('audit.read') ? <Route path="audit-logs" element={<AuditLogsPage />} /> : null}
         {can('roles.manage') ? <Route path="roles" element={<RolesPage />} /> : null}

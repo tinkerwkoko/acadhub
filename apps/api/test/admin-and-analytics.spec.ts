@@ -462,4 +462,47 @@ describe('Module 7 Admin RBAC, Analytics Ingestion & Migration 0022 Security Inv
     expect(sql0022).toContain("set search_path = ''");
     expect(sql0022).toContain('Cannot modify account lifecycle fields directly');
   });
+
+  it('enforces Slice 2 permission boundaries (moderator cannot view accounts or billing) and validates migration 0023 invariants', async () => {
+    const modToken = await signToken(MODERATOR_ID);
+
+    const modAccounts = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/accounts',
+      headers: { authorization: `Bearer ${modToken}` }
+    });
+    expect(modAccounts.statusCode).toBe(403);
+
+    const modBilling = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/billing',
+      headers: { authorization: `Bearer ${modToken}` }
+    });
+    expect(modBilling.statusCode).toBe(403);
+
+    const ownerToken = await signToken(OWNER_ID);
+    const suspendNoReauth = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/accounts/${STUDENT_ID}/status`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { status: 'suspended', reason: 'Repeated policy violation' }
+    });
+    expect(suspendNoReauth.statusCode).toBe(403);
+
+    const sql0023 = readFileSync(
+      resolve(
+        process.cwd(),
+        '../../supabase/migrations/0023_module7_catalogue_moderation_lifecycle_billing.sql'
+      ),
+      'utf8'
+    );
+    expect(sql0023).toContain('public.material_contributions');
+    expect(sql0023).toContain('public.content_reports');
+    expect(sql0023).toContain('public.contribution_reward_ledger');
+    expect(sql0023).toContain('public.admin_verify_course_offering');
+    expect(sql0023).toContain('public.admin_review_material_contribution');
+    expect(sql0023).toContain('public.admin_set_account_status');
+    expect(sql0023).toContain("'provider_neutral'");
+    expect(sql0023).toContain("set search_path = ''");
+  });
 });

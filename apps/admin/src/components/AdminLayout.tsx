@@ -3,6 +3,8 @@ import { NavLink, Outlet } from 'react-router';
 import {
   Activity,
   BarChart3,
+  BookMarked,
+  CreditCard,
   FileSearch,
   Filter,
   LayoutDashboard,
@@ -10,6 +12,8 @@ import {
   LogOut,
   Menu,
   Shield,
+  ShieldAlert,
+  UserCog,
   Users,
   X
 } from 'lucide-react';
@@ -29,6 +33,10 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: '/analytics/funnels', label: 'Funnels & Drop-Off', icon: Filter, permission: 'analytics.read' },
   { to: '/analytics/retention', label: 'Retention & Insights', icon: BarChart3, permission: 'analytics.read' },
   { to: '/analytics/features', label: 'Feature Analytics', icon: Layers, permission: 'analytics.read' },
+  { to: '/catalogue', label: 'Catalogue Quality', icon: BookMarked, permission: 'catalogue.read' },
+  { to: '/moderation', label: 'Moderation & Reviews', icon: ShieldAlert, permission: 'moderation.read' },
+  { to: '/accounts', label: 'Account Lifecycle', icon: UserCog, permission: 'accounts.read' },
+  { to: '/billing', label: 'Plans & Rewards', icon: CreditCard, permission: 'subscriptions.read' },
   { to: '/operations', label: 'Operations & Health', icon: Activity, permission: 'operations.read' },
   { to: '/audit-logs', label: 'Audit Logs', icon: FileSearch, permission: 'audit.read' },
   { to: '/roles', label: 'Roles & Access', icon: Users, permission: 'roles.manage' }
