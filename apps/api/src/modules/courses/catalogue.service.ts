@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import {
@@ -12,6 +12,7 @@ import {
   programmes,
   studentCourses
 } from '../../database/schema';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   DEFAULT_ACADEMIC_SESSION,
@@ -42,7 +43,10 @@ function getPgError(err: unknown): { code?: string; message: string } {
 
 @Injectable()
 export class CatalogueService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    @Optional() private readonly analyticsService?: AnalyticsService
+  ) {}
 
   async getSuggestions(
     user: AuthenticatedUser,
@@ -334,6 +338,15 @@ export class CatalogueService {
         courseOfferingIds: uniqueIds,
         academicSession
       };
+    }).then((result) => {
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName: 'course_confirmed',
+        properties: {
+          confirmedCount: result.confirmedCount,
+          academicSession: result.academicSession
+        }
+      });
+      return result;
     });
   }
 
@@ -519,6 +532,14 @@ export class CatalogueService {
         }
         throw err;
       }
+    }).then((result) => {
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName: 'course_discrepancy_reported',
+        properties: {
+          signalType: result.signalType
+        }
+      });
+      return result;
     });
   }
 }

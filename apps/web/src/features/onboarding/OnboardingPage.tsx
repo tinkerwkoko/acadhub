@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useSession } from '../../context/SessionContext';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 import { isFirstTimeOnboardingProfile } from '../../lib/workspaceHydration';
 import {
   apiClient,
@@ -81,6 +82,21 @@ export function OnboardingPage() {
   });
   const hydratedPrefillApplied = useRef(profile.backendHydrated);
   const hydratedUserIdRef = useRef<string | undefined>(profile.id);
+
+  useEffect(() => {
+    trackAnalyticsEvent('onboarding_started', { isFirstTimeSetup });
+  }, [isFirstTimeSetup]);
+
+  useEffect(() => {
+    if (step === 1 || step === 2 || step === 3) {
+      trackAnalyticsEvent('onboarding_step_viewed', { step });
+      if (step === 2) {
+        trackAnalyticsEvent('course_selection_started', {
+          academicLevel: selection.academicLevel
+        });
+      }
+    }
+  }, [step, selection.academicLevel]);
 
   // Sync authoritative backend profile once fresh GET /api/v1/profile/me hydration completes.
   useEffect(() => {
@@ -728,7 +744,10 @@ export function OnboardingPage() {
               <button
                 type="button"
                 disabled={!canContinueStep1}
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  trackAnalyticsEvent('onboarding_step_completed', { step: 1 });
+                  setStep(2);
+                }}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
                 Continue to {selection.academicLevel} courses →
@@ -1062,6 +1081,10 @@ export function OnboardingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  trackAnalyticsEvent('onboarding_step_completed', {
+                    step: 2,
+                    selectedCount: selection.selectedOfferingIds.length
+                  });
                   setSubmitErrors([]);
                   setStep(3);
                 }}

@@ -1,0 +1,389 @@
+import type { AdminPermission, AdminRoleKey } from '@acadhub/shared';
+import { adminSupabase } from './supabase';
+
+export class AdminApiError extends Error {
+  readonly statusCode: number;
+  readonly errorCode?: string;
+
+  constructor(message: string, statusCode: number, errorCode?: string) {
+    super(message);
+    this.name = 'AdminApiError';
+    this.statusCode = statusCode;
+    this.errorCode = errorCode;
+  }
+}
+
+export interface AdminAccessProfile {
+  userId: string;
+  fullName: string;
+  profileRole: string;
+  accountStatus: string;
+  isPlatformOwner: boolean;
+  roles: AdminRoleKey[];
+  permissions: AdminPermission[];
+  scopeInstitutionIds: string[];
+  scopeDepartmentIds: string[];
+  scopeProgrammeIds: string[];
+  environment: 'local' | 'staging' | 'production';
+  minAnalyticsCohortSize: number;
+}
+
+export interface AdminOverviewResponse {
+  windowDays: number;
+  environment: string;
+  includeFixtures: boolean;
+  health: {
+    apiStatus: string;
+    databaseStatus: 'ok' | 'unavailable';
+    databaseLatencyMs: number;
+  };
+  platform: {
+    totalAccounts: number;
+    newRegistrations: number;
+    completedOnboarding: number;
+    incompleteOnboarding: number;
+    skippedCourseSelection: number;
+    confirmedCourseSelection: number;
+    suspendedAccounts: number;
+    dau: number;
+    wau: number;
+    mau: number;
+    returningUsers: number;
+    newUsersInWindow: number;
+  };
+  activity: {
+    courseConfirmations: number;
+    studySessions: number;
+    studyHours: number;
+    quizAttempts: number;
+    materialViews: number;
+    activePods: number;
+    podMemberships: number;
+    partnerRequests: number;
+    partnerMatches: number;
+    messagesSentCount: number;
+  };
+  operations: {
+    pendingCourseProposals: number;
+    openCourseDiscrepancies: number;
+    openMaterialReports: number;
+    flaggedQuizQuestions: number;
+    failedRequests24h: number;
+    rateLimitEvents24h: number;
+    frontendErrors24h: number;
+    suspendedAccounts: number;
+  };
+  dailyTrend: Array<{
+    date: string;
+    totalEvents: number;
+    activeActors: number;
+  }>;
+}
+
+export interface AdminFunnelStep {
+  stepIndex: number;
+  eventName: string;
+  entered: number;
+  completed: number;
+  droppedOff: number;
+  stepConversionPct: number;
+  overallConversionPct: number;
+  dropOffPct: number;
+  medianSecondsFromPrev: number | null;
+}
+
+export interface AdminFunnelResponse {
+  funnelId: string;
+  name: string;
+  description: string;
+  windowDays: number;
+  environment: string;
+  includeFixtures: boolean;
+  cohortFiltered: boolean;
+  totalEntered: number;
+  totalCompleted: number;
+  overallConversionPct: number;
+  suppressed: boolean;
+  suppressionReason: string | null;
+  steps: AdminFunnelStep[];
+  predefinedFunnels: Array<{
+    id: string;
+    name: string;
+    description: string;
+    steps: string[];
+  }>;
+}
+
+export interface AdminRetentionResponse {
+  windowDays: number;
+  environment: string;
+  includeFixtures: boolean;
+  minCohortSize: number;
+  activeUsersInWindow: number;
+  cohorts: Array<{
+    cohortLabel: string;
+    cohortSize: number;
+    suppressed: boolean;
+    day1Retained: number | null;
+    day1Pct: number | null;
+    day7Retained: number | null;
+    day7Pct: number | null;
+    day30Retained: number | null;
+    day30Pct: number | null;
+  }>;
+  featureAdoption: Array<{
+    featureArea: string;
+    activeUsers: number;
+    adoptionRatePct: number;
+    returningUsers: number;
+    returningSharePct: number;
+  }>;
+  insights: Array<{
+    category: 'drop_off' | 'low_adoption' | 'retention_correlation' | 'operational_friction';
+    severity: 'high' | 'medium' | 'info';
+    title: string;
+    summary: string;
+    evidence: Record<string, string | number>;
+  }>;
+}
+
+export interface AdminFeaturesResponse {
+  windowDays: number;
+  environment: string;
+  includeFixtures: boolean;
+  byFeatureArea: Record<
+    string,
+    Array<{ eventName: string; eventCount: number; uniqueActors: number }>
+  >;
+  catalogueProvenance: Array<{ status: string; count: number }>;
+}
+
+export interface AdminOperationsResponse {
+  windowDays: number;
+  environment: string;
+  byKind: Array<{
+    eventKind: string;
+    count: number;
+    avgDurationMs: number | null;
+    p95DurationMs: number | null;
+  }>;
+  endpoints: Array<{
+    routePattern: string;
+    httpMethod: string;
+    totalRequests: number;
+    errorCount: number;
+    errorRatePct: number;
+    avgMs: number | null;
+    p95Ms: number | null;
+  }>;
+  recentEvents: Array<{
+    id: string;
+    appName: string;
+    eventKind: string;
+    routePattern: string | null;
+    httpMethod: string | null;
+    statusCode: number | null;
+    errorCode: string | null;
+    featureArea: string | null;
+    durationMs: number | null;
+    appVersion: string | null;
+    deploymentVersion: string | null;
+    correlationId: string | null;
+    metadata: Record<string, unknown>;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminAuditLogEntry {
+  id: string;
+  actorId: string | null;
+  actorRole: string | null;
+  action: string;
+  targetTable: string;
+  targetId: string | null;
+  environment: string;
+  beforeMetadata: Record<string, unknown> | null;
+  afterMetadata: Record<string, unknown> | null;
+  reason: string | null;
+  outcome: string;
+  correlationId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminRoleAssignmentEntry {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string | null;
+  roleKey: AdminRoleKey;
+  permissions: AdminPermission[];
+  isActive: boolean;
+  grantedBy: string | null;
+  grantedAt: string;
+  revokedAt: string | null;
+  revokeReason: string | null;
+}
+
+export function createAdminApiClient(deps: {
+  baseUrl?: string;
+  getAccessToken: () => Promise<string | null>;
+  fetchImpl?: typeof fetch;
+}) {
+  const baseUrl = (deps.baseUrl ?? '').trim().replace(/\/+$/, '');
+  const fetchFn = deps.fetchImpl ?? fetch;
+
+  async function request<T>(
+    path: string,
+    opts?: {
+      method?: string;
+      query?: Record<string, string | number | boolean | undefined>;
+      body?: unknown;
+      reauthConfirmed?: boolean;
+    }
+  ): Promise<T> {
+    if (!baseUrl) {
+      throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+    }
+    const token = await deps.getAccessToken();
+    if (!token) {
+      throw new AdminApiError('Sign in to access AcadHub Administration.', 401);
+    }
+
+    const url = new URL(`${baseUrl}${path}`);
+    if (opts?.query) {
+      for (const [k, v] of Object.entries(opts.query)) {
+        if (v !== undefined && v !== '') {
+          url.searchParams.set(k, String(v));
+        }
+      }
+    }
+
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json'
+    };
+    if (opts?.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (opts?.reauthConfirmed) {
+      headers['X-Admin-Reauth-Confirmed'] = 'true';
+    }
+
+    const res = await fetchFn(url.toString(), {
+      method: opts?.method ?? 'GET',
+      headers,
+      body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
+
+    const parsed = (await res.json().catch(() => null)) as {
+      message?: string | string[];
+      errorCode?: string;
+    } | null;
+
+    if (!res.ok) {
+      const msg = Array.isArray(parsed?.message)
+        ? parsed.message.join('. ')
+        : typeof parsed?.message === 'string'
+          ? parsed.message
+          : `Request failed with HTTP ${res.status}`;
+      throw new AdminApiError(msg, res.status, parsed?.errorCode);
+    }
+    return parsed as T;
+  }
+
+  return {
+    isConfigured: Boolean(baseUrl),
+
+    getMe(): Promise<AdminAccessProfile> {
+      return request<AdminAccessProfile>('/api/v1/admin/me');
+    },
+
+    getOverview(params: { days: number; includeFixtures: boolean }): Promise<AdminOverviewResponse> {
+      return request<AdminOverviewResponse>('/api/v1/admin/overview', { query: params });
+    },
+
+    getFunnels(params: {
+      funnelId?: string;
+      steps?: string;
+      days: number;
+      includeFixtures: boolean;
+      academicLevel?: string;
+      semester?: string;
+    }): Promise<AdminFunnelResponse> {
+      return request<AdminFunnelResponse>('/api/v1/admin/analytics/funnels', { query: params });
+    },
+
+    getRetention(params: {
+      days: number;
+      includeFixtures: boolean;
+    }): Promise<AdminRetentionResponse> {
+      return request<AdminRetentionResponse>('/api/v1/admin/analytics/retention', {
+        query: params
+      });
+    },
+
+    getFeatures(params: {
+      days: number;
+      includeFixtures: boolean;
+    }): Promise<AdminFeaturesResponse> {
+      return request<AdminFeaturesResponse>('/api/v1/admin/analytics/features', { query: params });
+    },
+
+    getOperations(params: {
+      days: number;
+      eventKind?: string;
+      correlationId?: string;
+      limit?: number;
+    }): Promise<AdminOperationsResponse> {
+      return request<AdminOperationsResponse>('/api/v1/admin/operations', { query: params });
+    },
+
+    listAuditLogs(params?: {
+      action?: string;
+      targetTable?: string;
+      limit?: number;
+      offset?: number;
+    }): Promise<{ items: AdminAuditLogEntry[] }> {
+      return request<{ items: AdminAuditLogEntry[] }>('/api/v1/admin/audit-logs', {
+        query: params
+      });
+    },
+
+    listRoles(): Promise<{ items: AdminRoleAssignmentEntry[] }> {
+      return request<{ items: AdminRoleAssignmentEntry[] }>('/api/v1/admin/roles');
+    },
+
+    grantRole(payload: {
+      email: string;
+      roleKey: AdminRoleKey;
+      permissions?: AdminPermission[];
+      reason: string;
+    }): Promise<{ assignmentId: string }> {
+      return request<{ assignmentId: string }>('/api/v1/admin/roles', {
+        method: 'POST',
+        body: payload,
+        reauthConfirmed: true
+      });
+    },
+
+    revokeRole(assignmentId: string, reason: string): Promise<{ revoked: boolean }> {
+      return request<{ revoked: boolean }>(`/api/v1/admin/roles/${encodeURIComponent(assignmentId)}`, {
+        method: 'DELETE',
+        body: { reason },
+        reauthConfirmed: true
+      });
+    }
+  };
+}
+
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+
+export const adminApi = createAdminApiClient({
+  baseUrl: env.VITE_API_BASE_URL,
+  getAccessToken: async () => {
+    if (!adminSupabase) return null;
+    const { data } = await adminSupabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  }
+});

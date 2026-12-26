@@ -3,6 +3,8 @@ import { AppConfigModule } from './config/config.module';
 import type { ApiEnvConfig } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { AcademicModule } from './modules/academic/academic.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { ExamsModule } from './modules/exams/exams.module';
@@ -22,6 +24,8 @@ export class AppModule {
       imports: [
         AppConfigModule.forRoot(config),
         DatabaseModule,
+        AnalyticsModule,
+        AdminModule,
         HealthModule,
         AuthModule,
         AcademicModule,

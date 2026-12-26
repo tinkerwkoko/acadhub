@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
@@ -11,6 +11,7 @@ import {
   studentCourses
 } from '../../database/schema';
 import { DEFAULT_ACADEMIC_SESSION } from '../courses/catalogue.types';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   ONBOARDING_TOTAL_STEPS,
@@ -25,7 +26,10 @@ function toIsoString(value: Date | string): string {
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    @Optional() private readonly analyticsService?: AnalyticsService
+  ) {}
 
   async getOwnProfile(user: AuthenticatedUser): Promise<StudentProfileResponse> {
     return this.databaseService.withUserContext(user, async (tx) => {
@@ -200,6 +204,25 @@ export class ProfileService {
       }
 
       return this.loadProfileById(tx, user.id);
+    }).then((profile) => {
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName: 'profile_completed',
+        properties: {
+          academicLevel: input.academicLevel,
+          activeSemester: input.activeSemester,
+          courseCount: input.courseOfferingIds?.length ?? 0
+        }
+      });
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName:
+          profile.courseSelectionStatus === 'confirmed'
+            ? 'course_selection_completed'
+            : 'course_selection_skipped',
+        properties: {
+          courseCount: profile.enrolledCourses.length
+        }
+      });
+      return profile;
     });
   }
 

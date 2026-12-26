@@ -34,6 +34,13 @@ export const profiles = pgTable('profiles', {
     .$type<'not_started' | 'skipped' | 'confirmed'>()
     .notNull()
     .default('not_started'),
+  accountStatus: text('account_status')
+    .$type<'active' | 'suspended' | 'pending_deletion' | 'deleted'>()
+    .notNull()
+    .default('active'),
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  suspendedReason: text('suspended_reason'),
+  isTestAccount: boolean('is_test_account').notNull().default(false),
   ndpaAnalyticsConsent: boolean('ndpa_analytics_consent').notNull().default(true),
   quietHoursStart: time('quiet_hours_start').notNull().default('22:00'),
   quietHoursEnd: time('quiet_hours_end').notNull().default('06:00'),

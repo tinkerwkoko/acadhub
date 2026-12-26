@@ -38,6 +38,7 @@ import {
   listMaterialReadingStates,
   type MaterialReadingState
 } from '../../lib/readingProgressStore';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 import {
   clearOfflineMaterialsForUser,
   type OfflineMaterialRecord
@@ -165,6 +166,14 @@ export function LibraryPage() {
   useEffect(() => {
     setReadingStates(listMaterialReadingStates(profile.id));
   }, [profile.id]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      trackAnalyticsEvent('course_bank_opened', {
+        courseCount: enrolledCoursesWithProgress.length
+      });
+    }
+  }, [isAuthenticated, enrolledCoursesWithProgress.length]);
 
   const handleReadingProgressChange = useCallback(() => {
     setReadingStates(listMaterialReadingStates(profile.id));
