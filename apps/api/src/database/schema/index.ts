@@ -14,6 +14,12 @@ import {
   studentTopicProgress
 } from './academic';
 import {
+  adminRoleAssignments,
+  analyticsDailyRollups,
+  auditLogs,
+  operationalTelemetryEvents
+} from './admin';
+import {
   academicSemesterEnum,
   materialKindEnum,
   programmeTypeEnum,
@@ -46,7 +52,10 @@ import { courseTimers, studySessions } from './study';
 
 export {
   academicSemesterEnum,
+  adminRoleAssignments,
+  analyticsDailyRollups,
   analyticsEvents,
+  auditLogs,
   canonicalCourses,
   chatMessageAttachments,
   chatMessages,
@@ -64,6 +73,7 @@ export {
   examTimetableEntries,
   institutions,
   materialKindEnum,
+  operationalTelemetryEvents,
   partnerMatchRequests,
   podSharedFiles,
   podSharedLinks,
@@ -98,6 +108,10 @@ export const databaseSchema = {
   courseOfferingConfirmations,
   courseChangeSignals,
   analyticsEvents,
+  analyticsDailyRollups,
+  adminRoleAssignments,
+  auditLogs,
+  operationalTelemetryEvents,
   courseTopics,
   courseMaterials,
   profiles,
