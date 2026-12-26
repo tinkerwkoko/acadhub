@@ -9,6 +9,7 @@ import {
   type AcademicProgramme,
   type AcademicSemester,
   type CompleteOnboardingApiPayload,
+  type CourseSelectionStatus,
   type ProgrammeType,
   type StudentEnrolledCourse,
   type StudentProfileApiResponse,
@@ -44,6 +45,7 @@ export interface HydratableStudentProfile {
   quietHoursEnd: string;
   onboardingCompletedSteps: number;
   onboardingTotalSteps: number;
+  courseSelectionStatus?: CourseSelectionStatus;
   hasExamTimetable: boolean;
   topicProgressByCourse: Record<string, Record<string, boolean>>;
   backendHydrated: boolean;
@@ -133,6 +135,13 @@ export function mapApiProfileToStudentProfile(
     quietHoursEnd: normalizeTimeForInput(apiProfile.quietHoursEnd, prev.quietHoursEnd || '06:00'),
     onboardingCompletedSteps: completedSteps,
     onboardingTotalSteps: totalSteps,
+    courseSelectionStatus:
+      apiProfile.courseSelectionStatus ??
+      (enrolledCourses.length > 0
+        ? 'confirmed'
+        : completedSteps >= totalSteps
+          ? 'skipped'
+          : 'not_started'),
     backendHydrated: true
   };
 }

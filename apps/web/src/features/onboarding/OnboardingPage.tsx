@@ -927,78 +927,131 @@ export function OnboardingPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {visibleOfferings.map((offering) => {
-                  const picked = selection.selectedOfferingIds.includes(offering.id);
-                  const isActiveSemester = offering.semester === selection.activeSemester;
-                  const suggestionMeta = suggestionsByOfferingId.get(offering.id);
-                  return (
-                    <button
-                      key={offering.id}
-                      type="button"
-                      onClick={() => toggleOffering(offering.id)}
-                      className={`w-full text-left p-4 rounded-2xl flex items-center justify-between gap-3 cursor-pointer ${
-                        picked ? 'bg-wineSoft/70' : 'bg-body hover:bg-oatSoft'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-wine">
-                            {offering.courseCode}
+              <div className="space-y-5">
+                {(() => {
+                  const firstSem = visibleOfferings.filter((o) => o.semester !== 'second');
+                  const secondSem = visibleOfferings.filter((o) => o.semester === 'second');
+                  const groups = [
+                    ...(firstSem.length > 0
+                      ? [
+                          {
+                            key: 'first' as const,
+                            label: 'First Semester',
+                            items: firstSem
+                          }
+                        ]
+                      : []),
+                    ...(secondSem.length > 0
+                      ? [
+                          {
+                            key: 'second' as const,
+                            label: 'Second Semester',
+                            items: secondSem
+                          }
+                        ]
+                      : [])
+                  ];
+
+                  return groups.map((group) => {
+                    const selectedInGroup = group.items.filter((o) =>
+                      selection.selectedOfferingIds.includes(o.id)
+                    );
+                    const selectedUnits = selectedInGroup.reduce((sum, o) => sum + o.units, 0);
+                    return (
+                      <div key={group.key} className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-stoneWarm/15">
+                          <h2 className="text-xs font-bold uppercase tracking-wider text-ink">
+                            {group.label}
+                          </h2>
+                          <span className="text-[11px] text-slateWarm font-semibold">
+                            {selectedInGroup.length} of {group.items.length} selected
+                            {selectedUnits > 0 ? ` · ${selectedUnits} units` : ''}
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                              picked
-                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                                : 'bg-white text-slateWarm border border-stoneWarm/20'
-                            }`}
-                          >
-                            {picked ? 'Confirmed' : 'Likely'}
-                          </span>
-                          {isActiveSemester ? (
-                            <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
-                              Active Semester
-                            </span>
-                          ) : null}
-                          {suggestionMeta?.verificationStatus === 'student_proposed' ? (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                              Student Proposed
-                            </span>
-                          ) : suggestionMeta?.verificationStatus === 'official' ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
-                              Official
-                            </span>
-                          ) : null}
                         </div>
-                        <p className="mt-0.5 text-sm font-bold text-ink break-words">{offering.title}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slateWarm">
-                          <span>
-                            {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
-                            {offering.academicLevel} ·{' '}
-                            {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
-                          </span>
-                          {suggestionMeta?.isMostStudentsTaking && suggestionMeta.mostStudentsLabel ? (
-                            <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
-                              {suggestionMeta.mostStudentsLabel}
-                            </span>
-                          ) : null}
+                        <div className="space-y-2">
+                          {group.items.map((offering) => {
+                            const picked = selection.selectedOfferingIds.includes(offering.id);
+                            const isActiveSemester = offering.semester === selection.activeSemester;
+                            const suggestionMeta = suggestionsByOfferingId.get(offering.id);
+                            return (
+                              <button
+                                key={offering.id}
+                                type="button"
+                                onClick={() => toggleOffering(offering.id)}
+                                className={`w-full text-left p-4 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                                  picked ? 'bg-wineSoft/70 border border-wine/30' : 'bg-body hover:bg-oatSoft border border-transparent'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-mono text-xs font-bold text-wine">
+                                      {offering.courseCode}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                        picked
+                                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                          : 'bg-white text-slateWarm border border-stoneWarm/20'
+                                      }`}
+                                    >
+                                      {picked ? 'Confirmed' : 'Likely'}
+                                    </span>
+                                    {isActiveSemester ? (
+                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                        Active Semester
+                                      </span>
+                                    ) : null}
+                                    {suggestionMeta?.verificationStatus === 'student_proposed' ? (
+                                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                        Student Proposed
+                                      </span>
+                                    ) : suggestionMeta?.verificationStatus === 'official' ? (
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                                        Official
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-full bg-oat text-ink border border-stoneWarm/20 text-[10px] font-semibold">
+                                        Curated
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-sm font-bold text-ink break-words">
+                                    {offering.title}
+                                  </p>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slateWarm">
+                                    <span>
+                                      {offering.units} {offering.units === 1 ? 'Unit' : 'Units'} ·{' '}
+                                      {offering.academicLevel} ·{' '}
+                                      {offering.semester === 'first' ? 'First Semester' : 'Second Semester'}
+                                    </span>
+                                    {suggestionMeta?.isMostStudentsTaking &&
+                                    suggestionMeta.mostStudentsLabel ? (
+                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                        {suggestionMeta.mostStudentsLabel}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <span
+                                  aria-label={picked ? `Remove ${offering.courseCode}` : `Add ${offering.courseCode}`}
+                                  className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
+                                    picked ? 'bg-wine text-white' : 'bg-white text-ink shadow-sm'
+                                  }`}
+                                >
+                                  {picked ? '✓' : '+'}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-                      <span
-                        aria-label={picked ? `Remove ${offering.courseCode}` : `Add ${offering.courseCode}`}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
-                          picked ? 'bg-wine text-white' : 'bg-white text-ink shadow-sm'
-                        }`}
-                      >
-                        {picked ? '✓' : '+'}
-                      </span>
-                    </button>
-                  );
-                })}
+                    );
+                  });
+                })()}
               </div>
             )}
 
-            <div className="pt-3 flex items-center justify-between">
+            <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setStep(1)}
@@ -1014,7 +1067,11 @@ export function OnboardingPage() {
                 }}
                 className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
               >
-                Continue →
+                {selection.selectedOfferingIds.length > 0
+                  ? `Continue with ${selection.selectedOfferingIds.length} ${
+                      selection.selectedOfferingIds.length === 1 ? 'course' : 'courses'
+                    } →`
+                  : 'Skip courses for now →'}
               </button>
             </div>
           </div>

@@ -140,6 +140,42 @@ export class ConfirmCoursesDto implements ConfirmCoursesInput {
   academicSession?: string;
 }
 
+export const COURSE_FLAG_SIGNAL_TYPES = [
+  'code_change',
+  'title_change',
+  'semester_change',
+  'level_change',
+  'potential_equivalence',
+  'missing_course'
+] as const;
+
+export const flagCourseIssueSchema = z
+  .object({
+    signalType: z.enum(COURSE_FLAG_SIGNAL_TYPES),
+    note: z
+      .string()
+      .trim()
+      .min(5, 'Describe the course discrepancy in at least 5 characters')
+      .max(400, 'Note must be 400 characters or fewer')
+  })
+  .strict();
+export type FlagCourseIssueInput = z.infer<typeof flagCourseIssueSchema>;
+
+export interface FlagCourseIssueResponse {
+  signalId: string;
+  courseOfferingId: string;
+  signalType: (typeof COURSE_FLAG_SIGNAL_TYPES)[number];
+  createdAt: string;
+}
+
+export class FlagCourseIssueDto implements FlagCourseIssueInput {
+  @ApiProperty({ enum: COURSE_FLAG_SIGNAL_TYPES, example: 'semester_change' })
+  signalType!: (typeof COURSE_FLAG_SIGNAL_TYPES)[number];
+
+  @ApiProperty({ example: 'This course was moved to Second Semester in 2025/2026.' })
+  note!: string;
+}
+
 export class ProposeCourseDto implements ProposeCourseInput {
   @ApiPropertyOptional({ format: 'uuid' })
   programmeId?: string;

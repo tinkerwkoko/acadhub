@@ -101,6 +101,7 @@ export class LibraryService {
           canonicalCourseId: courseOfferings.canonicalCourseId,
           courseCode: courseOfferings.courseCode,
           courseTitle: courseOfferings.title,
+          semester: courseOfferings.semester,
           canonicalCode: canonicalCourses.code
         })
         .from(studentCourses)
@@ -115,6 +116,7 @@ export class LibraryService {
             courseOfferingId: row.courseOfferingId,
             courseCode: row.courseCode,
             courseTitle: row.courseTitle,
+            semester: row.semester ?? null,
             courseSlug: toCourseSlug(row.courseCode || row.canonicalCode)
           }
         ])
@@ -250,6 +252,7 @@ export class LibraryService {
             courseCode: enrolled?.courseCode ?? '',
             courseTitle: enrolled?.courseTitle ?? '',
             courseSlug: enrolled?.courseSlug ?? '',
+            semester: enrolled?.semester ?? null,
             title: row.title,
             kind: row.kind,
             academicSession: row.academicSession,
@@ -583,6 +586,9 @@ export class LibraryService {
         return false;
       }
       if (query.kind && mat.kind !== query.kind) {
+        return false;
+      }
+      if (query.semester && mat.semester !== query.semester) {
         return false;
       }
       if (query.academicSession && mat.academicSession !== query.academicSession) {

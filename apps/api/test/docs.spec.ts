@@ -144,6 +144,7 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/courses/enrollments/{courseOfferingId}',
       '/api/v1/courses/proposals',
       '/api/v1/courses/suggestions',
+      '/api/v1/courses/{courseOfferingId}/flag',
       '/api/v1/courses/{slug}',
       '/api/v1/courses/{slug}/history',
       '/api/v1/courses/{slug}/topics',

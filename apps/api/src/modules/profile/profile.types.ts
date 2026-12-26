@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { ACADEMIC_LEVEL_VALUES, ACADEMIC_SEMESTER_VALUES } from '../academic/academic.types';
 
 export const STUDY_STYLE_VALUES = ['quiet', 'discussion', 'mixed'] as const;
+export const COURSE_SELECTION_STATUS_VALUES = ['not_started', 'skipped', 'confirmed'] as const;
+export type CourseSelectionStatus = (typeof COURSE_SELECTION_STATUS_VALUES)[number];
 
 // Confirmed from frontend PR #6 (commit fbcf076): exam timetable is optional,
 // leaving 6 required onboarding steps.
@@ -27,7 +29,8 @@ export const updateProfileSchema = z
     quietHoursEnd: z
       .string()
       .regex(TIME_24H_REGEX, 'quietHoursEnd must be a valid 24-hour time (HH:MM or HH:MM:SS)')
-      .optional()
+      .optional(),
+    courseSelectionStatus: z.enum(['not_started', 'skipped']).optional()
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -86,6 +89,9 @@ export class UpdateProfileRequestDto {
 
   @ApiPropertyOptional({ example: '06:00' })
   quietHoursEnd?: string;
+
+  @ApiPropertyOptional({ enum: ['not_started', 'skipped'], example: 'skipped' })
+  courseSelectionStatus?: 'not_started' | 'skipped';
 }
 
 export class CompleteOnboardingRequestDto {
@@ -244,6 +250,7 @@ export interface StudentProfileResponse {
   studyTier: 'New' | 'Bronze' | 'Silver' | 'Gold';
   onboardingCompletedSteps: number;
   onboardingTotalSteps: number;
+  courseSelectionStatus?: CourseSelectionStatus;
   ndpaAnalyticsConsent: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
@@ -294,6 +301,9 @@ export class StudentProfileResponseDto implements StudentProfileResponse {
 
   @ApiProperty({ example: 6 })
   onboardingTotalSteps!: number;
+
+  @ApiPropertyOptional({ enum: COURSE_SELECTION_STATUS_VALUES, example: 'confirmed' })
+  courseSelectionStatus?: CourseSelectionStatus;
 
   @ApiProperty({ example: false })
   ndpaAnalyticsConsent!: boolean;

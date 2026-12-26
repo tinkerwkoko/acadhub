@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   FileText,
+  Flag,
   HardDrive,
   History,
   Lock,
@@ -25,7 +26,11 @@ import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialView
 import { MarkdownNoteEditor, MarkdownNotePreview } from '../../components/MarkdownNoteEditor';
 import { CourseDetailSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
-import { VERIFICATION_LABELS } from './CourseSuggestionsPanel';
+import { FLAG_SIGNAL_OPTIONS, VERIFICATION_LABELS } from './CourseSuggestionsPanel';
+import {
+  listMaterialReadingStates,
+  type MaterialReadingState
+} from '../../lib/readingProgressStore';
 import { PracticeQuizPanel } from '../quizzes/PracticeQuizPanel';
 import { useSession } from '../../context/SessionContext';
 import {
@@ -33,6 +38,7 @@ import {
   apiClient,
   isApiConfigured,
   type CourseDetailResponse,
+  type CourseFlagSignalType,
   type CourseHistoryEntry,
   type CourseTopicItem,
   type LibraryMaterialItem,
@@ -118,6 +124,45 @@ export function CourseDetailPage() {
   const [savingOfflineId, setSavingOfflineId] = useState<string | null>(null);
   const [savingOfflineProgress, setSavingOfflineProgress] = useState(0);
   const [downloadingOriginalId, setDownloadingOriginalId] = useState<string | null>(null);
+  const [readingStates, setReadingStates] = useState<Record<string, MaterialReadingState>>({});
+  const [flagFormOpen, setFlagFormOpen] = useState(false);
+  const [flagType, setFlagType] = useState<CourseFlagSignalType>('semester_change');
+  const [flagNote, setFlagNote] = useState('');
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
+  const [flagError, setFlagError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setReadingStates(listMaterialReadingStates(profile.id));
+  }, [profile.id]);
+
+  const handleReadingProgressChange = useCallback(() => {
+    setReadingStates(listMaterialReadingStates(profile.id));
+  }, [profile.id]);
+
+  const handleFlagCourseIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!course || flagSubmitting) return;
+    const trimmedNote = flagNote.trim();
+    if (trimmedNote.length < 5) {
+      setFlagError('Please include a short description (at least 5 characters) of what looks wrong.');
+      return;
+    }
+    setFlagSubmitting(true);
+    setFlagError(null);
+    try {
+      await apiClient.flagCourseIssue(course.courseOfferingId, {
+        signalType: flagType,
+        note: trimmedNote
+      });
+      setFlagFormOpen(false);
+      setFlagNote('');
+      showToast(`Reported an issue with ${course.courseCode}. Official records remain protected.`);
+    } catch (err) {
+      setFlagError(formatApiErrorForUi(err).error);
+    } finally {
+      setFlagSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (focusedTopicId) {
@@ -620,11 +665,26 @@ export function CourseDetailPage() {
               {course.academicLevel} · {course.semester === 'second' ? 'Second' : 'First'} Semester · {course.units} Units
             </span>
             {course.isEnrolled ? (
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-divider text-ink text-xs font-semibold">
-                <CheckCircle2 size={13} className="text-wine" aria-hidden="true" />
-                <span>Enrolled</span>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-300 text-emerald-900 text-xs font-semibold">
+                <CheckCircle2 size={13} aria-hidden="true" />
+                <span>Confirmed</span>
               </span>
-            ) : null}
+            ) : (
+              <span className="px-3 py-1 rounded-full bg-white border border-stoneWarm/25 text-slateWarm text-xs font-semibold">
+                Likely
+              </span>
+            )}
+            {(() => {
+              const prov = VERIFICATION_LABELS[course.verificationStatus ?? 'curated'];
+              return (
+                <span
+                  title={prov.description}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold ${prov.className}`}
+                >
+                  {prov.label}
+                </span>
+              );
+            })()}
           </div>
           <h1 className="pt-1 font-serif text-3xl sm:text-4xl font-semibold text-ink tracking-tight">
             {course.title}
@@ -660,8 +720,101 @@ export function CourseDetailPage() {
             <Users size={14} aria-hidden="true" />
             <span>Course Pods</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setFlagError(null);
+              setFlagFormOpen((prev) => !prev);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-divider/80 hover:bg-oatSoft text-xs font-semibold text-slateWarm hover:text-ink cursor-pointer"
+          >
+            <Flag size={13} aria-hidden="true" />
+            <span>Report incorrect course info</span>
+          </button>
         </div>
       </div>
+
+      {flagFormOpen ? (
+        <form
+          onSubmit={(e) => void handleFlagCourseIssue(e)}
+          className="card-float p-5 border border-wine/25 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-ink">
+                Report incorrect course info · {course.courseCode}
+              </h2>
+              <p className="text-xs text-slateWarm mt-0.5">
+                Flag wrong semester, level, title, or duplicate details. Student reports never edit official catalogue records directly.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFlagFormOpen(false)}
+              aria-label="Close course flag form"
+              className="p-1 rounded-full hover:bg-oat text-slateWarm cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          {flagError ? (
+            <p role="alert" className="text-xs font-semibold text-wine">
+              {flagError}
+            </p>
+          ) : null}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="course-flag-type" className="block text-[11px] font-semibold text-ink mb-1">
+                Issue type
+              </label>
+              <select
+                id="course-flag-type"
+                value={flagType}
+                onChange={(e) => setFlagType(e.target.value as CourseFlagSignalType)}
+                className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink"
+              >
+                {FLAG_SIGNAL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="course-flag-note" className="block text-[11px] font-semibold text-ink mb-1">
+                Short explanation (min 5 chars)
+              </label>
+              <input
+                id="course-flag-note"
+                type="text"
+                required
+                minLength={5}
+                maxLength={400}
+                value={flagNote}
+                onChange={(e) => setFlagNote(e.target.value)}
+                placeholder="e.g. Offered in Second Semester this session"
+                className="w-full px-3 py-2 rounded-xl bg-body border border-divider text-xs text-ink"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setFlagFormOpen(false)}
+              className="px-4 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={flagSubmitting}
+              className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {flagSubmitting ? 'Submitting...' : 'Submit report'}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {actionError ? (
         <div
@@ -1406,6 +1559,7 @@ export function CourseDetailPage() {
                 {offlineCopies.map((copy) => {
                   const daysLeft = getOfflineDaysRemaining(copy);
                   const isRemoving = removingOfflineId === copy.materialId;
+                  const readState = readingStates[copy.materialId];
                   return (
                     <div
                       key={copy.id}
@@ -1417,6 +1571,11 @@ export function CourseDetailPage() {
                             <CheckCircle2 size={11} aria-hidden="true" />
                             <span>Offline Ready</span>
                           </span>
+                          {readState && readState.totalPages > 0 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                              Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
+                            </span>
+                          ) : null}
                           <span className="text-stoneWarm">
                             {copy.sizeMb} MB · {daysLeft} {daysLeft === 1 ? 'day' : 'days'} remaining
                           </span>
@@ -1430,7 +1589,7 @@ export function CourseDetailPage() {
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
                         >
                           <BookOpen size={13} aria-hidden="true" />
-                          <span>Read Offline</span>
+                          <span>{readState && readState.lastPage > 1 ? 'Continue Offline' : 'Read Offline'}</span>
                         </button>
                         <button
                           type="button"
@@ -1451,6 +1610,7 @@ export function CourseDetailPage() {
                   .filter((m) => !offlineCopies.some((c) => c.materialId === m.id))
                   .map((material) => {
                     const isSaving = savingOfflineId === material.id;
+                    const readState = readingStates[material.id];
                     return (
                       <div
                         key={material.id}
@@ -1465,6 +1625,11 @@ export function CourseDetailPage() {
                                   ? 'Lecture Note'
                                   : 'Handout'}
                             </span>
+                            {readState && readState.totalPages > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                                Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
+                              </span>
+                            ) : null}
                             {material.academicSession ? (
                               <span className="text-stoneWarm">{material.academicSession}</span>
                             ) : null}
@@ -1492,7 +1657,7 @@ export function CourseDetailPage() {
                               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                             >
                               <Eye size={13} aria-hidden="true" />
-                              <span>Read</span>
+                              <span>{readState && readState.lastPage > 1 ? 'Continue Reading' : 'Read'}</span>
                             </button>
                           ) : null}
                           {material.canSaveOffline ? (
@@ -1555,17 +1720,21 @@ export function CourseDetailPage() {
 
           {activeOfflineCopy?.blob ? (
             <WatermarkedPdfReader
+              userId={profile.id}
+              materialId={activeOfflineCopy.materialId}
               courseCode={course.courseCode}
               documentTitle={activeOfflineCopy.title}
               pdfBlob={activeOfflineCopy.blob}
               watermarkOwner={profile.fullName}
               watermarkEmail={profile.email || 'student@acadhub.study'}
               offlineDaysLeft={getOfflineDaysRemaining(activeOfflineCopy)}
+              onProgressChange={handleReadingProgressChange}
             />
           ) : null}
 
           <LibraryMaterialViewerModal
             open={Boolean(viewingMaterial)}
+            userId={profile.id}
             material={viewingMaterial}
             watermarkOwner={profile.fullName}
             watermarkEmail={profile.email || 'student@acadhub.study'}
@@ -1584,6 +1753,7 @@ export function CourseDetailPage() {
                 ? (mat) => void handleDownloadOriginalMaterial(mat)
                 : undefined
             }
+            onProgressChange={handleReadingProgressChange}
             onClose={() => setViewingMaterial(null)}
           />
 

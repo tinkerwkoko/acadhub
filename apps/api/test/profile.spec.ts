@@ -243,6 +243,7 @@ describe('GET /api/v1/profile/me (authenticated Drizzle + RLS endpoint)', () => 
       studyTier: 'Silver',
       onboardingCompletedSteps: 5,
       onboardingTotalSteps: 7,
+      courseSelectionStatus: 'not_started',
       ndpaAnalyticsConsent: true,
       quietHoursStart: '22:00:00',
       quietHoursEnd: '06:00:00',

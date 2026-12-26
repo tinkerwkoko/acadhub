@@ -92,6 +92,7 @@ export function StudyPartnersSection() {
   const [requestCourseOfferingId, setRequestCourseOfferingId] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PartnerRequestItem | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ userId: string; displayName: string } | null>(
     null
@@ -248,12 +249,14 @@ export function StudyPartnersSection() {
       cand.sharedCourses.includes(c.courseCode.toUpperCase())
     );
     setRequestCourseOfferingId(sharedOffering?.courseOfferingId ?? '');
+    setRequestError(null);
   };
 
   const handleSendRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestModalCandidate || busyId) return;
     setBusyId(requestModalCandidate.candidateId);
+    setRequestError(null);
     try {
       await apiClient.createPartnerRequest({
         recipientId: requestModalCandidate.candidateId,
@@ -262,9 +265,12 @@ export function StudyPartnersSection() {
       });
       showToast(`Study partner request sent to ${requestModalCandidate.firstName}`);
       setRequestModalCandidate(null);
+      setRequestError(null);
       refreshAll();
     } catch (err) {
-      showToast(formatApiErrorForUi(err).error);
+      const msg = formatApiErrorForUi(err).error;
+      setRequestError(msg);
+      showToast(msg);
     } finally {
       setBusyId(null);
     }
@@ -1320,6 +1326,14 @@ export function StudyPartnersSection() {
             </div>
 
             <form onSubmit={(e) => void handleSendRequest(e)} className="space-y-4">
+              {requestError ? (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink leading-relaxed"
+                >
+                  {requestError}
+                </div>
+              ) : null}
               {enrolledCourses.length > 0 ? (
                 <div>
                   <label

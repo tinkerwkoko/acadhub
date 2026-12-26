@@ -93,6 +93,7 @@ export class LibraryController {
   @ApiQuery({ name: 'canonicalCourseId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'topicId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'kind', required: false, enum: ['past_question', 'lecture_note', 'handout', 'media'] })
+  @ApiQuery({ name: 'semester', required: false, enum: ['first', 'second'] })
   @ApiQuery({ name: 'academicSession', required: false, type: String })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'limit', required: false, type: Number })

@@ -80,6 +80,7 @@ export const listCourseBankQuerySchema = z.object({
   canonicalCourseId: z.string().uuid('canonicalCourseId must be a valid UUID.').optional(),
   topicId: z.string().uuid('topicId must be a valid UUID.').optional(),
   kind: z.enum(['past_question', 'lecture_note', 'handout', 'media']).optional(),
+  semester: z.enum(['first', 'second']).optional(),
   academicSession: z.string().trim().min(1).max(20).optional(),
   search: z.string().trim().min(1).max(120).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(24),
@@ -112,6 +113,7 @@ export interface LibraryNoteItem {
   courseCode: string;
   courseTitle: string;
   courseSlug: string;
+  semester?: 'first' | 'second' | null;
   title: string;
   content: string;
   createdAt: string;
@@ -127,6 +129,7 @@ export interface LibraryMaterialItem {
   courseCode: string;
   courseTitle: string;
   courseSlug: string;
+  semester?: 'first' | 'second' | null;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
   academicSession: string | null;

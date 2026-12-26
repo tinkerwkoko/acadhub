@@ -18,6 +18,7 @@ import { WatermarkedPdfReader } from './WatermarkedPdfReader';
 interface LibraryMaterialViewerModalProps {
   open: boolean;
   material: LibraryMaterialItem | null;
+  userId?: string | null;
   watermarkOwner: string;
   watermarkEmail: string;
   isSavedOffline: boolean;
@@ -27,6 +28,7 @@ interface LibraryMaterialViewerModalProps {
   downloadingOriginal?: boolean;
   onSaveOffline?: (material: LibraryMaterialItem) => void;
   onDownloadOriginal?: (material: LibraryMaterialItem) => void;
+  onProgressChange?: () => void;
   onClose: () => void;
 }
 
@@ -43,6 +45,7 @@ interface LibraryMaterialViewerModalProps {
 export function LibraryMaterialViewerModal({
   open,
   material,
+  userId,
   watermarkOwner,
   watermarkEmail,
   isSavedOffline,
@@ -52,17 +55,19 @@ export function LibraryMaterialViewerModal({
   downloadingOriginal = false,
   onSaveOffline,
   onDownloadOriginal,
+  onProgressChange,
   onClose
 }: LibraryMaterialViewerModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
-  const [isFullScreen, setIsFullScreen] = useState(false);
+  // Open in dedicated full-screen book-reading workspace by default for comfortable studying
+  const [isFullScreen, setIsFullScreen] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
-    if (!open) {
-      setIsFullScreen(false);
+    if (open) {
+      setIsFullScreen(true);
     }
   }, [open]);
 
@@ -268,11 +273,14 @@ export function LibraryMaterialViewerModal({
               <WatermarkedPdfReader
                 courseCode={material.courseCode}
                 documentTitle={material.title}
+                materialId={material.id}
+                userId={userId}
                 pdfBlob={pdfBlob}
                 watermarkOwner={watermarkOwner}
                 watermarkEmail={watermarkEmail}
                 offlineDaysLeft={material.offlineTtlDays}
                 fullScreen={isFullScreen}
+                onProgressChange={() => onProgressChange?.()}
               />
             </div>
           ) : null}

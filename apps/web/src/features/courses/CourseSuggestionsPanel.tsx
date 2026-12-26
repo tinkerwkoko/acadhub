@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, Flag, Info, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import {
   apiClient,
   isApiConfigured,
   type AcademicLevel,
   type AcademicSemester,
+  type CourseFlagSignalType,
   type CourseSuggestionItem,
   type CourseSuggestionsApiResponse,
   type CourseVerificationStatus
@@ -22,21 +23,33 @@ export interface CourseSuggestionsPanelProps {
 
 export const VERIFICATION_LABELS: Record<
   CourseVerificationStatus,
-  { label: string; className: string }
+  { label: string; className: string; description: string }
 > = {
   official: {
     label: 'Official',
-    className: 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+    className: 'bg-emerald-50 text-emerald-800 border border-emerald-200/80',
+    description: 'Verified against an official university handbook or department list.'
   },
   curated: {
     label: 'Curated',
-    className: 'bg-oat text-ink border border-stoneWarm/20'
+    className: 'bg-oat text-ink border border-stoneWarm/20',
+    description: 'Seeded from curated curriculum data and updated as official lists are published.'
   },
   student_proposed: {
     label: 'Student Proposed',
-    className: 'bg-amber-50 text-amber-800 border border-amber-200/80'
+    className: 'bg-amber-50 text-amber-800 border border-amber-200/80',
+    description: 'Submitted by students in this programme. Student confirmations never mark a course Official.'
   }
 };
+
+export const FLAG_SIGNAL_OPTIONS: Array<{ value: CourseFlagSignalType; label: string }> = [
+  { value: 'semester_change', label: 'Wrong semester (1st vs 2nd)' },
+  { value: 'level_change', label: 'Wrong level (e.g. 200L vs 300L)' },
+  { value: 'title_change', label: 'Incorrect course title' },
+  { value: 'code_change', label: 'Incorrect course code' },
+  { value: 'potential_equivalence', label: 'Duplicate or equivalent course' },
+  { value: 'missing_course', label: 'Course no longer offered / changed' }
+];
 
 export function CourseSuggestionsPanel({
   programmeId,
@@ -46,12 +59,16 @@ export function CourseSuggestionsPanel({
   onCoursesUpdated,
   showToast
 }: CourseSuggestionsPanelProps) {
-  const [data, setData] = useState<CourseSuggestionsApiResponse | null>(null);
+  const [firstSemData, setFirstSemData] = useState<CourseSuggestionsApiResponse | null>(null);
+  const [secondSemData, setSecondSemData] = useState<CourseSuggestionsApiResponse | null>(null);
+  const [activeSemesterTab, setActiveSemesterTab] = useState<'all' | AcademicSemester>(
+    semester ?? 'all'
+  );
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
   const [error, setError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
-  const [removingOfferingId, setRemovingOfferingId] = useState<string | null>(null);
+  const [busyOfferingId, setBusyOfferingId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   // Add missing course proposal form
@@ -64,8 +81,20 @@ export function CourseSuggestionsPanel({
   const [proposalSubmitting, setProposalSubmitting] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
 
+  // Flag incorrect course info inline state
+  const [flaggingItem, setFlaggingItem] = useState<CourseSuggestionItem | null>(null);
+  const [flagType, setFlagType] = useState<CourseFlagSignalType>('semester_change');
+  const [flagNote, setFlagNote] = useState('');
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
+  const [flagError, setFlagError] = useState<string | null>(null);
+
   useEffect(() => {
-    if (semester) setProposalSemester(semester);
+    if (semester) {
+      setActiveSemesterTab(semester);
+      setProposalSemester(semester);
+    } else {
+      setActiveSemesterTab('all');
+    }
   }, [semester]);
 
   useEffect(() => {
@@ -81,19 +110,66 @@ export function CourseSuggestionsPanel({
     setLoading(true);
     setError(null);
 
-    apiClient
-      .fetchCourseSuggestions({
-        programmeId: programmeId ?? undefined,
-        academicLevel,
-        semester,
-        signal: controller.signal
-      })
-      .then((res) => {
+    const loadBoth = !semester;
+    const promises = loadBoth
+      ? [
+          apiClient.fetchCourseSuggestions({
+            programmeId: programmeId ?? undefined,
+            academicLevel,
+            semester: 'first',
+            signal: controller.signal
+          }),
+          apiClient.fetchCourseSuggestions({
+            programmeId: programmeId ?? undefined,
+            academicLevel,
+            semester: 'second',
+            signal: controller.signal
+          })
+        ]
+      : [
+          apiClient.fetchCourseSuggestions({
+            programmeId: programmeId ?? undefined,
+            academicLevel,
+            semester,
+            signal: controller.signal
+          })
+        ];
+
+    Promise.all(promises)
+      .then((results) => {
         if (controller.signal.aborted) return;
-        setData(res);
-        setSelectedIds(
-          new Set(res.items.filter((item) => item.isConfirmedByMe).map((item) => item.courseOfferingId))
-        );
+        if (loadBoth) {
+          const [firstRes, secondRes] = results;
+          setFirstSemData(firstRes ?? null);
+          setSecondSemData(secondRes ?? null);
+          const confirmedIds = [
+            ...(firstRes?.items ?? []),
+            ...(secondRes?.items ?? [])
+          ]
+            .filter((item) => item.isConfirmedByMe)
+            .map((item) => item.courseOfferingId);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of confirmedIds) next.add(id);
+            return next;
+          });
+        } else {
+          const singleRes = results[0] ?? null;
+          if (semester === 'second') {
+            setFirstSemData(null);
+            setSecondSemData(singleRes);
+          } else {
+            setFirstSemData(singleRes);
+            setSecondSemData(null);
+          }
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const item of singleRes?.items ?? []) {
+              if (item.isConfirmedByMe) next.add(item.courseOfferingId);
+            }
+            return next;
+          });
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -108,33 +184,95 @@ export function CourseSuggestionsPanel({
     return () => controller.abort();
   }, [programmeId, academicLevel, semester, reloadTick]);
 
+  const primaryMeta = firstSemData ?? secondSemData;
+
+  const firstItems = useMemo(() => firstSemData?.items ?? [], [firstSemData]);
+  const secondItems = useMemo(() => secondSemData?.items ?? [], [secondSemData]);
+  const allItems = useMemo(() => [...firstItems, ...secondItems], [firstItems, secondItems]);
+
   const unconfirmedItems = useMemo(
-    () => (data?.items ?? []).filter((item) => !item.isConfirmedByMe),
-    [data]
+    () => allItems.filter((item) => !item.isConfirmedByMe),
+    [allItems]
   );
 
-  const visibleItems = useMemo(() => {
-    const items = data?.items ?? [];
-    if (!compact) return items;
-    return [...items]
-      .sort((a, b) => Number(a.isConfirmedByMe) - Number(b.isConfirmedByMe))
-      .slice(0, 6);
-  }, [data, compact]);
+  const semesterSections = useMemo(() => {
+    const sortCompact = (items: CourseSuggestionItem[]) =>
+      compact
+        ? [...items]
+            .sort((a, b) => Number(a.isConfirmedByMe) - Number(b.isConfirmedByMe))
+            .slice(0, 6)
+        : items;
+
+    const sections: Array<{
+      semester: AcademicSemester;
+      label: string;
+      items: CourseSuggestionItem[];
+      totalUnits: number;
+    }> = [];
+
+    if ((activeSemesterTab === 'all' || activeSemesterTab === 'first') && firstSemData) {
+      const list = sortCompact(firstItems);
+      sections.push({
+        semester: 'first',
+        label: 'First Semester',
+        items: list,
+        totalUnits: firstItems.reduce((sum, item) => sum + item.units, 0)
+      });
+    }
+    if ((activeSemesterTab === 'all' || activeSemesterTab === 'second') && secondSemData) {
+      const list = sortCompact(secondItems);
+      sections.push({
+        semester: 'second',
+        label: 'Second Semester',
+        items: list,
+        totalUnits: secondItems.reduce((sum, item) => sum + item.units, 0)
+      });
+    }
+    return sections;
+  }, [activeSemesterTab, compact, firstItems, firstSemData, secondItems, secondSemData]);
 
   const pendingConfirmIds = useMemo(() => {
-    if (!data) return [];
-    return data.items
+    return allItems
       .filter((item) => selectedIds.has(item.courseOfferingId) && !item.isConfirmedByMe)
       .map((item) => item.courseOfferingId);
-  }, [data, selectedIds]);
+  }, [allItems, selectedIds]);
+
+  const handleConfirmSingle = useCallback(
+    async (item: CourseSuggestionItem) => {
+      if (confirming || busyOfferingId) return;
+      setBusyOfferingId(item.courseOfferingId);
+      setError(null);
+      try {
+        await apiClient.confirmCourses({
+          courseOfferingIds: [item.courseOfferingId],
+          academicSession: item.academicSession || primaryMeta?.academicSession
+        });
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.add(item.courseOfferingId);
+          return next;
+        });
+        showToast?.(`Confirmed ${item.courseCode} — added to your semester workspace.`);
+        setReloadTick((t) => t + 1);
+        onCoursesUpdated?.();
+      } catch (err) {
+        const msg = formatApiErrorForUi(err).error;
+        setError(msg);
+        showToast?.(msg);
+      } finally {
+        setBusyOfferingId(null);
+      }
+    },
+    [confirming, busyOfferingId, primaryMeta?.academicSession, onCoursesUpdated, showToast]
+  );
 
   const handleToggleItem = useCallback(
     async (item: CourseSuggestionItem) => {
-      if (confirming || removingOfferingId) return;
+      if (confirming || busyOfferingId) return;
 
-      // Clicking the tick action on an already-confirmed course removes it from the student's workspace
+      // Clicking the confirmed action removes the course from the student's workspace
       if (item.isConfirmedByMe) {
-        setRemovingOfferingId(item.courseOfferingId);
+        setBusyOfferingId(item.courseOfferingId);
         setError(null);
         try {
           await apiClient.dropCourse(item.courseOfferingId);
@@ -151,12 +289,12 @@ export function CourseSuggestionsPanel({
           setError(msg);
           showToast?.(msg);
         } finally {
-          setRemovingOfferingId(null);
+          setBusyOfferingId(null);
         }
         return;
       }
 
-      // Toggle pending selection (+ adds, ✓ removes pending selection)
+      // Toggle pending batch selection (+ selects, ✓ unselects)
       setSelectedIds((prev) => {
         const next = new Set(prev);
         if (next.has(item.courseOfferingId)) {
@@ -167,7 +305,7 @@ export function CourseSuggestionsPanel({
         return next;
       });
     },
-    [confirming, removingOfferingId, onCoursesUpdated, showToast]
+    [confirming, busyOfferingId, onCoursesUpdated, showToast]
   );
 
   const handleConfirmSelected = useCallback(async () => {
@@ -177,7 +315,7 @@ export function CourseSuggestionsPanel({
     try {
       const res = await apiClient.confirmCourses({
         courseOfferingIds: pendingConfirmIds,
-        academicSession: data?.academicSession
+        academicSession: primaryMeta?.academicSession
       });
       showToast?.(
         `Confirmed ${res.confirmedCount} ${res.confirmedCount === 1 ? 'course' : 'courses'} for ${res.academicSession}`
@@ -191,7 +329,7 @@ export function CourseSuggestionsPanel({
     } finally {
       setConfirming(false);
     }
-  }, [confirming, pendingConfirmIds, data?.academicSession, onCoursesUpdated, showToast]);
+  }, [confirming, pendingConfirmIds, primaryMeta?.academicSession, onCoursesUpdated, showToast]);
 
   const handleSubmitProposal = useCallback(
     async (e: React.FormEvent) => {
@@ -214,7 +352,7 @@ export function CourseSuggestionsPanel({
           academicLevel: proposalLevel,
           semester: proposalSemester,
           units: proposalUnits,
-          academicSession: data?.academicSession
+          academicSession: primaryMeta?.academicSession
         });
         setProposalCode('');
         setProposalTitle('');
@@ -222,7 +360,7 @@ export function CourseSuggestionsPanel({
         showToast?.(
           res.wasReused
             ? `Added existing course ${res.courseCode} to your semester courses.`
-            : `Added ${res.courseCode} as a student-proposed course.`
+            : `Added ${res.courseCode} as a Student Proposed course.`
         );
         setReloadTick((t) => t + 1);
         onCoursesUpdated?.();
@@ -240,15 +378,45 @@ export function CourseSuggestionsPanel({
       proposalLevel,
       proposalSemester,
       proposalUnits,
-      data?.academicSession,
+      primaryMeta?.academicSession,
       onCoursesUpdated,
       showToast
     ]
   );
 
+  const handleSubmitFlag = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!flaggingItem || flagSubmitting) return;
+      const trimmedNote = flagNote.trim();
+      if (trimmedNote.length < 5) {
+        setFlagError('Please include a short description (at least 5 characters) of what looks wrong.');
+        return;
+      }
+      setFlagSubmitting(true);
+      setFlagError(null);
+      try {
+        await apiClient.flagCourseIssue(flaggingItem.courseOfferingId, {
+          signalType: flagType,
+          note: trimmedNote
+        });
+        showToast?.(
+          `Flagged ${flaggingItem.courseCode} for review. Official catalogue records remain protected.`
+        );
+        setFlaggingItem(null);
+        setFlagNote('');
+      } catch (err) {
+        setFlagError(formatApiErrorForUi(err).error);
+      } finally {
+        setFlagSubmitting(false);
+      }
+    },
+    [flaggingItem, flagSubmitting, flagType, flagNote, showToast]
+  );
+
   if (!isApiConfigured) return null;
 
-  if (loading && !data) {
+  if (loading && !primaryMeta) {
     return (
       <div className="card-float p-5 space-y-3" aria-busy="true">
         <div className="h-4 w-48 rounded bg-oat animate-pulse" />
@@ -261,15 +429,18 @@ export function CourseSuggestionsPanel({
     );
   }
 
-  // On compact dashboard mode, hide if every suggested course is already confirmed
-  if (compact && data && unconfirmedItems.length === 0 && !proposalOpen) {
+  // On compact dashboard mode, hide if every likely course is already confirmed
+  if (compact && primaryMeta && unconfirmedItems.length === 0 && !proposalOpen) {
     return null;
   }
 
+  const hasBothSemesters = Boolean(firstSemData && secondSemData);
+
   return (
     <section
+      id="likely-courses"
       className="card-float p-4 sm:p-6 space-y-4 overflow-hidden"
-      aria-label="Suggested semester courses"
+      aria-label="Likely semester courses"
       data-testid="adaptive-course-suggestions"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -279,17 +450,17 @@ export function CourseSuggestionsPanel({
               <Sparkles className="w-3 h-3" />
               Likely courses
             </span>
-            {data?.academicSession ? (
+            {primaryMeta?.academicSession ? (
               <span className="text-[11px] text-stoneWarm font-medium">
-                {data.academicSession} · {data.academicLevel}
+                {primaryMeta.academicSession} · {primaryMeta.academicLevel}
               </span>
             ) : null}
           </div>
           <h2 className="mt-1.5 font-serif text-lg sm:text-xl font-semibold text-ink">
-            {compact ? 'Confirm your semester courses' : 'Suggested courses for your track'}
+            {compact ? 'Confirm your likely semester courses' : 'Likely courses for your track'}
           </h2>
           <p className="mt-0.5 text-xs text-slateWarm leading-relaxed">
-            {data?.suggestionReason ??
+            {primaryMeta?.suggestionReason ??
               'Based on courses selected by other students in your department.'}
           </p>
         </div>
@@ -307,13 +478,67 @@ export function CourseSuggestionsPanel({
             type="button"
             onClick={() => setReloadTick((t) => t + 1)}
             disabled={loading}
-            aria-label="Refresh course suggestions"
+            aria-label="Refresh likely courses"
             className="p-2 rounded-full bg-body hover:bg-oatSoft text-slateWarm cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
+
+      {/* Clear distinction between student confirmation and catalogue provenance */}
+      <div className="p-3 rounded-xl bg-body/80 border border-stoneWarm/15 flex items-start gap-2.5 text-[11px] text-slateWarm leading-relaxed">
+        <Info className="w-3.5 h-3.5 text-wine shrink-0 mt-0.5" aria-hidden="true" />
+        <p>
+          <strong className="font-semibold text-ink">Likely vs Confirmed</strong> tracks your
+          personal semester list. <strong className="font-semibold text-ink">Official</strong>,{' '}
+          <strong className="font-semibold text-ink">Curated</strong>, and{' '}
+          <strong className="font-semibold text-ink">Student Proposed</strong> show where the
+          catalogue record came from — confirming a course adds it to your workspace and helps
+          surface popular classes, but never overwrites official university lists.
+        </p>
+      </div>
+
+      {hasBothSemesters ? (
+        <div
+          className="inline-flex flex-wrap bg-oat p-0.5 rounded-full text-[11px] font-semibold"
+          role="group"
+          aria-label="Filter likely courses by semester"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveSemesterTab('all')}
+            aria-pressed={activeSemesterTab === 'all'}
+            className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+              activeSemesterTab === 'all' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
+            }`}
+          >
+            All ({allItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSemesterTab('first')}
+            aria-pressed={activeSemesterTab === 'first'}
+            className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+              activeSemesterTab === 'first' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
+            }`}
+          >
+            First Semester ({firstItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSemesterTab('second')}
+            aria-pressed={activeSemesterTab === 'second'}
+            className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+              activeSemesterTab === 'second'
+                ? 'bg-wine text-white'
+                : 'text-slateWarm hover:text-ink'
+            }`}
+          >
+            Second Semester ({secondItems.length})
+          </button>
+        </div>
+      ) : null}
 
       {error ? (
         <div
@@ -451,98 +676,250 @@ export function CourseSuggestionsPanel({
         </form>
       ) : null}
 
-      {visibleItems.length === 0 ? (
+      {flaggingItem ? (
+        <form
+          onSubmit={handleSubmitFlag}
+          className="p-4 rounded-2xl bg-body border border-wine/25 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">
+                Report incorrect course info · {flaggingItem.courseCode}
+              </h3>
+              <p className="text-xs text-slateWarm mt-0.5">
+                Your report is logged for review without modifying official university course lists.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFlaggingItem(null);
+                setFlagError(null);
+              }}
+              aria-label="Close issue report form"
+              className="p-1 rounded-full hover:bg-oat text-slateWarm cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {flagError ? (
+            <p role="alert" className="text-xs text-wine font-medium">
+              {flagError}
+            </p>
+          ) : null}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="flag-signal-type" className="block text-[11px] font-semibold text-ink mb-1">
+                What looks wrong?
+              </label>
+              <select
+                id="flag-signal-type"
+                value={flagType}
+                onChange={(e) => setFlagType(e.target.value as CourseFlagSignalType)}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-stoneWarm/25 text-xs text-ink"
+              >
+                {FLAG_SIGNAL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="flag-note" className="block text-[11px] font-semibold text-ink mb-1">
+                Short explanation (min 5 chars)
+              </label>
+              <input
+                id="flag-note"
+                type="text"
+                required
+                minLength={5}
+                maxLength={400}
+                value={flagNote}
+                onChange={(e) => setFlagNote(e.target.value)}
+                placeholder="e.g. Moved to Second Semester this session"
+                className="w-full px-3 py-2 rounded-xl bg-white border border-stoneWarm/25 text-xs text-ink"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setFlaggingItem(null)}
+              className="px-4 py-1.5 rounded-full bg-white border border-stoneWarm/25 text-xs font-semibold text-slateWarm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={flagSubmitting}
+              className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {flagSubmitting ? 'Sending...' : 'Submit report'}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {allItems.length === 0 ? (
         <p className="text-xs text-slateWarm py-2">
-          No suggested courses found for this track yet. Use{' '}
+          No likely courses found for this track yet. Use{' '}
           <strong className="font-semibold text-ink">Add missing course</strong> above to register
           your semester courses.
         </p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {visibleItems.map((item) => {
-            const isSelected = selectedIds.has(item.courseOfferingId);
-            const isRemovingThis = removingOfferingId === item.courseOfferingId;
-            const verificationMeta = VERIFICATION_LABELS[item.verificationStatus];
-            return (
-              <div
-                key={item.courseOfferingId}
-                className={`p-3.5 rounded-2xl border transition-colors flex items-start justify-between gap-3 min-w-0 ${
-                  item.isConfirmedByMe
-                    ? 'bg-emerald-50/40 border-emerald-200/70'
-                    : isSelected
-                      ? 'bg-wine/5 border-wine/40'
-                      : 'bg-body/70 border-stoneWarm/15 hover:border-stoneWarm/30'
-                }`}
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-mono text-xs font-bold text-ink">{item.courseCode}</span>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                        item.isConfirmedByMe
-                          ? 'bg-emerald-100/80 border-emerald-300 text-emerald-900'
-                          : 'bg-white border-stoneWarm/20 text-slateWarm'
-                      }`}
-                    >
-                      {item.statusBadge}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${verificationMeta.className}`}
-                    >
-                      {verificationMeta.label}
-                    </span>
-                  </div>
-                  <p className="text-xs font-medium text-ink leading-snug break-words">
-                    {item.title}
-                  </p>
-                  <div className="flex items-center gap-2 flex-wrap text-[11px] text-stoneWarm">
-                    <span>
-                      {item.semester === 'first' ? '1st Sem' : '2nd Sem'} · {item.units}{' '}
-                      {item.units === 1 ? 'unit' : 'units'}
-                    </span>
-                    {item.isMostStudentsTaking && item.mostStudentsLabel ? (
-                      <span className="inline-flex px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
-                        {item.mostStudentsLabel}
-                      </span>
-                    ) : null}
-                  </div>
+        <div className="space-y-5">
+          {semesterSections.map((section) => (
+            <div key={section.semester} className="space-y-2.5">
+              {semesterSections.length > 1 || !compact ? (
+                <div className="flex items-center justify-between gap-2 pb-1 border-b border-stoneWarm/15">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                    {section.label}
+                  </h3>
+                  <span className="text-[11px] text-stoneWarm font-medium">
+                    {section.items.length}{' '}
+                    {section.items.length === 1 ? 'course' : 'courses'} · {section.totalUnits}{' '}
+                    {section.totalUnits === 1 ? 'unit' : 'units'}
+                  </span>
                 </div>
+              ) : null}
 
-                <button
-                  type="button"
-                  disabled={confirming || isRemovingThis}
-                  onClick={() => void handleToggleItem(item)}
-                  title={
-                    item.isConfirmedByMe
-                      ? `Remove ${item.courseCode} from your courses`
-                      : isSelected
-                        ? `Unselect ${item.courseCode}`
-                        : `Select ${item.courseCode}`
-                  }
-                  aria-label={
-                    item.isConfirmedByMe
-                      ? `Remove confirmed course ${item.courseCode}`
-                      : isSelected
-                        ? `Remove ${item.courseCode} from selection`
-                        : `Add ${item.courseCode}`
-                  }
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50 ${
-                    item.isConfirmedByMe
-                      ? 'bg-emerald-600 hover:bg-wine text-white'
-                      : isSelected
-                        ? 'bg-wine hover:bg-wineHover text-white'
-                        : 'bg-white border border-stoneWarm/30 text-ink hover:border-wine hover:text-wine'
-                  }`}
-                >
-                  {item.isConfirmedByMe || isSelected ? (
-                    <Check className="w-4 h-4" />
-                  ) : (
-                    <Plus className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            );
-          })}
+              {section.items.length === 0 ? (
+                <p className="text-xs text-slateWarm py-1">
+                  No likely courses listed for {section.label} yet.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {section.items.map((item) => {
+                    const isSelected = selectedIds.has(item.courseOfferingId);
+                    const isBusyThis = busyOfferingId === item.courseOfferingId;
+                    const verificationMeta = VERIFICATION_LABELS[item.verificationStatus];
+                    return (
+                      <div
+                        key={item.courseOfferingId}
+                        className={`p-3.5 rounded-2xl border transition-colors flex flex-col justify-between gap-3 min-w-0 ${
+                          item.isConfirmedByMe
+                            ? 'bg-emerald-50/40 border-emerald-200/70'
+                            : isSelected
+                              ? 'bg-wine/5 border-wine/40'
+                              : 'bg-body/70 border-stoneWarm/15 hover:border-stoneWarm/30'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2.5 min-w-0">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-xs font-bold text-ink">
+                                {item.courseCode}
+                              </span>
+                              <span
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                  item.isConfirmedByMe
+                                    ? 'bg-emerald-100/80 border-emerald-300 text-emerald-900'
+                                    : 'bg-white border-stoneWarm/20 text-slateWarm'
+                                }`}
+                              >
+                                {item.statusBadge}
+                              </span>
+                              <span
+                                title={verificationMeta.description}
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${verificationMeta.className}`}
+                              >
+                                {verificationMeta.label}
+                              </span>
+                            </div>
+                            <p className="text-xs font-medium text-ink leading-snug break-words">
+                              {item.title}
+                            </p>
+                            <div className="flex items-center gap-2 flex-wrap text-[11px] text-stoneWarm">
+                              <span>
+                                {item.semester === 'first' ? 'First Semester' : 'Second Semester'} ·{' '}
+                                {item.units} {item.units === 1 ? 'unit' : 'units'}
+                              </span>
+                              {item.isMostStudentsTaking && item.mostStudentsLabel ? (
+                                <span className="inline-flex px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                  {item.mostStudentsLabel}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={confirming || isBusyThis}
+                            onClick={() => void handleToggleItem(item)}
+                            title={
+                              item.isConfirmedByMe
+                                ? `Remove ${item.courseCode} from your courses`
+                                : isSelected
+                                  ? `Unselect ${item.courseCode}`
+                                  : `Select ${item.courseCode} for batch confirmation`
+                            }
+                            aria-label={
+                              item.isConfirmedByMe
+                                ? `Remove confirmed course ${item.courseCode}`
+                                : isSelected
+                                  ? `Remove ${item.courseCode} from selection`
+                                  : `Add ${item.courseCode}`
+                            }
+                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50 ${
+                              item.isConfirmedByMe
+                                ? 'bg-emerald-600 hover:bg-wine text-white'
+                                : isSelected
+                                  ? 'bg-wine hover:bg-wineHover text-white'
+                                  : 'bg-white border border-stoneWarm/30 text-ink hover:border-wine hover:text-wine'
+                            }`}
+                          >
+                            {item.isConfirmedByMe || isSelected ? (
+                              <Check className="w-4 h-4" />
+                            ) : (
+                              <Plus className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stoneWarm/10">
+                          {item.isConfirmedByMe ? (
+                            <button
+                              type="button"
+                              disabled={confirming || isBusyThis}
+                              onClick={() => void handleToggleItem(item)}
+                              className="text-[11px] font-semibold text-slateWarm hover:text-wine cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusyThis ? 'Removing...' : 'Remove from my courses'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={confirming || isBusyThis}
+                              onClick={() => void handleConfirmSingle(item)}
+                              className="px-3 py-1 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusyThis ? 'Confirming...' : "Confirm — I'm taking this"}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFlaggingItem(item);
+                              setFlagType('semester_change');
+                              setFlagNote('');
+                              setFlagError(null);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-stoneWarm hover:text-ink cursor-pointer"
+                            aria-label={`Report incorrect info for ${item.courseCode}`}
+                          >
+                            <Flag className="w-3 h-3" />
+                            <span>Report issue</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
