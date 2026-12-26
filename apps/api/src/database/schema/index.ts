@@ -18,6 +18,7 @@ import {
   userRoleEnum
 } from './enums';
 import { courseMaterials, studentTopicBookmarks, studentTopicNotes } from './library';
+import { partnerMatchRequests, userBlocks } from './matching';
 import {
   chatMessageAttachments,
   chatMessages,
@@ -48,6 +49,7 @@ export {
   examTimetableEntries,
   institutions,
   materialKindEnum,
+  partnerMatchRequests,
   podSharedFiles,
   podSharedLinks,
   podSharedMaterials,
@@ -62,6 +64,7 @@ export {
   studySessions,
   studyStyleEnum,
   studyTierEnum,
+  userBlocks,
   userRoleEnum
 };
 
@@ -81,6 +84,8 @@ export const databaseSchema = {
   examTimetableEntries,
   coursePods,
   coursePodMembers,
+  partnerMatchRequests,
+  userBlocks,
   chatThreads,
   chatMessages,
   chatMessageAttachments,
