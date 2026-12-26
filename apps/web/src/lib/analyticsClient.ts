@@ -192,3 +192,51 @@ export function reportClientTelemetry(params: {
     // Never throw
   }
 }
+
+export function trackVisitorEvent(
+  eventName:
+    | 'page_view'
+    | 'landing_view'
+    | 'cta_click'
+    | 'signup_page_view'
+    | 'login_page_view'
+    | 'exit',
+  pathOverride?: string
+): void {
+  if (!envApiBaseUrl || typeof window === 'undefined') return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const referrerDomain = (() => {
+      if (!document.referrer) return null;
+      try {
+        return new URL(document.referrer).hostname.slice(0, 120);
+      } catch {
+        return null;
+      }
+    })();
+    const width = window.innerWidth || 0;
+    const deviceCategory =
+      width > 0 && width < 768 ? 'mobile' : width >= 768 && width < 1024 ? 'tablet' : 'desktop';
+
+    void fetch(`${envApiBaseUrl}/api/v1/analytics/visitors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventId: makeUuid(),
+        visitorSessionId: getSessionId() ?? `anon_${makeUuid()}`,
+        eventName,
+        path: (pathOverride ?? window.location.pathname).slice(0, 240),
+        referrerDomain,
+        utmSource: params.get('utm_source')?.slice(0, 80) ?? null,
+        utmMedium: params.get('utm_medium')?.slice(0, 80) ?? null,
+        utmCampaign: params.get('utm_campaign')?.slice(0, 120) ?? null,
+        utmTerm: params.get('utm_term')?.slice(0, 80) ?? null,
+        utmContent: params.get('utm_content')?.slice(0, 80) ?? null,
+        deviceCategory
+      }),
+      keepalive: true
+    }).catch(() => undefined);
+  } catch {
+    // Non-fatal
+  }
+}
