@@ -2,6 +2,7 @@ import {
   boolean,
   date,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -31,6 +32,7 @@ export const departments = pgTable(
       .references(() => institutions.id, { onDelete: 'cascade' }),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
+    faculty: text('faculty'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
   },
   (table) => [unique('departments_institution_id_slug_key').on(table.institutionId, table.slug)]
@@ -73,9 +75,18 @@ export const courseOfferings = pgTable(
     title: text('title').notNull(),
     academicLevel: text('academic_level').notNull(),
     semester: academicSemesterEnum('semester').notNull(),
+    academicSession: text('academic_session').notNull().default('2025/2026'),
     units: integer('units').notNull().default(3),
     isSuggestedWeekOne: boolean('is_suggested_week_one').notNull().default(true),
     isOfficialReleased: boolean('is_official_released').notNull().default(false),
+    verificationStatus: text('verification_status')
+      .$type<'official' | 'curated' | 'student_proposed'>()
+      .notNull()
+      .default('curated'),
+    sourceName: text('source_name'),
+    lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    submittedBy: uuid('submitted_by'),
+    isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
   },
   (table) => [unique('course_offerings_programme_id_slug_key').on(table.programmeId, table.slug)]
@@ -142,3 +153,92 @@ export const examTimetableEntries = pgTable(
     unique('exam_timetable_entries_user_id_course_code_key').on(table.userId, table.courseCode)
   ]
 );
+
+// Mirrors public.course_offering_history in supabase/migrations/0018_adaptive_catalogue_notes_and_quizzes.sql
+export const courseOfferingHistory = pgTable('course_offering_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  canonicalCourseId: uuid('canonical_course_id')
+    .notNull()
+    .references(() => canonicalCourses.id),
+  programmeId: uuid('programme_id')
+    .notNull()
+    .references(() => programmes.id, { onDelete: 'cascade' }),
+  courseOfferingId: uuid('course_offering_id').references(() => courseOfferings.id, {
+    onDelete: 'set null'
+  }),
+  academicSession: text('academic_session').notNull(),
+  courseCode: text('course_code').notNull(),
+  title: text('title').notNull(),
+  academicLevel: text('academic_level').notNull(),
+  semester: academicSemesterEnum('semester').notNull(),
+  units: integer('units').notNull().default(3),
+  verificationStatus: text('verification_status')
+    .$type<'official' | 'curated' | 'student_proposed'>()
+    .notNull(),
+  sourceName: text('source_name'),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+// Mirrors public.course_offering_confirmations in supabase/migrations/0018_adaptive_catalogue_notes_and_quizzes.sql
+export const courseOfferingConfirmations = pgTable(
+  'course_offering_confirmations',
+  {
+    courseOfferingId: uuid('course_offering_id')
+      .notNull()
+      .references(() => courseOfferings.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    academicSession: text('academic_session').notNull().default('2025/2026'),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => [
+    primaryKey({
+      name: 'course_offering_confirmations_pkey',
+      columns: [table.courseOfferingId, table.userId, table.academicSession]
+    })
+  ]
+);
+
+// Mirrors public.course_change_signals in supabase/migrations/0018_adaptive_catalogue_notes_and_quizzes.sql
+export const courseChangeSignals = pgTable('course_change_signals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  canonicalCourseId: uuid('canonical_course_id').references(() => canonicalCourses.id, {
+    onDelete: 'set null'
+  }),
+  courseOfferingId: uuid('course_offering_id').references(() => courseOfferings.id, {
+    onDelete: 'set null'
+  }),
+  relatedOfferingId: uuid('related_offering_id').references(() => courseOfferings.id, {
+    onDelete: 'set null'
+  }),
+  programmeId: uuid('programme_id')
+    .notNull()
+    .references(() => programmes.id, { onDelete: 'cascade' }),
+  academicSession: text('academic_session').notNull(),
+  signalType: text('signal_type')
+    .$type<
+      | 'missing_course'
+      | 'code_change'
+      | 'title_change'
+      | 'semester_change'
+      | 'level_change'
+      | 'ft_pt_divergence'
+      | 'potentially_discontinued'
+      | 'potential_equivalence'
+    >()
+    .notNull(),
+  evidenceSummary: jsonb('evidence_summary').$type<Record<string, unknown>>().notNull(),
+  evidenceCount: integer('evidence_count').notNull().default(1),
+  status: text('status').$type<'open' | 'reconciled' | 'dismissed'>().notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+// Mirrors public.analytics_events in supabase/migrations/0003_pods_matching_messaging.sql
+export const analyticsEvents = pgTable('analytics_events', {
+  eventId: uuid('event_id').primaryKey().defaultRandom(),
+  userId: uuid('user_id'),
+  anonymousId: text('anonymous_id'),
+  eventName: text('event_name').notNull(),
+  properties: jsonb('properties').$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+});
