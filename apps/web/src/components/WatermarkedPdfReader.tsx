@@ -20,6 +20,7 @@ import {
   toggleMaterialPageBookmark,
   type MaterialReadingBookmark
 } from '../lib/readingProgressStore';
+import { trackAnalyticsEvent } from '../lib/analyticsClient';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -154,6 +155,8 @@ export function WatermarkedPdfReader({
     const saved = loadMaterialReadingState(userId, materialId);
     return saved && saved.lastPage > 1 ? saved.lastPage : null;
   });
+  const firedMilestonesRef = useRef<Set<number>>(new Set());
+  const readingStartedSentRef = useRef<boolean>(false);
 
   // Restore user-scoped reading state whenever materialId changes
   useEffect(() => {
@@ -162,8 +165,47 @@ export function WatermarkedPdfReader({
     setPageNumber(startPage);
     setPageInput(String(startPage));
     setBookmarks(saved?.bookmarks ?? []);
-    setResumedFromPage(saved && saved.lastPage > 1 ? saved.lastPage : null);
-  }, [userId, materialId]);
+    const resumed = saved && saved.lastPage > 1 ? saved.lastPage : null;
+    setResumedFromPage(resumed);
+    firedMilestonesRef.current = new Set();
+    readingStartedSentRef.current = false;
+    if (resumed && materialId) {
+      trackAnalyticsEvent('material_position_resumed', {
+        courseCode,
+        resumedPage: resumed
+      });
+    }
+  }, [userId, materialId, courseCode]);
+
+  // Emit meaningful reading milestones (25/50/75/100%) once per session — never per page render
+  useEffect(() => {
+    if (!materialId || numPages <= 0) return;
+    if (!readingStartedSentRef.current) {
+      readingStartedSentRef.current = true;
+      trackAnalyticsEvent('material_reading_started', {
+        courseCode,
+        totalPages: numPages,
+        isOffline: Boolean(pdfBlob)
+      });
+    }
+    const pct = computeReadingPercent(pageNumber, numPages);
+    for (const milestone of [25, 50, 75, 100]) {
+      if (pct >= milestone && !firedMilestonesRef.current.has(milestone)) {
+        firedMilestonesRef.current.add(milestone);
+        trackAnalyticsEvent('material_reading_milestone', {
+          courseCode,
+          milestonePct: milestone,
+          totalPages: numPages
+        });
+        if (milestone === 100) {
+          trackAnalyticsEvent('material_reading_completed', {
+            courseCode,
+            totalPages: numPages
+          });
+        }
+      }
+    }
+  }, [materialId, courseCode, pageNumber, numPages, pdfBlob]);
 
   useEffect(() => {
     if (!pdfBlob) {

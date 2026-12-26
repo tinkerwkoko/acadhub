@@ -11,6 +11,7 @@ import {
   type CourseVerificationStatus
 } from '../../lib/apiClient';
 import { formatApiErrorForUi } from '../onboarding/onboardingController';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 
 export interface CourseSuggestionsPanelProps {
   programmeId?: string | null;
@@ -138,6 +139,13 @@ export function CourseSuggestionsPanel({
     Promise.all(promises)
       .then((results) => {
         if (controller.signal.aborted) return;
+        const totalDisplayed = results.reduce((sum, r) => sum + (r?.items?.length ?? 0), 0);
+        if (totalDisplayed > 0) {
+          trackAnalyticsEvent('course_suggestions_viewed', {
+            count: totalDisplayed,
+            compact
+          });
+        }
         if (loadBoth) {
           const [firstRes, secondRes] = results;
           setFirstSemData(firstRes ?? null);
