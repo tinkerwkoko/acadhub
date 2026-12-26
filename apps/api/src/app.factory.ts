@@ -10,6 +10,7 @@ import {
 } from './common/rate-limiter';
 import type { ApiEnvConfig } from './config/env';
 import { API_DOCS_PATH, setupApiDocs } from './docs/openapi';
+import { AnalyticsService } from './modules/analytics/analytics.service';
 
 export const API_GLOBAL_PREFIX = 'api/v1';
 
@@ -29,6 +30,7 @@ export const ALLOWED_CORS_HEADERS = [
   'Accept',
   'Range',
   'X-Request-Id',
+  'X-Admin-Reauth-Confirmed',
   'X-AcadHub-Filename',
   'X-AcadHub-Title',
   'X-AcadHub-Description',
@@ -224,6 +226,71 @@ function configureJsonBodyLimit(app: NestFastifyApplication): void {
   );
 }
 
+function normalizeRoutePattern(rawUrl: string | undefined): string {
+  const pathOnly = sanitizeRequestPath(rawUrl);
+  return pathOnly
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+    .slice(0, 160);
+}
+
+function registerOperationalTelemetryHook(
+  app: NestFastifyApplication,
+  config: ApiEnvConfig
+): void {
+  if (config.nodeEnv === 'test') {
+    return;
+  }
+  let analyticsService: AnalyticsService | null = null;
+  try {
+    analyticsService = app.get(AnalyticsService, { strict: false });
+  } catch {
+    return;
+  }
+  if (!analyticsService) return;
+
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.addHook('onResponse', (request, reply, done) => {
+    const routePattern = normalizeRoutePattern(request.url);
+    // Avoid feedback loops and noisy health probes
+    if (
+      routePattern.startsWith('/api/v1/health') ||
+      routePattern.startsWith('/api/v1/analytics') ||
+      routePattern === '/docs' ||
+      routePattern.startsWith('/docs/')
+    ) {
+      done();
+      return;
+    }
+
+    const status = reply.statusCode;
+    const durationMs = Math.max(0, Math.round(reply.elapsedTime));
+    const eventKind =
+      status === 429
+        ? 'rate_limit'
+        : status === 401 || status === 403
+          ? 'auth_failure'
+          : status >= 500
+            ? 'api_error'
+            : status >= 400
+              ? 'api_error'
+              : 'api_request';
+
+    // Record all errors/rate-limits + sampled or slow successful requests to keep table compact
+    if (eventKind !== 'api_request' || durationMs >= 250 || Math.random() < 0.25) {
+      void analyticsService!.recordOperationalTelemetry({
+        appName: 'api',
+        eventKind,
+        routePattern,
+        httpMethod: request.method,
+        statusCode: status,
+        durationMs,
+        correlationId: typeof request.id === 'string' ? request.id : null
+      });
+    }
+    done();
+  });
+}
+
 export function configureApiApp(
   app: NestFastifyApplication,
   config: ApiEnvConfig,
@@ -241,6 +308,7 @@ export function configureApiApp(
   });
   registerRateLimitHook(app, config, options?.rateLimit);
   registerSecurityHeadersHook(app, config);
+  registerOperationalTelemetryHook(app, config);
   if (config.enableApiDocs) {
     setupApiDocs(app);
   }
