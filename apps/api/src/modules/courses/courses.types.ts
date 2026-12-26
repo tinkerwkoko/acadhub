@@ -88,6 +88,9 @@ export interface CourseDetailResponse {
   isEnrolled: boolean;
   isSuggestedWeekOne: boolean;
   isOfficialReleased: boolean;
+  academicSession?: string;
+  verificationStatus?: 'official' | 'curated' | 'student_proposed';
+  sourceName?: string | null;
   topics: CourseTopicItemResponse[];
   progress: CourseTopicProgressSummary;
 }

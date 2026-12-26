@@ -36,6 +36,7 @@ export type ConfirmCoursesInput = z.infer<typeof confirmCoursesSchema>;
 
 export const proposeCourseSchema = z
   .object({
+    programmeId: z.string().uuid('programmeId must be a valid UUID').optional(),
     courseCode: z
       .string()
       .trim()
@@ -140,6 +141,9 @@ export class ConfirmCoursesDto implements ConfirmCoursesInput {
 }
 
 export class ProposeCourseDto implements ProposeCourseInput {
+  @ApiPropertyOptional({ format: 'uuid' })
+  programmeId?: string;
+
   @ApiProperty({ example: 'CSC 315' })
   courseCode!: string;
 
