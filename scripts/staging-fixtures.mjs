@@ -30,6 +30,7 @@ import {
   FIXTURE_MARKER,
   FIXTURE_MATCH_REQUESTS,
   FIXTURE_PODS,
+  FIXTURE_QUIZZES,
   FIXTURE_STUDENTS,
   FIXTURE_USER_BLOCKS,
   isFixtureOwnedUser,
@@ -603,6 +604,96 @@ async function runSeed(client) {
     blocksUpserted += 1;
   }
 
+  // 7. Sync course_offering_confirmations for fixture students (idempotent)
+  let confirmationsUpserted = 0;
+  for (const student of FIXTURE_STUDENTS) {
+    const uid = userIdByKey.get(student.key);
+    if (!uid) continue;
+    for (const slug of student.courseSlugs) {
+      const off = offeringBySlug.get(slug);
+      if (!off) continue;
+      const confRes = await client.req(
+        '/rest/v1/course_offering_confirmations?on_conflict=course_offering_id,user_id,academic_session',
+        {
+          method: 'POST',
+          headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+          body: JSON.stringify({
+            course_offering_id: off.id,
+            user_id: uid,
+            academic_session: '2025/2026'
+          })
+        }
+      );
+      if (confRes.ok) {
+        confirmationsUpserted += 1;
+      }
+    }
+  }
+
+  // 8. Upsert staging-only Practice Quizzes & MCQ questions (source_tag = 'staging_fixture')
+  const canonicalCoursesRes = await client.req('/rest/v1/canonical_courses?select=id,code');
+  const canonicalByCode = new Map((canonicalCoursesRes.json ?? []).map((c) => [c.code, c.id]));
+  const topicsRes = await client.req('/rest/v1/course_topics?select=id,canonical_course_id,sort_order');
+  const topicByCourseAndOrder = new Map(
+    (topicsRes.json ?? []).map((t) => [`${t.canonical_course_id}:${t.sort_order}`, t.id])
+  );
+
+  let quizzesUpserted = 0;
+  let quizQuestionsUpserted = 0;
+  for (const quiz of FIXTURE_QUIZZES) {
+    const canonicalId = canonicalByCode.get(quiz.canonicalCourseCode);
+    if (!canonicalId) continue;
+    const topicId =
+      quiz.topicSortOrder != null
+        ? (topicByCourseAndOrder.get(`${canonicalId}:${quiz.topicSortOrder}`) ?? null)
+        : null;
+
+    const upsertQuiz = await client.req('/rest/v1/practice_quizzes?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        id: quiz.id,
+        canonical_course_id: canonicalId,
+        topic_id: topicId,
+        title: quiz.title,
+        instructions: quiz.instructions,
+        academic_session: '2025/2026',
+        source_tag: quiz.sourceTag,
+        is_published: true
+      })
+    });
+    if (!upsertQuiz.ok) {
+      throw new Error(`Failed upserting fixture quiz ${quiz.id} (HTTP ${upsertQuiz.status})`);
+    }
+    quizzesUpserted += 1;
+
+    for (const q of quiz.questions) {
+      const upsertQ = await client.req('/rest/v1/shared_quiz_questions?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          id: q.id,
+          quiz_id: quiz.id,
+          canonical_course_id: canonicalId,
+          topic_id: topicId,
+          sort_order: q.sortOrder,
+          question_type: 'mcq',
+          source_category: 'curriculum',
+          prompt: q.prompt,
+          options: q.options,
+          correct_index: q.correctIndex,
+          explanation: q.explanation,
+          source_tag: quiz.sourceTag,
+          is_hidden: false
+        })
+      });
+      if (!upsertQ.ok) {
+        throw new Error(`Failed upserting fixture quiz question ${q.id} (HTTP ${upsertQ.status})`);
+      }
+      quizQuestionsUpserted += 1;
+    }
+  }
+
   return {
     action: 'seed',
     projectRef: ALLOWED_STAGING_PROJECT_REF,
@@ -613,13 +704,16 @@ async function runSeed(client) {
     usersReused,
     passwordsUpdated,
     enrollmentsUpserted,
+    confirmationsUpserted,
     podsUpserted,
     podMembersAdded: podMembersUpserted,
     podMembersSkippedCapacity,
     podMessagesEnsured: podMessagesUpserted,
     matchRequestsUpserted,
     dmMessagesEnsured: dmMessagesUpserted,
-    blocksUpserted
+    blocksUpserted,
+    quizzesUpserted,
+    quizQuestionsUpserted
   };
 }
 
@@ -764,6 +858,32 @@ async function runCleanup(client) {
       method: 'DELETE',
       headers: { Prefer: 'return=minimal' }
     });
+    await client.req(`/rest/v1/course_offering_confirmations?user_id=${uidFilter}`, {
+      method: 'DELETE',
+      headers: { Prefer: 'return=minimal' }
+    });
+  }
+
+  // Delete strictly staging-fixture quizzes and questions (cascades to fixture quiz attempts)
+  const fixtureQuizIds = FIXTURE_QUIZZES.map((q) => q.id);
+  const fixtureQuestionIds = FIXTURE_QUIZZES.flatMap((q) => q.questions.map((item) => item.id));
+  if (fixtureQuestionIds.length > 0) {
+    await client.req(
+      `/rest/v1/shared_quiz_questions?id=${inFilter(fixtureQuestionIds)}&source_tag=eq.staging_fixture`,
+      {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' }
+      }
+    );
+  }
+  if (fixtureQuizIds.length > 0) {
+    await client.req(
+      `/rest/v1/practice_quizzes?id=${inFilter(fixtureQuizIds)}&source_tag=eq.staging_fixture`,
+      {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' }
+      }
+    );
   }
 
   // 2. Delete fixture auth users (cascades to public.profiles)
