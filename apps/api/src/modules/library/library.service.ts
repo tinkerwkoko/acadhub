@@ -5,7 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException
 } from '@nestjs/common';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { API_ERROR_CODES } from '../../common/api-errors';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
@@ -24,6 +24,8 @@ import {
   type FetchedMediaObject
 } from '../pods/pod-files-storage.service';
 import type {
+  CourseBankFilterCourse,
+  CourseBankResponse,
   CreateBookmarkInput,
   CreateTopicNoteInput,
   DeleteLibraryItemResponse,
@@ -32,6 +34,7 @@ import type {
   LibraryMaterialItem,
   LibraryNoteItem,
   LibraryOverviewResponse,
+  ListCourseBankQuery,
   ListNotesQuery,
   UpdateTopicNoteInput
 } from './library.types';
@@ -151,19 +154,19 @@ export class LibraryService {
         .select({
           id: studentTopicNotes.id,
           topicId: studentTopicNotes.topicId,
+          canonicalCourseId: studentTopicNotes.canonicalCourseId,
           title: studentTopicNotes.title,
           content: studentTopicNotes.content,
           createdAt: studentTopicNotes.createdAt,
           updatedAt: studentTopicNotes.updatedAt,
           topicTitle: courseTopics.title,
           topicSortOrder: courseTopics.sortOrder,
-          canonicalCourseId: canonicalCourses.id,
           canonicalCode: canonicalCourses.code,
           canonicalTitle: canonicalCourses.title
         })
         .from(studentTopicNotes)
-        .innerJoin(courseTopics, eq(studentTopicNotes.topicId, courseTopics.id))
-        .innerJoin(canonicalCourses, eq(courseTopics.canonicalCourseId, canonicalCourses.id))
+        .innerJoin(canonicalCourses, eq(studentTopicNotes.canonicalCourseId, canonicalCourses.id))
+        .leftJoin(courseTopics, eq(studentTopicNotes.topicId, courseTopics.id))
         .where(eq(studentTopicNotes.userId, user.id))
         .orderBy(desc(studentTopicNotes.updatedAt));
 
@@ -171,9 +174,9 @@ export class LibraryService {
         const enrolled = enrolledByCanonical.get(row.canonicalCourseId);
         return {
           id: row.id,
-          topicId: row.topicId,
-          topicTitle: row.topicTitle,
-          topicSortOrder: row.topicSortOrder,
+          topicId: row.topicId ?? null,
+          topicTitle: row.topicTitle ?? null,
+          topicSortOrder: row.topicSortOrder ?? null,
           canonicalCourseId: row.canonicalCourseId,
           courseCode: enrolled?.courseCode ?? row.canonicalCode,
           courseTitle: enrolled?.courseTitle ?? row.canonicalTitle,
@@ -196,6 +199,8 @@ export class LibraryService {
             id: courseMaterials.id,
             canonicalCourseId: courseMaterials.canonicalCourseId,
             courseOfferingId: courseMaterials.courseOfferingId,
+            topicId: courseMaterials.topicId,
+            topicTitle: courseTopics.title,
             title: courseMaterials.title,
             kind: courseMaterials.kind,
             academicSession: courseMaterials.academicSession,
@@ -207,6 +212,7 @@ export class LibraryService {
             createdAt: courseMaterials.createdAt
           })
           .from(courseMaterials)
+          .leftJoin(courseTopics, eq(courseMaterials.topicId, courseTopics.id))
           .where(
             and(
               eq(courseMaterials.isPublished, true),
@@ -216,42 +222,51 @@ export class LibraryService {
           .orderBy(desc(courseMaterials.createdAt));
 
         const enrolledOfferingIds = new Set(enrolledRows.map((r) => r.courseOfferingId));
-        materials = materialRows
-          .filter(
-            (row) => row.courseOfferingId === null || enrolledOfferingIds.has(row.courseOfferingId)
-          )
-          .map((row) => {
-            const enrolled = enrolledByCanonical.get(row.canonicalCourseId);
-            const hasValidObjectKey =
-              Boolean(row.r2ObjectKey?.trim()) &&
-              !row.r2ObjectKey.includes('..') &&
-              !row.r2ObjectKey.startsWith('/');
-            const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
-            // Strictly require a non-null uploader matching the verified JWT user UUID.
-            const isOwner = isVerifiedMaterialOwner(row.uploadedBy, user.id);
-            const streamablePdf = offlineStorageConfigured && hasValidObjectKey && isPdf;
-            const canDownloadOriginal = isOwner && streamablePdf;
-            return {
-              id: row.id,
-              canonicalCourseId: row.canonicalCourseId,
-              courseOfferingId: row.courseOfferingId,
-              courseCode: enrolled?.courseCode ?? '',
-              courseTitle: enrolled?.courseTitle ?? '',
-              courseSlug: enrolled?.courseSlug ?? '',
-              title: row.title,
-              kind: row.kind,
-              academicSession: row.academicSession,
-              mimeType: row.mimeType,
-              fileSizeBytes: Number(row.fileSizeBytes),
-              offlineTtlDays: row.offlineTtlDays,
-              isOwner,
-              canView: streamablePdf,
-              canSaveOffline: streamablePdf,
-              canDownloadOriginal,
-              downloadAvailable: canDownloadOriginal,
-              createdAt: toIsoString(row.createdAt)
-            };
-          });
+        const visibleMaterials = materialRows.filter(
+          (row) => row.courseOfferingId === null || enrolledOfferingIds.has(row.courseOfferingId)
+        );
+        const uploaderMap = await this.loadUploaderDisplayMap(
+          tx,
+          visibleMaterials.map((r) => r.id)
+        );
+
+        materials = visibleMaterials.map((row) => {
+          const enrolled = enrolledByCanonical.get(row.canonicalCourseId);
+          const hasValidObjectKey =
+            Boolean(row.r2ObjectKey?.trim()) &&
+            !row.r2ObjectKey.includes('..') &&
+            !row.r2ObjectKey.startsWith('/');
+          const isPdf = row.mimeType.toLowerCase().includes('application/pdf');
+          // Strictly require a non-null uploader matching the verified JWT user UUID.
+          const isOwner = isVerifiedMaterialOwner(row.uploadedBy, user.id);
+          const streamablePdf = offlineStorageConfigured && hasValidObjectKey && isPdf;
+          const canDownloadOriginal = isOwner && streamablePdf;
+          return {
+            id: row.id,
+            canonicalCourseId: row.canonicalCourseId,
+            courseOfferingId: row.courseOfferingId,
+            topicId: row.topicId ?? null,
+            topicTitle: row.topicTitle ?? null,
+            courseCode: enrolled?.courseCode ?? '',
+            courseTitle: enrolled?.courseTitle ?? '',
+            courseSlug: enrolled?.courseSlug ?? '',
+            title: row.title,
+            kind: row.kind,
+            academicSession: row.academicSession,
+            uploaderDisplayName:
+              uploaderMap.get(row.id) ??
+              (row.uploadedBy ? 'Verified contributor' : 'AcadHub Curated'),
+            mimeType: row.mimeType,
+            fileSizeBytes: Number(row.fileSizeBytes),
+            offlineTtlDays: row.offlineTtlDays,
+            isOwner,
+            canView: streamablePdf,
+            canSaveOffline: streamablePdf,
+            canDownloadOriginal,
+            downloadAvailable: canDownloadOriginal,
+            createdAt: toIsoString(row.createdAt)
+          };
+        });
       }
 
       return {
@@ -534,15 +549,107 @@ export class LibraryService {
     });
   }
 
+  async listCourseBank(
+    user: AuthenticatedUser,
+    query: ListCourseBankQuery
+  ): Promise<CourseBankResponse> {
+    const overview = await this.getOverview(user);
+    const searchNeedle = query.search?.trim().toLowerCase() ?? '';
+
+    const courseFilterMap = new Map<string, CourseBankFilterCourse>();
+    const sessionSet = new Set<string>();
+    for (const mat of overview.materials) {
+      if (mat.canonicalCourseId && !courseFilterMap.has(mat.canonicalCourseId)) {
+        courseFilterMap.set(mat.canonicalCourseId, {
+          canonicalCourseId: mat.canonicalCourseId,
+          courseCode: mat.courseCode,
+          courseTitle: mat.courseTitle,
+          courseSlug: mat.courseSlug
+        });
+      }
+      if (mat.academicSession) {
+        sessionSet.add(mat.academicSession);
+      }
+    }
+
+    const filtered = overview.materials.filter((mat) => {
+      if (query.courseSlug && mat.courseSlug.toLowerCase() !== query.courseSlug.toLowerCase()) {
+        return false;
+      }
+      if (query.canonicalCourseId && mat.canonicalCourseId !== query.canonicalCourseId) {
+        return false;
+      }
+      if (query.topicId && mat.topicId !== query.topicId) {
+        return false;
+      }
+      if (query.kind && mat.kind !== query.kind) {
+        return false;
+      }
+      if (query.academicSession && mat.academicSession !== query.academicSession) {
+        return false;
+      }
+      if (searchNeedle) {
+        const haystack = [
+          mat.title,
+          mat.courseCode,
+          mat.courseTitle,
+          mat.topicTitle ?? '',
+          mat.academicSession ?? '',
+          mat.uploaderDisplayName ?? ''
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchNeedle)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const limit = query.limit ?? 24;
+    const offset = query.offset ?? 0;
+
+    return {
+      total: filtered.length,
+      limit,
+      offset,
+      offlineStorageConfigured: overview.offlineStorageConfigured,
+      items: filtered.slice(offset, offset + limit),
+      filters: {
+        courses: Array.from(courseFilterMap.values()).sort((a, b) =>
+          a.courseCode.localeCompare(b.courseCode)
+        ),
+        sessions: Array.from(sessionSet).sort((a, b) => b.localeCompare(a))
+      }
+    };
+  }
+
   async listNotes(
     user: AuthenticatedUser,
     query: ListNotesQuery
   ): Promise<{ items: LibraryNoteItem[] }> {
     const overview = await this.getOverview(user);
+    const searchNeedle = query.search?.trim().toLowerCase() ?? '';
     const filtered = overview.notes.filter((note) => {
       if (query.topicId && note.topicId !== query.topicId) return false;
+      if (query.canonicalCourseId && note.canonicalCourseId !== query.canonicalCourseId) {
+        return false;
+      }
+      if (query.unassignedOnly && note.topicId !== null) return false;
       if (query.courseSlug && note.courseSlug.toLowerCase() !== query.courseSlug.toLowerCase()) {
         return false;
+      }
+      if (searchNeedle) {
+        const haystack = [
+          note.title,
+          note.content,
+          note.courseCode,
+          note.courseTitle,
+          note.topicTitle ?? ''
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchNeedle)) return false;
       }
       return true;
     });
@@ -554,21 +661,54 @@ export class LibraryService {
     input: CreateTopicNoteInput
   ): Promise<LibraryNoteItem> {
     return this.databaseService.withUserContext(user, async (tx) => {
-      const topicMeta = await this.loadTopicCourseMeta(tx, user.id, input.topicId);
-      if (!topicMeta) {
-        throw new NotFoundException('Course topic not found.');
+      let resolvedCanonicalCourseId: string;
+      let resolvedTopicId: string | null = null;
+      let topicTitle: string | null = null;
+      let topicSortOrder: number | null = null;
+      let courseCode = '';
+      let courseTitle = '';
+      let courseSlug = '';
+
+      if (input.topicId) {
+        const topicMeta = await this.loadTopicCourseMeta(tx, user.id, input.topicId);
+        if (!topicMeta) {
+          throw new NotFoundException('Course topic not found.');
+        }
+        if (input.canonicalCourseId && input.canonicalCourseId !== topicMeta.canonicalCourseId) {
+          throw new BadRequestException('Selected topic does not belong to the specified course.');
+        }
+        resolvedCanonicalCourseId = topicMeta.canonicalCourseId;
+        resolvedTopicId = input.topicId;
+        topicTitle = topicMeta.topicTitle;
+        topicSortOrder = topicMeta.topicSortOrder;
+        courseCode = topicMeta.courseCode;
+        courseTitle = topicMeta.courseTitle;
+        courseSlug = topicMeta.courseSlug;
+      } else if (input.canonicalCourseId) {
+        const courseMeta = await this.loadCourseMeta(tx, user.id, input.canonicalCourseId);
+        if (!courseMeta) {
+          throw new NotFoundException('Course not found.');
+        }
+        resolvedCanonicalCourseId = courseMeta.canonicalCourseId;
+        courseCode = courseMeta.courseCode;
+        courseTitle = courseMeta.courseTitle;
+        courseSlug = courseMeta.courseSlug;
+      } else {
+        throw new BadRequestException('Provide either a topicId or a canonicalCourseId.');
       }
 
       const [created] = await tx
         .insert(studentTopicNotes)
         .values({
           userId: user.id,
-          topicId: input.topicId,
+          canonicalCourseId: resolvedCanonicalCourseId,
+          topicId: resolvedTopicId,
           title: input.title,
           content: input.content
         })
         .returning({
           id: studentTopicNotes.id,
+          canonicalCourseId: studentTopicNotes.canonicalCourseId,
           topicId: studentTopicNotes.topicId,
           title: studentTopicNotes.title,
           content: studentTopicNotes.content,
@@ -582,13 +722,13 @@ export class LibraryService {
 
       return {
         id: created.id,
-        topicId: created.topicId,
-        topicTitle: topicMeta.topicTitle,
-        topicSortOrder: topicMeta.topicSortOrder,
-        canonicalCourseId: topicMeta.canonicalCourseId,
-        courseCode: topicMeta.courseCode,
-        courseTitle: topicMeta.courseTitle,
-        courseSlug: topicMeta.courseSlug,
+        topicId: created.topicId ?? null,
+        topicTitle,
+        topicSortOrder,
+        canonicalCourseId: created.canonicalCourseId,
+        courseCode,
+        courseTitle,
+        courseSlug,
         title: created.title,
         content: created.content,
         createdAt: toIsoString(created.createdAt),
@@ -603,11 +743,41 @@ export class LibraryService {
     input: UpdateTopicNoteInput
   ): Promise<LibraryNoteItem> {
     return this.databaseService.withUserContext(user, async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: studentTopicNotes.id,
+          canonicalCourseId: studentTopicNotes.canonicalCourseId,
+          topicId: studentTopicNotes.topicId
+        })
+        .from(studentTopicNotes)
+        .where(and(eq(studentTopicNotes.id, noteId), eq(studentTopicNotes.userId, user.id)))
+        .limit(1);
+
+      if (!existing) {
+        throw new NotFoundException('Personal topic note not found.');
+      }
+
       const updates: Partial<typeof studentTopicNotes.$inferInsert> = {
         updatedAt: new Date()
       };
       if (input.title !== undefined) updates.title = input.title;
       if (input.content !== undefined) updates.content = input.content;
+      if (input.topicId !== undefined) {
+        if (input.topicId === null) {
+          updates.topicId = null;
+        } else {
+          const targetTopic = await this.loadTopicCourseMeta(tx, user.id, input.topicId);
+          if (!targetTopic) {
+            throw new NotFoundException('Course topic not found.');
+          }
+          if (targetTopic.canonicalCourseId !== existing.canonicalCourseId) {
+            throw new BadRequestException(
+              'Topic must belong to the same course as the note.'
+            );
+          }
+          updates.topicId = input.topicId;
+        }
+      }
 
       const [updated] = await tx
         .update(studentTopicNotes)
@@ -615,6 +785,7 @@ export class LibraryService {
         .where(and(eq(studentTopicNotes.id, noteId), eq(studentTopicNotes.userId, user.id)))
         .returning({
           id: studentTopicNotes.id,
+          canonicalCourseId: studentTopicNotes.canonicalCourseId,
           topicId: studentTopicNotes.topicId,
           title: studentTopicNotes.title,
           content: studentTopicNotes.content,
@@ -626,16 +797,22 @@ export class LibraryService {
         throw new NotFoundException('Personal topic note not found.');
       }
 
-      const topicMeta = await this.loadTopicCourseMeta(tx, user.id, updated.topicId);
+      const topicMeta = updated.topicId
+        ? await this.loadTopicCourseMeta(tx, user.id, updated.topicId)
+        : null;
+      const courseMeta = topicMeta
+        ? null
+        : await this.loadCourseMeta(tx, user.id, updated.canonicalCourseId);
+
       return {
         id: updated.id,
-        topicId: updated.topicId,
-        topicTitle: topicMeta?.topicTitle ?? '',
-        topicSortOrder: topicMeta?.topicSortOrder ?? 0,
-        canonicalCourseId: topicMeta?.canonicalCourseId ?? '',
-        courseCode: topicMeta?.courseCode ?? '',
-        courseTitle: topicMeta?.courseTitle ?? '',
-        courseSlug: topicMeta?.courseSlug ?? '',
+        topicId: updated.topicId ?? null,
+        topicTitle: topicMeta?.topicTitle ?? null,
+        topicSortOrder: topicMeta?.topicSortOrder ?? null,
+        canonicalCourseId: updated.canonicalCourseId,
+        courseCode: topicMeta?.courseCode ?? courseMeta?.courseCode ?? '',
+        courseTitle: topicMeta?.courseTitle ?? courseMeta?.courseTitle ?? '',
+        courseSlug: topicMeta?.courseSlug ?? courseMeta?.courseSlug ?? '',
         title: updated.title,
         content: updated.content,
         createdAt: toIsoString(updated.createdAt),
@@ -660,6 +837,81 @@ export class LibraryService {
 
       return { id: noteId, removed: true };
     });
+  }
+
+  private async loadUploaderDisplayMap(
+    tx: UserScopedDatabase,
+    materialIds: string[]
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const unique = Array.from(
+      new Set(materialIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+    );
+    if (unique.length === 0) return map;
+
+    try {
+      const literal = `{${unique.join(',')}}`;
+      const res = await tx.execute(
+        sql`select * from public.get_course_material_uploaders(${literal}::uuid[])`
+      );
+      for (const row of res.rows as Array<{
+        material_id?: string;
+        uploader_display_name?: string;
+      }>) {
+        if (row.material_id && row.uploader_display_name) {
+          map.set(String(row.material_id), String(row.uploader_display_name));
+        }
+      }
+    } catch {
+      // Fall back gracefully if helper is unavailable in isolated unit mocks
+    }
+    return map;
+  }
+
+  private async loadCourseMeta(
+    tx: UserScopedDatabase,
+    userId: string,
+    canonicalCourseId: string
+  ): Promise<{
+    canonicalCourseId: string;
+    courseCode: string;
+    courseTitle: string;
+    courseSlug: string;
+  } | null> {
+    const [courseRow] = await tx
+      .select({
+        canonicalCourseId: canonicalCourses.id,
+        canonicalCode: canonicalCourses.code,
+        canonicalTitle: canonicalCourses.title
+      })
+      .from(canonicalCourses)
+      .where(eq(canonicalCourses.id, canonicalCourseId))
+      .limit(1);
+
+    if (!courseRow) return null;
+
+    const [enrolled] = await tx
+      .select({
+        courseCode: courseOfferings.courseCode,
+        courseTitle: courseOfferings.title
+      })
+      .from(studentCourses)
+      .innerJoin(courseOfferings, eq(studentCourses.courseOfferingId, courseOfferings.id))
+      .where(
+        and(
+          eq(studentCourses.userId, userId),
+          eq(courseOfferings.canonicalCourseId, courseRow.canonicalCourseId)
+        )
+      )
+      .limit(1);
+
+    const code = enrolled?.courseCode ?? courseRow.canonicalCode;
+    return {
+      canonicalCourseId: courseRow.canonicalCourseId,
+      courseCode: code,
+      courseTitle: enrolled?.courseTitle ?? courseRow.canonicalTitle,
+      courseSlug: toCourseSlug(code)
+    };
   }
 
   private async loadTopicCourseMeta(

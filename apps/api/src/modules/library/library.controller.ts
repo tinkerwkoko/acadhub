@@ -45,11 +45,13 @@ import {
   LibraryOverviewResponseDto,
   ListLibraryNotesResponseDto,
   libraryMaterialIdParamSchema,
+  listCourseBankQuerySchema,
   listNotesQuerySchema,
   libraryNoteIdParamSchema,
   libraryTopicIdParamSchema,
   UpdateTopicNoteRequestDto,
   updateTopicNoteSchema,
+  type CourseBankResponse,
   type CreateBookmarkInput,
   type CreateTopicNoteInput,
   type DeleteLibraryItemResponse,
@@ -57,6 +59,7 @@ import {
   type LibraryMaterialAccessResponse,
   type LibraryNoteItem,
   type LibraryOverviewResponse,
+  type ListCourseBankQuery,
   type ListNotesQuery,
   type UpdateTopicNoteInput
 } from './library.types';
@@ -78,6 +81,30 @@ export class LibraryController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
   getOverview(@CurrentUser() user: AuthenticatedUser): Promise<LibraryOverviewResponse> {
     return this.libraryService.getOverview(user);
+  }
+
+  @Get('bank')
+  @ApiOperation({
+    summary: 'Search and filter the Shared Course Bank for enrolled courses',
+    description:
+      'Returns published, moderated course materials scoped strictly to the authenticated student enrolled courses with course, topic, session, and keyword filters. Never exposes private Course Pod files or direct original downloads to non-owners.'
+  })
+  @ApiQuery({ name: 'courseSlug', required: false, type: String })
+  @ApiQuery({ name: 'canonicalCourseId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'topicId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'kind', required: false, enum: ['past_question', 'lecture_note', 'handout', 'media'] })
+  @ApiQuery({ name: 'academicSession', required: false, type: String })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'offset', required: false, type: Number })
+  @ApiOkResponse({ description: 'Filtered Shared Course Bank materials.' })
+  @ApiBadRequestResponse({ description: 'Invalid filter query.', type: ApiErrorResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
+  listCourseBank(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(listCourseBankQuerySchema)) query: ListCourseBankQuery
+  ): Promise<CourseBankResponse> {
+    return this.libraryService.listCourseBank(user, query);
   }
 
   @Get('materials/:materialId/view')
@@ -224,11 +251,14 @@ export class LibraryController {
 
   @Get('notes')
   @ApiOperation({
-    summary: 'List private personal topic notes for the authenticated student'
+    summary: 'List private personal course and topic notes for the authenticated student'
   })
   @ApiQuery({ name: 'topicId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'canonicalCourseId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'courseSlug', required: false, type: String })
-  @ApiOkResponse({ description: 'Personal topic notes.', type: ListLibraryNotesResponseDto })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'unassignedOnly', required: false, type: Boolean })
+  @ApiOkResponse({ description: 'Personal course and topic notes.', type: ListLibraryNotesResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid filter query.', type: ApiErrorResponseDto })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT.', type: ApiErrorResponseDto })
   listNotes(

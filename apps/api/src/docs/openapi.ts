@@ -43,6 +43,10 @@ export function createOpenApiDocument(app: NestFastifyApplication): OpenAPIObjec
       'Matching',
       'Authenticated 1-to-1 Study Partner discovery, request lifecycle, blocks, and private Partner DMs'
     )
+    .addTag(
+      'Quizzes',
+      'Authenticated MCQ practice quizzes, server-scored attempts, post-submission explanations, and progress tracking'
+    )
     .addBearerAuth(
       {
         type: 'http',
