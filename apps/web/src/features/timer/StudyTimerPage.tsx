@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StudyTimerSkeleton } from '../../components/Skeletons';
 import { StudyTimePicker } from '../../components/StudyTimePicker';
 import { useSession } from '../../context/SessionContext';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 import {
   apiClient,
   isApiConfigured,
@@ -133,6 +134,10 @@ export function StudyTimerPage() {
   } = useSession();
 
   const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    trackAnalyticsEvent('study_timer_opened', { surface: 'study_timer_page' });
+  }, []);
   const initialView: WorkspaceViewMode =
     searchParams.get('mode') === 'stopwatch' ? 'stopwatch' : 'scheduled';
 

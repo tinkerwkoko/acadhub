@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { ArrowRight, ArrowUpRight, CheckCircle2, Plus, X } from 'lucide-react';
 import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { useSession } from '../../context/SessionContext';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 import { StudyPartnersSection } from '../matching/StudyPartnersSection';
 import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
@@ -39,6 +40,11 @@ export function PodsPartnersPage() {
   const [tab, setTab] = useState<'mine' | 'discover'>(
     searchParams.get('tab') === 'discover' ? 'discover' : 'mine'
   );
+
+  useEffect(() => {
+    trackAnalyticsEvent('pod_discovered', { surface: 'pods_partners_page' });
+    trackAnalyticsEvent('matching_page_opened', { surface: 'pods_partners_page' });
+  }, []);
 
   const handleSwitchTab = useCallback(
     (nextTab: 'mine' | 'discover') => {

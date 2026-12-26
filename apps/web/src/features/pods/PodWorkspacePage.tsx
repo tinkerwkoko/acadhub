@@ -36,6 +36,7 @@ import {
 import { PodFileViewerModal } from '../../components/PodFileViewerModal';
 import { PodWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
 import {
   ApiClientError,
   apiClient,
@@ -151,6 +152,12 @@ export function PodWorkspacePage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { isAuthenticated, authLoading, profile, refreshPods, showToast } = useSession();
+
+  useEffect(() => {
+    if (podId) {
+      trackAnalyticsEvent('pod_opened', { surface: 'pod_workspace' });
+    }
+  }, [podId]);
 
   const returnState = location.state as { fromTab?: 'mine' | 'discover' } | null;
   const backPath =

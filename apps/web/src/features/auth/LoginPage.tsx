@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { trackVisitorEvent } from '../../lib/analyticsClient';
 import { apiClient, isApiConfigured } from '../../lib/apiClient';
 import {
   resolvePostAuthDestination,
@@ -38,6 +39,10 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    trackVisitorEvent('login_page_view', '/auth/login');
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

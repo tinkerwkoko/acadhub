@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LifeBuoy } from 'lucide-react';
+import { LifeBuoy, Plus } from 'lucide-react';
 import { adminApi } from '../lib/adminApi';
+import { useAdminAuth } from '../context/AdminAuthContext';
 
 export function SupportPage() {
+  const { can } = useAdminAuth();
   const [tab, setTab] = useState<'tickets' | 'announcements' | 'notifications'>('tickets');
   const [tickets, setTickets] = useState<Array<Record<string, unknown>>>([]);
   const [announcements, setAnnouncements] = useState<Array<Record<string, unknown>>>([]);
@@ -10,6 +12,9 @@ export function SupportPage() {
   const [loading, setLoading] = useState(true);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [category, setCategory] = useState('account');
+  const [priority, setPriority] = useState('normal');
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,12 +36,23 @@ export function SupportPage() {
     void load();
   }, [load]);
 
+  const handleCreateTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subject || !body) return;
+    await adminApi.createSupportTicket({ category, subject, priority, body });
+    setSubject('');
+    setBody('');
+    setFeedback('Support ticket created.');
+    await load();
+  };
+
   const handleCreateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject || !body) return;
     await adminApi.createAnnouncement({ title: subject, body, targetScope: 'platform', severity: 'info', status: 'draft' });
     setSubject('');
     setBody('');
+    setFeedback('Announcement draft saved.');
     await load();
   };
 
@@ -49,12 +65,17 @@ export function SupportPage() {
         </h1>
       </div>
 
+      {feedback ? <div className="admin-card p-3 text-xs text-emerald-800 bg-emerald-50">{feedback}</div> : null}
+
       <div className="flex gap-2">
         {(['tickets', 'announcements', 'notifications'] as const).map((t) => (
           <button
             key={t}
             type="button"
-            onClick={() => setTab(t)}
+            onClick={() => {
+              setTab(t);
+              setFeedback(null);
+            }}
             className={`px-4 py-2 rounded-full text-xs font-semibold capitalize cursor-pointer ${
               tab === t ? 'bg-[#7A1E2C] text-white' : 'bg-[#EFE9DF] text-[#57534E]'
             }`}
@@ -65,27 +86,59 @@ export function SupportPage() {
       </div>
 
       {loading ? <p className="text-sm text-[#57534E]">Loading...</p> : tab === 'tickets' ? (
-        <div className="admin-card p-5">
-          <h2 className="font-serif text-lg font-bold mb-3">Support Tickets ({tickets.length})</h2>
-          {tickets.length === 0 ? <p className="text-xs text-[#78716C]">No support tickets open.</p> : (
-            <ul className="divide-y divide-[#E4DDD2] text-xs">
-              {tickets.map((t) => (
-                <li key={String(t.id)} className="py-2 flex justify-between">
-                  <span><strong>{String(t.ticket_number)}</strong> — {String(t.subject)}</span>
-                  <span className="text-[#78716C]">{String(t.priority)} · {String(t.status)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="space-y-4">
+          {can('support.manage') ? (
+            <form onSubmit={handleCreateTicket} className="admin-card p-5 space-y-3">
+              <h2 className="font-serif text-lg font-bold">Open Support Ticket</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className="px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl bg-white">
+                  <option value="account">Account</option>
+                  <option value="catalogue">Catalogue</option>
+                  <option value="materials">Materials</option>
+                  <option value="pods">Course Pods</option>
+                  <option value="matching">Matching</option>
+                  <option value="billing">Billing</option>
+                  <option value="bug">Bug</option>
+                  <option value="privacy">Privacy</option>
+                </select>
+                <select value={priority} onChange={(e) => setPriority(e.target.value)} className="px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl bg-white">
+                  <option value="low">Low</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+                <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
+              </div>
+              <textarea required value={body} onChange={(e) => setBody(e.target.value)} placeholder="Ticket details..." rows={2} className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
+              <button type="submit" className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#7A1E2C] text-white text-xs font-semibold cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> Create Ticket
+              </button>
+            </form>
+          ) : null}
+          <div className="admin-card p-5">
+            <h2 className="font-serif text-lg font-bold mb-3">Support Tickets ({tickets.length})</h2>
+            {tickets.length === 0 ? <p className="text-xs text-[#78716C]">No support tickets open.</p> : (
+              <ul className="divide-y divide-[#E4DDD2] text-xs">
+                {tickets.map((t) => (
+                  <li key={String(t.id)} className="py-2 flex justify-between">
+                    <span><strong>{String(t.ticket_number)}</strong> — {String(t.subject)}</span>
+                    <span className="text-[#78716C]">{String(t.priority)} · {String(t.status)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       ) : tab === 'announcements' ? (
         <div className="space-y-4">
-          <form onSubmit={handleCreateAnnouncement} className="admin-card p-5 space-y-3">
-            <h2 className="font-serif text-lg font-bold">Draft Announcement</h2>
-            <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Title" className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
-            <textarea required value={body} onChange={(e) => setBody(e.target.value)} placeholder="Announcement message..." className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" rows={3} />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#7A1E2C] text-white text-xs font-semibold cursor-pointer">Save Draft</button>
-          </form>
+          {can('announcements.manage') ? (
+            <form onSubmit={handleCreateAnnouncement} className="admin-card p-5 space-y-3">
+              <h2 className="font-serif text-lg font-bold">Draft Announcement</h2>
+              <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Title" className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
+              <textarea required value={body} onChange={(e) => setBody(e.target.value)} placeholder="Announcement message..." className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" rows={3} />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#7A1E2C] text-white text-xs font-semibold cursor-pointer">Save Draft</button>
+            </form>
+          ) : null}
           <div className="admin-card p-5">
             {announcements.length === 0 ? <p className="text-xs text-[#78716C]">No announcements yet.</p> : (
               <ul className="divide-y divide-[#E4DDD2] text-xs">

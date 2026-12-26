@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   evaluatePasswordStrength,
@@ -10,6 +10,7 @@ import {
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { useSession } from '../../context/SessionContext';
+import { trackAnalyticsEvent, trackVisitorEvent } from '../../lib/analyticsClient';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
 import { supabase } from '../../lib/supabase';
 
@@ -32,6 +33,11 @@ export function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [unverifiedNotice, setUnverifiedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    trackVisitorEvent('signup_page_view', '/auth/signup');
+    trackAnalyticsEvent('registration_started', { surface: 'signup_page' });
+  }, []);
 
   const goVerifyUnconfirmed = async () => {
     if (submitting) return;
