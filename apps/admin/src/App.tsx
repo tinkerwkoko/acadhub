@@ -4,15 +4,27 @@ import { AdminAuthProvider, useAdminAuth } from './context/AdminAuthContext';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { BillingPage } from './pages/BillingPage';
+import { CalendarPage } from './pages/CalendarPage';
 import { CataloguePage } from './pages/CataloguePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FeaturesPage } from './pages/FeaturesPage';
+import { FilesRegistryPage } from './pages/FilesRegistryPage';
+import { FinancePage } from './pages/FinancePage';
 import { FunnelsPage } from './pages/FunnelsPage';
+import { GovernancePage } from './pages/GovernancePage';
+import { GrowthPage } from './pages/GrowthPage';
+import { InfrastructurePage } from './pages/InfrastructurePage';
+import { LearningAdminPage } from './pages/LearningAdminPage';
 import { LoginPage } from './pages/LoginPage';
+import { MatchingAdminPage } from './pages/MatchingAdminPage';
 import { ModerationPage } from './pages/ModerationPage';
 import { OperationsPage } from './pages/OperationsPage';
+import { PodsAdminPage } from './pages/PodsAdminPage';
 import { RetentionPage } from './pages/RetentionPage';
 import { RolesPage } from './pages/RolesPage';
+import { Student360Page } from './pages/Student360Page';
+import { SupportPage } from './pages/SupportPage';
+import { UsersDirectoryPage } from './pages/UsersDirectoryPage';
 
 function AdminRoutes() {
   const { status, can } = useAdminAuth();
@@ -56,11 +68,37 @@ function AdminRoutes() {
             <Route path="analytics/features" element={<FeaturesPage />} />
           </>
         ) : null}
-        {can('catalogue.read') ? <Route path="catalogue" element={<CataloguePage />} /> : null}
+        {can('catalogue.read') ? (
+          <>
+            <Route path="catalogue" element={<CataloguePage />} />
+            <Route path="calendar" element={<CalendarPage />} />
+          </>
+        ) : null}
+        {can('pods.read') ? <Route path="pods" element={<PodsAdminPage />} /> : null}
+        {can('analytics.read') ? (
+          <>
+            <Route path="learning" element={<LearningAdminPage />} />
+            <Route path="growth" element={<GrowthPage />} />
+          </>
+        ) : null}
+        {can('matching.read') ? <Route path="matching" element={<MatchingAdminPage />} /> : null}
         {can('moderation.read') ? <Route path="moderation" element={<ModerationPage />} /> : null}
-        {can('accounts.read') ? <Route path="accounts" element={<AccountsPage />} /> : null}
+        {can('accounts.read') ? (
+          <>
+            <Route path="users" element={<UsersDirectoryPage />} />
+            <Route path="users/:userId" element={<Student360Page />} />
+            <Route path="accounts" element={<AccountsPage />} />
+          </>
+        ) : null}
+        {can('finance.read') ? <Route path="finance" element={<FinancePage />} /> : null}
         {can('subscriptions.read') ? <Route path="billing" element={<BillingPage />} /> : null}
+        {can('infrastructure.read') ? <Route path="infrastructure" element={<InfrastructurePage />} /> : null}
+        {can('support.read') ? <Route path="support" element={<SupportPage />} /> : null}
+        {can('files.read') ? <Route path="files" element={<FilesRegistryPage />} /> : null}
         {can('operations.read') ? <Route path="operations" element={<OperationsPage />} /> : null}
+        {(can('system.config') || can('privacy.manage') || can('analytics.read')) ? (
+          <Route path="governance" element={<GovernancePage />} />
+        ) : null}
         {can('audit.read') ? <Route path="audit-logs" element={<AuditLogsPage />} /> : null}
         {can('roles.manage') ? <Route path="roles" element={<RolesPage />} /> : null}
         <Route path="*" element={<Navigate to="/" replace />} />

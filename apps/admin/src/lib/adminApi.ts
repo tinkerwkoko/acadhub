@@ -584,6 +584,241 @@ export function createAdminApiClient(deps: {
       }>;
     }> {
       return request('/api/v1/admin/billing');
+    },
+
+    // --- Complete Platform Management & Intelligence ---
+
+    getMetricDictionary(): Promise<{
+      minAnalyticsCohortSize: number;
+      metrics: Array<{
+        key: string;
+        name: string;
+        category: string;
+        formula: string;
+        dataSource: string;
+        window: string;
+        unit: string;
+        valueKind: string;
+        exclusions: string;
+        requiredPermission: string;
+      }>;
+    }> {
+      return request('/api/v1/admin/metrics/dictionary');
+    },
+
+    listUsers(params?: {
+      search?: string;
+      status?: string;
+      isTest?: string;
+      limit?: number;
+      offset?: number;
+    }): Promise<{ users: Array<Record<string, unknown>>; limit: number; offset: number }> {
+      return request('/api/v1/admin/users', { query: params });
+    },
+
+    getStudent360(userId: string): Promise<Record<string, unknown>> {
+      return request(`/api/v1/admin/users/${encodeURIComponent(userId)}`);
+    },
+
+    setUserTestFlag(userId: string, isTestAccount: boolean, reason: string) {
+      return request(`/api/v1/admin/users/${encodeURIComponent(userId)}/test-flag`, {
+        method: 'PATCH',
+        body: { isTestAccount, reason },
+        reauthConfirmed: true
+      });
+    },
+
+    listCalendar(): Promise<{ events: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/calendar');
+    },
+
+    createCalendarEvent(body: {
+      academicSession: string;
+      semester?: string | null;
+      eventType: string;
+      title: string;
+      description?: string | null;
+      startsOn: string;
+      endsOn?: string | null;
+      status: string;
+      sourceNote?: string | null;
+    }) {
+      return request('/api/v1/admin/calendar', { method: 'POST', body });
+    },
+
+    updateCalendarStatus(eventId: string, status: 'draft' | 'published' | 'archived') {
+      return request(`/api/v1/admin/calendar/${encodeURIComponent(eventId)}/status`, {
+        method: 'PATCH',
+        body: { status }
+      });
+    },
+
+    listPods(): Promise<{ pods: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/pods');
+    },
+
+    setPodStatus(podId: string, status: 'active' | 'archived' | 'closed', reason: string) {
+      return request(`/api/v1/admin/pods/${encodeURIComponent(podId)}/status`, {
+        method: 'PATCH',
+        body: { status, reason },
+        reauthConfirmed: true
+      });
+    },
+
+    getLearningOverview(): Promise<Record<string, unknown>> {
+      return request('/api/v1/admin/learning/overview');
+    },
+
+    getMatchingOverview(): Promise<Record<string, unknown>> {
+      return request('/api/v1/admin/matching/overview');
+    },
+
+    getFinanceOverview(): Promise<{
+      environment: string;
+      liveCollectionEnabled: boolean;
+      providerStatus: {
+        sandboxAdapterReady: boolean;
+        liveProviderConfigured: boolean;
+        webhookSecretConfigured: boolean;
+      };
+      summary: Record<string, number | string | null>;
+    }> {
+      return request('/api/v1/admin/finance/overview');
+    },
+
+    listFinanceTransactions(): Promise<{ transactions: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/finance/transactions');
+    },
+
+    listDisputesAndRefunds(): Promise<{
+      refunds: Array<Record<string, unknown>>;
+      disputes: Array<Record<string, unknown>>;
+      webhooks: Array<Record<string, unknown>>;
+    }> {
+      return request('/api/v1/admin/finance/disputes-refunds');
+    },
+
+    getGrowthOverview(): Promise<Record<string, unknown>> {
+      return request('/api/v1/admin/growth/overview');
+    },
+
+    createCampaign(body: {
+      campaignCode: string;
+      name: string;
+      channel: string;
+      utmSource?: string | null;
+      utmMedium?: string | null;
+      utmCampaign?: string | null;
+    }) {
+      return request('/api/v1/admin/growth/campaigns', { method: 'POST', body });
+    },
+
+    getInfrastructure(): Promise<Record<string, unknown>> {
+      return request('/api/v1/admin/infrastructure');
+    },
+
+    collectInfrastructure() {
+      return request('/api/v1/admin/infrastructure/collect', { method: 'POST' });
+    },
+
+    updateAlertStatus(alertId: string, status: 'acknowledged' | 'resolved', notes?: string) {
+      return request(`/api/v1/admin/alerts/${encodeURIComponent(alertId)}`, {
+        method: 'PATCH',
+        body: { status, notes }
+      });
+    },
+
+    listSupportTickets(): Promise<{ tickets: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/support/tickets');
+    },
+
+    createSupportTicket(body: {
+      category: string;
+      subject: string;
+      priority: string;
+      body: string;
+    }) {
+      return request('/api/v1/admin/support/tickets', { method: 'POST', body });
+    },
+
+    listAnnouncements(): Promise<{ announcements: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/announcements');
+    },
+
+    createAnnouncement(body: {
+      title: string;
+      body: string;
+      targetScope: string;
+      severity: string;
+      status: string;
+    }) {
+      return request('/api/v1/admin/announcements', { method: 'POST', body });
+    },
+
+    listNotifications(): Promise<{
+      templates: Array<Record<string, unknown>>;
+      logs: Array<Record<string, unknown>>;
+    }> {
+      return request('/api/v1/admin/notifications');
+    },
+
+    listUnifiedFiles(): Promise<{
+      courseMaterials: Array<Record<string, unknown>>;
+      contributions: Array<Record<string, unknown>>;
+      podFiles: Array<Record<string, unknown>>;
+    }> {
+      return request('/api/v1/admin/files');
+    },
+
+    listSettings(): Promise<{
+      environment: string;
+      settings: Array<Record<string, unknown>>;
+      history: Array<Record<string, unknown>>;
+    }> {
+      return request('/api/v1/admin/settings');
+    },
+
+    updateSetting(settingKey: string, valueJson: unknown, reason: string) {
+      return request(`/api/v1/admin/settings/${encodeURIComponent(settingKey)}`, {
+        method: 'PATCH',
+        body: { valueJson, reason },
+        reauthConfirmed: true
+      });
+    },
+
+    listPrivacyRequests(): Promise<{ requests: Array<Record<string, unknown>> }> {
+      return request('/api/v1/admin/privacy/requests');
+    },
+
+    updatePrivacyRequest(
+      requestId: string,
+      status: 'received' | 'in_progress' | 'completed' | 'rejected',
+      resolutionNotes?: string
+    ) {
+      return request(`/api/v1/admin/privacy/requests/${encodeURIComponent(requestId)}`, {
+        method: 'PATCH',
+        body: { status, resolutionNotes },
+        reauthConfirmed: true
+      });
+    },
+
+    async downloadCsvExport(dataset: string): Promise<void> {
+      if (!baseUrl) throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+      const token = await deps.getAccessToken();
+      if (!token) throw new AdminApiError('Sign in required.', 401);
+      const res = await fetchFn(`${baseUrl}/api/v1/admin/exports/${encodeURIComponent(dataset)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new AdminApiError(`Export failed (${res.status})`, res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `acadhub-${dataset}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     }
   };
 }
