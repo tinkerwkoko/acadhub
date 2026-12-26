@@ -5,6 +5,14 @@ export type AcademicSemester = 'first' | 'second';
 export type ProgrammeType = 'full_time' | 'part_time';
 export type StudyStyle = 'quiet' | 'discussion' | 'mixed';
 export type StudyTierApi = 'New' | 'Bronze' | 'Silver' | 'Gold';
+export type CourseSelectionStatus = 'not_started' | 'skipped' | 'confirmed';
+export type CourseFlagSignalType =
+  | 'semester_change'
+  | 'level_change'
+  | 'title_change'
+  | 'code_change'
+  | 'potential_equivalence'
+  | 'missing_course';
 
 export interface AcademicInstitution {
   id: string;
@@ -71,6 +79,9 @@ export interface StudentEnrolledCourse {
   title: string;
   academicLevel: string;
   semester: AcademicSemester;
+  academicSession?: string;
+  verificationStatus?: CourseVerificationStatus;
+  sourceName?: string | null;
   units: number;
 }
 
@@ -90,6 +101,7 @@ export interface StudentProfileApiResponse {
   studyTier: StudyTierApi;
   onboardingCompletedSteps: number;
   onboardingTotalSteps: number;
+  courseSelectionStatus?: CourseSelectionStatus;
   ndpaAnalyticsConsent: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
@@ -114,6 +126,7 @@ export interface UpdateProfileApiPayload {
   ndpaAnalyticsConsent?: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
+  courseSelectionStatus?: 'not_started' | 'skipped';
 }
 
 export interface CompleteOnboardingApiPayload {
@@ -405,6 +418,9 @@ export interface EnrolledCourseWithProgress {
   description: string | null;
   academicLevel: string;
   semester: AcademicSemester;
+  academicSession?: string;
+  verificationStatus?: CourseVerificationStatus;
+  sourceName?: string | null;
   units: number;
   totalTopics: number;
   completedTopics: number;
@@ -525,6 +541,7 @@ export interface LibraryMaterialItem {
   courseSlug: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  semester?: AcademicSemester | null;
   academicSession: string | null;
   uploaderDisplayName?: string | null;
   mimeType: string;
@@ -817,6 +834,7 @@ export interface PodSharedMaterialItem {
   materialId: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  semester?: AcademicSemester | null;
   academicSession: string | null;
   mimeType: string;
   fileSizeBytes: number;
@@ -838,6 +856,7 @@ export interface PodAvailableCourseMaterial {
   id: string;
   title: string;
   kind: 'past_question' | 'lecture_note' | 'handout' | 'media';
+  semester?: AcademicSemester | null;
   academicSession: string | null;
   fileSizeBytes: number;
   downloadAvailable: boolean;
@@ -1778,6 +1797,7 @@ export function createApiClient(deps: ApiClientDeps) {
       topicId?: string;
       kind?: 'past_question' | 'lecture_note' | 'handout' | 'media';
       academicSession?: string;
+      semester?: AcademicSemester;
       search?: string;
       limit?: number;
       offset?: number;
@@ -1791,6 +1811,7 @@ export function createApiClient(deps: ApiClientDeps) {
           canonicalCourseId: params?.canonicalCourseId,
           topicId: params?.topicId,
           kind: params?.kind,
+          semester: params?.semester,
           academicSession: params?.academicSession,
           search: params?.search,
           limit: params?.limit,
@@ -2853,6 +2874,27 @@ export function createApiClient(deps: ApiClientDeps) {
 
     proposeCourse(payload: ProposeCourseApiPayload): Promise<ProposeCourseApiResponse> {
       return request<ProposeCourseApiResponse>('/api/v1/courses/proposals', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    flagCourseIssue(
+      courseOfferingId: string,
+      payload: { signalType: CourseFlagSignalType; note: string }
+    ): Promise<{
+      signalId: string;
+      courseOfferingId: string;
+      signalType: CourseFlagSignalType;
+      createdAt: string;
+    }> {
+      return request<{
+        signalId: string;
+        courseOfferingId: string;
+        signalType: CourseFlagSignalType;
+        createdAt: string;
+      }>(`/api/v1/courses/${encodeURIComponent(courseOfferingId)}/flag`, {
         method: 'POST',
         auth: true,
         body: payload

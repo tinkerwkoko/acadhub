@@ -76,6 +76,7 @@ export function DashboardPage() {
     refreshWorkspaceData,
     refreshEnrolledCourses,
     refreshProfile,
+    updateProfilePreferences,
     syncLiveExams,
     savedFiles,
     completeMatchingOnboarding,
@@ -83,6 +84,7 @@ export function DashboardPage() {
   } = useSession();
 
   const [examModalOpen, setExamModalOpen] = useState(false);
+  const [skippingCourseSelection, setSkippingCourseSelection] = useState(false);
   const [topPartnerSuggestion, setTopPartnerSuggestion] = useState<PartnerSuggestionItem | null>(
     null
   );
@@ -411,6 +413,93 @@ export function DashboardPage() {
           </div>
         ) : null}
 
+        {/* Separate Semester Course-Selection Completion State (distinct from academic profile setup) */}
+        {remaining === 0 && coursesLoaded && enrolledCourses.length === 0 ? (
+          profile.courseSelectionStatus === 'skipped' ? (
+            <div
+              data-testid="dashboard-course-selection-skipped"
+              className="card-float p-4 sm:p-5 border border-stoneWarm/25 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink text-[11px] font-semibold">
+                    Courses skipped for now
+                  </span>
+                  <span className="text-xs text-stoneWarm">Academic profile saved</span>
+                </div>
+                <p className="text-xs text-slateWarm mt-1">
+                  You can use timers, study pods, and settings anytime — confirm your semester courses whenever you&apos;re ready to unlock your Course Bank and topic checklists.
+                </p>
+              </div>
+              <Link
+                to="/app/courses#likely-courses"
+                className="px-4 py-2 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold shrink-0 transition-colors"
+              >
+                Continue Course Selection
+              </Link>
+            </div>
+          ) : (
+            <div
+              data-testid="dashboard-course-selection-incomplete"
+              className="card-float p-5 sm:p-6 border border-wine/35 bg-wineSoft/25 space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-wine text-white text-[11px] font-semibold">
+                      Course selection incomplete
+                    </span>
+                    <span className="text-xs text-slateWarm font-medium">
+                      Academic profile complete · 0 courses confirmed
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-base font-bold text-ink">
+                    Confirm your semester courses to finish setting up your workspace
+                  </h2>
+                  <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+                    Your academic track is saved, but you haven&apos;t confirmed your courses yet. Confirming your First and Second Semester courses unlocks your Course Bank, syllabus progress, practice quizzes, and Course Pods.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <Link
+                  to="/app/courses#likely-courses"
+                  className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold transition-colors"
+                >
+                  Continue Course Selection
+                </Link>
+                <Link
+                  to="/onboarding"
+                  className="px-4 py-2 rounded-full bg-white border border-stoneWarm/25 hover:bg-oatSoft text-ink text-xs font-semibold transition-colors"
+                >
+                  Open Onboarding Courses
+                </Link>
+                <button
+                  type="button"
+                  disabled={skippingCourseSelection}
+                  onClick={async () => {
+                    if (skippingCourseSelection) return;
+                    setSkippingCourseSelection(true);
+                    try {
+                      const res = await updateProfilePreferences({ courseSelectionStatus: 'skipped' });
+                      if (res.ok) {
+                        showToast('Skipped course selection for now — you can confirm courses anytime.');
+                      } else if (res.error) {
+                        showToast(res.error);
+                      }
+                    } finally {
+                      setSkippingCourseSelection(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-full text-slateWarm hover:text-ink hover:bg-white/70 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  {skippingCourseSelection ? 'Saving...' : 'Skip for now'}
+                </button>
+              </div>
+            </div>
+          )
+        ) : null}
+
         {/* Dedicated Upcoming Exams Banner (Africa/Lagos WAT countdowns) */}
         <div
           data-testid="dashboard-upcoming-exams-banner"
@@ -711,20 +800,29 @@ export function DashboardPage() {
             </div>
             {livePods.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {livePods.slice(0, 2).map((pod) => (
+                {livePods.slice(0, 4).map((pod) => (
                   <Link
                     key={pod.id}
-                    to="/app/pods-partners"
-                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors"
+                    to={`/app/pods/${pod.id}`}
+                    data-testid={`dashboard-pod-card-${pod.id}`}
+                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft border border-transparent hover:border-wine/20 transition-colors flex flex-col justify-between gap-2 group"
                   >
-                    <div className="flex justify-between mb-1.5">
-                      <span className="font-mono text-xs font-bold text-wine">{pod.course.courseCode}</span>
-                      <span className="text-xs font-semibold text-wineSoftInk">
-                        {pod.memberCount}/{pod.maxMembers}
-                      </span>
+                    <div>
+                      <div className="flex justify-between items-center mb-1.5 gap-2">
+                        <span className="font-mono text-xs font-bold text-wine">{pod.course.courseCode}</span>
+                        <span className="text-xs font-semibold text-wineSoftInk">
+                          {pod.memberCount}/{pod.maxMembers}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-ink group-hover:text-wine transition-colors">
+                        {pod.name}
+                      </p>
+                      <p className="mt-1.5 text-xs text-slateWarm truncate">{pod.checkInSlot}</p>
                     </div>
-                    <p className="text-sm font-bold text-ink">{pod.name}</p>
-                    <p className="mt-2 text-xs text-slateWarm truncate">{pod.checkInSlot}</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-wine pt-1">
+                      <span>Open Pod Workspace</span>
+                      <ArrowRight size={12} aria-hidden="true" />
+                    </span>
                   </Link>
                 ))}
               </div>

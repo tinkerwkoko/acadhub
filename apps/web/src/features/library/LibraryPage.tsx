@@ -28,11 +28,16 @@ import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
   isApiConfigured,
+  type AcademicSemester,
   type CourseTopicItem,
   type LibraryBookmarkItem,
   type LibraryMaterialItem,
   type LibraryNoteItem
 } from '../../lib/apiClient';
+import {
+  listMaterialReadingStates,
+  type MaterialReadingState
+} from '../../lib/readingProgressStore';
 import {
   clearOfflineMaterialsForUser,
   type OfflineMaterialRecord
@@ -78,8 +83,10 @@ export function LibraryPage() {
   } = useSession();
   const [filter, setFilter] = useState<LibraryFilterKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [semesterFilter, setSemesterFilter] = useState<'all' | AcademicSemester>('all');
   const [courseFilterSlug, setCourseFilterSlug] = useState('all');
   const [topicFilterId, setTopicFilterId] = useState('all');
+  const [readingStates, setReadingStates] = useState<Record<string, MaterialReadingState>>({});
   const [topicsByCourseSlug, setTopicsByCourseSlug] = useState<Record<string, CourseTopicItem[]>>(
     {}
   );
@@ -154,6 +161,14 @@ export function LibraryPage() {
   useEffect(() => {
     void loadOfflineShelf();
   }, [loadOfflineShelf]);
+
+  useEffect(() => {
+    setReadingStates(listMaterialReadingStates(profile.id));
+  }, [profile.id]);
+
+  const handleReadingProgressChange = useCallback(() => {
+    setReadingStates(listMaterialReadingStates(profile.id));
+  }, [profile.id]);
 
   // Track online/offline connectivity and automatically synchronize when reconnected
   useEffect(() => {
@@ -430,13 +445,35 @@ export function LibraryPage() {
     return Array.from(map.values());
   }, [courseFilterSlug, topicsByCourseSlug, materials, notes, bookmarks]);
 
+  const courseSemesterBySlug = useMemo(() => {
+    const map = new Map<string, AcademicSemester>();
+    for (const c of enrolledCoursesWithProgress) {
+      map.set(c.slug.toLowerCase(), c.semester);
+    }
+    for (const m of materials) {
+      if (m.courseSlug && m.semester && !map.has(m.courseSlug.toLowerCase())) {
+        map.set(m.courseSlug.toLowerCase(), m.semester);
+      }
+    }
+    return map;
+  }, [enrolledCoursesWithProgress, materials]);
+
   const hasActiveSearchOrFilters =
-    searchQuery.trim().length > 0 || courseFilterSlug !== 'all' || topicFilterId !== 'all';
+    searchQuery.trim().length > 0 ||
+    semesterFilter !== 'all' ||
+    courseFilterSlug !== 'all' ||
+    topicFilterId !== 'all';
 
   const filteredShelfInputs = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     const matchCourse = (slug?: string | null) =>
       courseFilterSlug === 'all' || (slug ?? '').toLowerCase() === courseFilterSlug.toLowerCase();
+    const matchSemester = (explicitSemester?: AcademicSemester | null, slug?: string | null) => {
+      if (semesterFilter === 'all') return true;
+      const resolved =
+        explicitSemester ?? (slug ? courseSemesterBySlug.get(slug.toLowerCase()) ?? null : null);
+      return resolved === semesterFilter;
+    };
     const matchTopic = (tId?: string | null) =>
       topicFilterId === 'all' ||
       (topicFilterId === 'unassigned' ? !tId : tId === topicFilterId);
@@ -444,12 +481,14 @@ export function LibraryPage() {
     return {
       offlineRecords: offlineRecords.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchSemester(null, item.courseSlug)) return false;
         if (topicFilterId !== 'all') return false;
         if (!needle) return true;
         return `${item.title} ${item.courseCode}`.toLowerCase().includes(needle);
       }),
       materials: materials.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchSemester(item.semester, item.courseSlug)) return false;
         if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.title} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''} ${item.academicSession ?? ''} ${item.uploaderDisplayName ?? ''}`
@@ -458,6 +497,7 @@ export function LibraryPage() {
       }),
       notes: notes.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchSemester(null, item.courseSlug)) return false;
         if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.title} ${item.content} ${item.courseCode} ${item.courseTitle} ${item.topicTitle ?? ''}`
@@ -466,6 +506,7 @@ export function LibraryPage() {
       }),
       bookmarks: bookmarks.filter((item) => {
         if (!matchCourse(item.courseSlug)) return false;
+        if (!matchSemester(null, item.courseSlug)) return false;
         if (!matchTopic(item.topicId)) return false;
         if (!needle) return true;
         return `${item.topicTitle} ${item.courseCode} ${item.courseTitle}`
@@ -473,7 +514,17 @@ export function LibraryPage() {
           .includes(needle);
       })
     };
-  }, [offlineRecords, materials, notes, bookmarks, searchQuery, courseFilterSlug, topicFilterId]);
+  }, [
+    offlineRecords,
+    materials,
+    notes,
+    bookmarks,
+    searchQuery,
+    semesterFilter,
+    courseFilterSlug,
+    topicFilterId,
+    courseSemesterBySlug
+  ]);
 
   const shelf = useMemo(
     () =>
@@ -744,6 +795,17 @@ export function LibraryPage() {
               />
             </div>
 
+            <select
+              value={semesterFilter}
+              onChange={(e) => setSemesterFilter(e.target.value as 'all' | AcademicSemester)}
+              aria-label="Filter library by semester"
+              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+            >
+              <option value="all">All semesters</option>
+              <option value="first">First Semester</option>
+              <option value="second">Second Semester</option>
+            </select>
+
             {availableCourseFilters.length > 0 ? (
               <select
                 value={courseFilterSlug}
@@ -776,6 +838,17 @@ export function LibraryPage() {
                   {t.label}
                 </option>
               ))}
+            </select>
+
+            <select
+              value={semesterFilter}
+              onChange={(e) => setSemesterFilter(e.target.value as 'all' | AcademicSemester)}
+              aria-label="Filter library by semester"
+              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+            >
+              <option value="all">All semesters</option>
+              <option value="first">First Semester</option>
+              <option value="second">Second Semester</option>
             </select>
 
             {availableCourseFilters.length > 0 ? (
@@ -956,6 +1029,7 @@ export function LibraryPage() {
                 {shelf.offlineItems.map((item) => {
                   const daysLeft = getOfflineDaysRemaining(item);
                   const isRemoving = busyId === item.materialId;
+                  const readState = readingStates[item.materialId];
                   return (
                     <div
                       key={item.id}
@@ -970,6 +1044,11 @@ export function LibraryPage() {
                             <CheckCircle2 size={11} aria-hidden="true" />
                             <span>Offline Ready</span>
                           </span>
+                          {readState && readState.totalPages > 0 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                              Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
+                            </span>
+                          ) : null}
                         </div>
                         <p className="text-sm font-bold text-ink truncate">{item.title}</p>
                         <p className="text-xs text-slateWarm">
@@ -983,7 +1062,7 @@ export function LibraryPage() {
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                         >
                           <BookOpen size={13} aria-hidden="true" />
-                          <span>Read Offline</span>
+                          <span>{readState && readState.lastPage > 1 ? 'Continue Offline' : 'Read Offline'}</span>
                         </button>
                         <Link
                           to={`/app/courses/${item.courseSlug}?tab=materials`}
@@ -1020,6 +1099,7 @@ export function LibraryPage() {
                 </h3>
                 {[...shelf.pastPapers, ...shelf.otherMaterials].map((material) => {
                   const isSavingThis = savingOfflineId === material.id;
+                  const readState = readingStates[material.id];
                   const rowError =
                     offlineSaveError?.materialId === material.id ? offlineSaveError.message : null;
                   return (
@@ -1037,6 +1117,16 @@ export function LibraryPage() {
                                   ? 'Lecture Note'
                                   : 'Handout'}
                             </span>
+                            {material.semester ? (
+                              <span className="px-2 py-0.5 rounded-full bg-oatSoft text-[11px] font-semibold text-ink">
+                                {material.semester === 'second' ? '2nd Sem' : '1st Sem'}
+                              </span>
+                            ) : null}
+                            {readState && readState.totalPages > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                                Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
+                              </span>
+                            ) : null}
                             {material.academicSession ? (
                               <span className="text-[11px] text-stoneWarm">
                                 {material.academicSession}
@@ -1065,7 +1155,7 @@ export function LibraryPage() {
                               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Eye size={12} aria-hidden="true" />
-                              <span>Read</span>
+                              <span>{readState && readState.lastPage > 1 ? 'Continue Reading' : 'Read'}</span>
                             </button>
                           ) : null}
                           {material.canSaveOffline !== false && offlineStorageConfigured ? (
@@ -1380,6 +1470,7 @@ export function LibraryPage() {
               type="button"
               onClick={() => {
                 setSearchQuery('');
+                setSemesterFilter('all');
                 setCourseFilterSlug('all');
                 setTopicFilterId('all');
               }}
@@ -1427,12 +1518,15 @@ export function LibraryPage() {
 
       {activeRecord?.blob ? (
         <WatermarkedPdfReader
+          userId={profile.id}
+          materialId={activeRecord.materialId}
           courseCode={activeRecord.courseCode}
           documentTitle={activeRecord.title}
           pdfBlob={activeRecord.blob}
           watermarkOwner={profile.fullName}
           watermarkEmail={profile.email || 'student@acadhub.study'}
           offlineDaysLeft={getOfflineDaysRemaining(activeRecord)}
+          onProgressChange={handleReadingProgressChange}
         />
       ) : null}
 
@@ -1462,6 +1556,7 @@ export function LibraryPage() {
 
       <LibraryMaterialViewerModal
         open={Boolean(viewingMaterial)}
+        userId={profile.id}
         material={viewingMaterial}
         watermarkOwner={profile.fullName}
         watermarkEmail={profile.email || 'student@acadhub.study'}
@@ -1480,6 +1575,7 @@ export function LibraryPage() {
             ? (mat) => void handleDownloadOriginalMaterial(mat)
             : undefined
         }
+        onProgressChange={handleReadingProgressChange}
         onClose={() => setViewingMaterial(null)}
       />
     </div>

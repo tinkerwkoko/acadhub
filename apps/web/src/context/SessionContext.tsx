@@ -278,6 +278,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     quietHoursEnd: '06:00',
     onboardingCompletedSteps: isApiConfigured ? 0 : 4,
     onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
+    courseSelectionStatus: 'not_started',
     hasExamTimetable: false,
     topicProgressByCourse: {},
     backendHydrated: false

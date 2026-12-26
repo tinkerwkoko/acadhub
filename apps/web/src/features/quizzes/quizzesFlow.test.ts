@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderSafeMarkdownInline } from '../../components/MarkdownNoteEditor';
 import { createApiClient } from '../../lib/apiClient';
 import {
+  listMaterialReadingStates,
+  loadMaterialReadingState,
+  saveMaterialReadingProgress,
+  toggleMaterialPageBookmark
+} from '../../lib/readingProgressStore';
+import {
   buildLibraryShelfView,
   canDownloadOriginalMaterial,
   validateTopicNoteForm
@@ -155,7 +161,11 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
       semester: 'second',
       units: 3
     });
-    await client.fetchCourseBank({ search: 'CSC', limit: 10 });
+    await client.fetchCourseBank({ search: 'CSC', semester: 'second', limit: 10 });
+    await client.flagCourseIssue('off-1', {
+      signalType: 'semester_change',
+      note: 'Moved to 2nd semester'
+    });
     await client.createTopicNote({
       canonicalCourseId: 'canon-1',
       topicId: null,
@@ -171,11 +181,14 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
       'POST /api/v1/courses/confirm',
       'POST /api/v1/courses/proposals',
       'GET /api/v1/library/bank',
+      'POST /api/v1/courses/off-1/flag',
       'POST /api/v1/library/notes',
       'PATCH /api/v1/library/notes/note-1',
       'GET /api/v1/courses/csc-301/history',
       'GET /api/v1/quizzes'
     ]);
+    const bankCall = calls.find((c) => c.url.includes('/api/v1/library/bank'));
+    expect(bankCall?.url).toContain('semester=second');
 
     const courseBankView = buildLibraryShelfView({
       filter: 'course_bank',
@@ -203,5 +216,56 @@ describe('Module 6 Frontend Controllers: Practice Quizzes, Notes & Adaptive Cata
     });
     expect(courseBankView.otherMaterials).toHaveLength(1);
     expect(courseBankView.totalVisibleCount).toBe(1);
+  });
+
+  it('persists book-reader progress and page bookmarks per user without leaking across users', () => {
+    const backing = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      }
+    };
+    const originalStorage = (globalThis as { localStorage?: unknown }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: fakeStorage,
+      configurable: true
+    });
+
+    try {
+      const saved = saveMaterialReadingProgress({
+        userId: 'user-a',
+        materialId: 'mat-csc301',
+        page: 7,
+        totalPages: 20
+      });
+      expect(saved?.lastPage).toBe(7);
+      expect(saved?.percentComplete).toBe(35);
+
+      const withBookmark = toggleMaterialPageBookmark({
+        userId: 'user-a',
+        materialId: 'mat-csc301',
+        page: 7,
+        totalPages: 20
+      });
+      expect(withBookmark?.bookmarks.map((b) => b.page)).toEqual([7]);
+
+      const loadedA = loadMaterialReadingState('user-a', 'mat-csc301');
+      expect(loadedA?.lastPage).toBe(7);
+      expect(loadedA?.bookmarks.map((b) => b.page)).toEqual([7]);
+
+      // User B must never read User A's progress or bookmarks
+      expect(loadMaterialReadingState('user-b', 'mat-csc301')).toBeNull();
+      expect(Object.keys(listMaterialReadingStates('user-b'))).toEqual([]);
+      expect(Object.keys(listMaterialReadingStates('user-a'))).toEqual(['mat-csc301']);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: originalStorage,
+        configurable: true
+      });
+    }
   });
 });
