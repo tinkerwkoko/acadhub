@@ -22,6 +22,7 @@ import {
   ExamTimetableSkeleton
 } from '../../components/Skeletons';
 import { formatApiErrorForUi, toAcademicLevel } from '../onboarding/onboardingController';
+import { CourseSuggestionsPanel } from './CourseSuggestionsPanel';
 import {
   formatExamCountdownBadge,
   formatExamCountdownLabel,
@@ -478,6 +479,21 @@ export function CoursesPage() {
           )}
         </div>
       </section>
+
+      {/* Adaptive Semester Course Suggestions & Add Missing Course */}
+      {profile.programmeId ? (
+        <CourseSuggestionsPanel
+          programmeId={profile.programmeId}
+          academicLevel={browseLevel}
+          semester={browseSemester === 'all' ? undefined : browseSemester}
+          onCoursesUpdated={() => {
+            setCatalogReloadTick((t) => t + 1);
+            void refreshEnrolledCourses();
+            void refreshProfile();
+          }}
+          showToast={showToast}
+        />
+      ) : null}
 
       {/* Live Exam Timetable Section with Per-Entry Edit & Delete */}
       <section id="exam-timetable" className="card-float p-6 sm:p-7 space-y-5">

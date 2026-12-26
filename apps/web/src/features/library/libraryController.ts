@@ -10,7 +10,8 @@ export type LibraryFilterKey =
   | 'past_question'
   | 'topic_note'
   | 'bookmarked'
-  | 'saved_offline';
+  | 'saved_offline'
+  | 'practice_quizzes';
 
 export interface LibraryShelfView {
   offlineItems: OfflineMaterialRecord[];
@@ -143,8 +144,8 @@ export function validateTopicNoteForm(input: {
   if (!content) {
     return { ok: false, error: 'Write your note before saving.' };
   }
-  if (content.length > 8000) {
-    return { ok: false, error: 'Note content must be 8,000 characters or fewer.' };
+  if (content.length > 20000) {
+    return { ok: false, error: 'Note content must be 20,000 characters or fewer.' };
   }
   return { ok: true, title, content };
 }

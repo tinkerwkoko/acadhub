@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   BookOpen,
   CheckCircle2,
+  ClipboardCheck,
   Download,
   Eye,
   FileText,
@@ -19,8 +20,10 @@ import {
   X
 } from 'lucide-react';
 import { LibraryMaterialViewerModal } from '../../components/LibraryMaterialViewerModal';
+import { MarkdownNoteEditor, MarkdownNotePreview } from '../../components/MarkdownNoteEditor';
 import { CourseDetailSkeleton } from '../../components/Skeletons';
 import { WatermarkedPdfReader } from '../../components/WatermarkedPdfReader';
+import { PracticeQuizPanel } from '../quizzes/PracticeQuizPanel';
 import { useSession } from '../../context/SessionContext';
 import {
   ApiClientError,
@@ -90,9 +93,16 @@ export function CourseDetailPage() {
   const [editNoteContent, setEditNoteContent] = useState('');
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
 
-  const [subTab, setSubTab] = useState<'topics' | 'materials'>(
-    searchParams.get('tab') === 'materials' ? 'materials' : 'topics'
-  );
+  const [subTab, setSubTab] = useState<'topics' | 'materials' | 'quizzes'>(() => {
+    const t = searchParams.get('tab');
+    if (t === 'materials') return 'materials';
+    if (t === 'quizzes') return 'quizzes';
+    return 'topics';
+  });
+  const [generalNoteOpen, setGeneralNoteOpen] = useState(false);
+  const [generalNoteTitle, setGeneralNoteTitle] = useState('');
+  const [generalNoteContent, setGeneralNoteContent] = useState('');
+  const [generalNoteError, setGeneralNoteError] = useState<string | null>(null);
   const [offlineCopies, setOfflineCopies] = useState<OfflineMaterialRecord[]>([]);
   const [activeOfflineCopy, setActiveOfflineCopy] = useState<OfflineMaterialRecord | null>(null);
   const [removingOfflineId, setRemovingOfflineId] = useState<string | null>(null);
@@ -299,12 +309,18 @@ export function CourseDetailPage() {
   const notesByTopicId = useMemo(() => {
     const map = new Map<string, LibraryNoteItem[]>();
     for (const note of topicNotes) {
+      if (!note.topicId) continue;
       const list = map.get(note.topicId) ?? [];
       list.push(note);
       map.set(note.topicId, list);
     }
     return map;
   }, [topicNotes]);
+
+  const generalCourseNotes = useMemo(
+    () => topicNotes.filter((note) => note.topicId === null),
+    [topicNotes]
+  );
 
   const handleEnrollHere = useCallback(async () => {
     if (!course || enrolling) return;
@@ -406,6 +422,7 @@ export function CourseDetailPage() {
     try {
       const created = await apiClient.createTopicNote({
         topicId: topic.id,
+        canonicalCourseId: course?.canonicalCourseId,
         title: validated.title,
         content: validated.content
       });
@@ -415,6 +432,39 @@ export function CourseDetailPage() {
       showToast('Saved personal note to My Library');
     } catch (err) {
       setNoteFormError(formatApiErrorForUi(err).error);
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleCreateGeneralCourseNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingNote || !course) return;
+    const validated = validateTopicNoteForm({
+      title: generalNoteTitle,
+      content: generalNoteContent
+    });
+    if (!validated.ok) {
+      setGeneralNoteError(validated.error);
+      return;
+    }
+
+    setSavingNote(true);
+    setGeneralNoteError(null);
+    try {
+      const created = await apiClient.createTopicNote({
+        canonicalCourseId: course.canonicalCourseId,
+        topicId: null,
+        title: validated.title,
+        content: validated.content
+      });
+      setTopicNotes((prev) => [created, ...prev]);
+      setGeneralNoteTitle('');
+      setGeneralNoteContent('');
+      setGeneralNoteOpen(false);
+      showToast('Saved private course note to My Library');
+    } catch (err) {
+      setGeneralNoteError(formatApiErrorForUi(err).error);
     } finally {
       setSavingNote(false);
     }
@@ -623,6 +673,18 @@ export function CourseDetailPage() {
           <FileText size={14} aria-hidden="true" />
           <span>Materials &amp; Offline Reading</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'quizzes'}
+          onClick={() => setSubTab('quizzes')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+            subTab === 'quizzes' ? 'bg-wine text-white' : 'bg-oat text-slateWarm hover:text-ink'
+          }`}
+        >
+          <ClipboardCheck size={14} aria-hidden="true" />
+          <span>Practice Quizzes</span>
+        </button>
       </div>
 
       {subTab === 'topics' ? (
@@ -789,15 +851,13 @@ export function CourseDetailPage() {
                                             maxLength={140}
                                             className="w-full px-3 py-2 rounded-lg bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                                           />
-                                          <textarea
+                                          <MarkdownNoteEditor
                                             id={`edit-topic-note-content-${note.id}`}
-                                            name="editNoteContent"
-                                            rows={3}
+                                            rows={4}
                                             value={editNoteContent}
-                                            onChange={(e) => setEditNoteContent(e.target.value)}
+                                            onChange={setEditNoteContent}
                                             placeholder="Write your revision summary..."
-                                            maxLength={8000}
-                                            className="w-full px-3 py-2 rounded-lg bg-body border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
+                                            disabled={savingNote}
                                           />
                                           <div className="flex justify-end gap-2">
                                             <button
@@ -847,9 +907,7 @@ export function CourseDetailPage() {
                                               </button>
                                             </div>
                                           </div>
-                                          <p className="text-xs text-slateWarm whitespace-pre-wrap leading-relaxed">
-                                            {note.content}
-                                          </p>
+                                          <MarkdownNotePreview content={note.content} />
                                         </>
                                       )}
                                     </div>
@@ -888,15 +946,13 @@ export function CourseDetailPage() {
                                 >
                                   Notes
                                 </label>
-                                <textarea
+                                <MarkdownNoteEditor
                                   id={`new-topic-note-content-${topic.id}`}
-                                  name="noteContent"
-                                  rows={3}
+                                  rows={4}
                                   value={newNoteContent}
-                                  onChange={(e) => setNewNoteContent(e.target.value)}
-                                  placeholder="Write definitions, exam tips, or steps to revise later..."
-                                  maxLength={8000}
-                                  className="w-full px-3 py-2 rounded-lg bg-body border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
+                                  onChange={setNewNoteContent}
+                                  placeholder="Write definitions, exam tips, or checklists to revise later..."
+                                  disabled={savingNote}
                                 />
                               </div>
                               {noteFormError ? (
@@ -925,10 +981,163 @@ export function CourseDetailPage() {
                 <div className="p-6 rounded-2xl bg-body text-center space-y-1.5">
                   <p className="text-sm font-bold text-ink">No syllabus topics published yet</p>
                   <p className="text-xs text-slateWarm leading-relaxed">
-                    Topics for {course.courseCode} are not available yet. Progress tracking, bookmarks, and topic notes will appear here once topics are published.
+                    Topics for {course.courseCode} are not available yet. You can still write general private course notes below.
                   </p>
                 </div>
               )}
+            </div>
+
+            {/* General Course Notes (no topic required; preserved even if syllabus topics change) */}
+            <div className="card-float p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-ink">General Course Notes</h2>
+                  <p className="text-xs text-slateWarm mt-0.5">
+                    Private notes for {course.courseCode} that are not tied to a single topic.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeneralNoteError(null);
+                    setGeneralNoteOpen((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                >
+                  {generalNoteOpen ? <X size={13} /> : <Plus size={13} />}
+                  <span>{generalNoteOpen ? 'Close' : 'Add Course Note'}</span>
+                </button>
+              </div>
+
+              {generalNoteOpen ? (
+                <form
+                  onSubmit={(e) => void handleCreateGeneralCourseNote(e)}
+                  className="p-4 rounded-xl bg-body border border-divider/70 space-y-3"
+                >
+                  <div>
+                    <label
+                      htmlFor="general-course-note-title"
+                      className="block text-[11px] font-semibold text-slateWarm mb-1"
+                    >
+                      Title
+                    </label>
+                    <input
+                      id="general-course-note-title"
+                      type="text"
+                      value={generalNoteTitle}
+                      onChange={(e) => setGeneralNoteTitle(e.target.value)}
+                      placeholder="e.g. Exam format & lecturer hints"
+                      maxLength={140}
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    />
+                  </div>
+                  <MarkdownNoteEditor
+                    id="general-course-note-content"
+                    rows={4}
+                    value={generalNoteContent}
+                    onChange={setGeneralNoteContent}
+                    disabled={savingNote}
+                  />
+                  {generalNoteError ? (
+                    <p role="alert" className="text-xs font-semibold text-wine">
+                      {generalNoteError}
+                    </p>
+                  ) : null}
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingNote}
+                      className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {savingNote ? 'Saving...' : 'Save Course Note'}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
+              {generalCourseNotes.length > 0 ? (
+                <div className="space-y-2.5">
+                  {generalCourseNotes.map((note) => {
+                    const isEditing = editingNoteId === note.id;
+                    const isDeleting = deletingNoteId === note.id;
+                    return (
+                      <div key={note.id} className="p-4 rounded-xl bg-body space-y-2">
+                        {isEditing ? (
+                          <form
+                            onSubmit={(e) => void handleSaveEditNote(e, note.id)}
+                            className="space-y-2.5"
+                          >
+                            <input
+                              type="text"
+                              value={editNoteTitle}
+                              onChange={(e) => setEditNoteTitle(e.target.value)}
+                              maxLength={140}
+                              className="w-full px-3 py-2 rounded-lg bg-white border border-divider text-xs text-ink"
+                            />
+                            <MarkdownNoteEditor
+                              rows={4}
+                              value={editNoteContent}
+                              onChange={setEditNoteContent}
+                              disabled={savingNote}
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteId(null)}
+                                className="px-3 py-1 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={savingNote}
+                                className="px-3.5 py-1 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                {savingNote ? 'Saving...' : 'Save'}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-bold text-ink">{note.title}</p>
+                                <p className="text-[11px] text-stoneWarm">
+                                  General course note · Updated {formatShortDate(note.updatedAt)}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditNote(note)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider text-ink text-[11px] font-semibold cursor-pointer"
+                                >
+                                  <Pencil size={11} />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleDeleteNote(note)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider text-slateWarm hover:text-wine text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 size={11} />
+                                  {isDeleting ? 'Deleting...' : 'Delete'}
+                                </button>
+                              </div>
+                            </div>
+                            <MarkdownNotePreview content={note.content} />
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : !generalNoteOpen ? (
+                <p className="text-xs text-stoneWarm">
+                  No general course notes saved yet. Add a note anytime — it stays private to your account.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -978,7 +1187,7 @@ export function CourseDetailPage() {
             </div>
           </div>
         </div>
-      ) : (
+      ) : subTab === 'materials' ? (
         <div className="space-y-6">
           {/* Course Materials & Offline Reading */}
           <div className="card-float p-6 space-y-4">
@@ -1215,7 +1424,14 @@ export function CourseDetailPage() {
             </span>
           </div>
         </div>
-      )}
+      ) : subTab === 'quizzes' ? (
+        <PracticeQuizPanel
+          courseSlug={course.slug}
+          canonicalCourseId={course.canonicalCourseId}
+          topics={course.topics}
+          showToast={showToast}
+        />
+      ) : null}
     </div>
   );
 }

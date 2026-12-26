@@ -8,8 +8,10 @@ import { useSession } from '../../context/SessionContext';
 import {
   apiClient,
   isApiConfigured,
+  type AcademicLevel,
   type PartnerSuggestionItem
 } from '../../lib/apiClient';
+import { CourseSuggestionsPanel } from '../courses/CourseSuggestionsPanel';
 import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
 import {
   filterUpcomingExams,
@@ -72,9 +74,12 @@ export function DashboardPage() {
     liveStudyTimers,
     liveStudyAnalytics,
     refreshWorkspaceData,
+    refreshEnrolledCourses,
+    refreshProfile,
     syncLiveExams,
     savedFiles,
-    completeMatchingOnboarding
+    completeMatchingOnboarding,
+    showToast
   } = useSession();
 
   const [examModalOpen, setExamModalOpen] = useState(false);
@@ -567,6 +572,20 @@ export function DashboardPage() {
       </section>
 
       {/* Chapter 2: Your Courses (Up to 4 Overview Cards + Manage All Courses) */}
+      {isAuthenticated && profile.programmeId ? (
+        <CourseSuggestionsPanel
+          compact
+          programmeId={profile.programmeId}
+          academicLevel={(profile.level as AcademicLevel) || '300L'}
+          semester={profile.activeSemester ?? 'first'}
+          onCoursesUpdated={() => {
+            void refreshEnrolledCourses();
+            void refreshProfile();
+          }}
+          showToast={showToast}
+        />
+      ) : null}
+
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
