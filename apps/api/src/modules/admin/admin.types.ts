@@ -95,6 +95,66 @@ export const revokeAdminRoleSchema = z
   .strict();
 export type RevokeAdminRoleInput = z.infer<typeof revokeAdminRoleSchema>;
 
+export const verifyCourseOfferingSchema = z
+  .object({
+    verificationStatus: z.enum(['official', 'curated', 'student_proposed']),
+    sourceName: z.string().trim().max(160).optional(),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a verification reason (minimum 5 characters)')
+      .max(300)
+  })
+  .strict();
+export type VerifyCourseOfferingInput = z.infer<typeof verifyCourseOfferingSchema>;
+
+export const resolveCourseSignalSchema = z
+  .object({
+    status: z.enum(['resolved', 'dismissed']),
+    reason: z.string().trim().max(300).optional()
+  })
+  .strict();
+export type ResolveCourseSignalInput = z.infer<typeof resolveCourseSignalSchema>;
+
+export const reviewContributionSchema = z
+  .object({
+    decision: z.enum(['approved_published', 'rejected', 'correction_requested']),
+    feedback: z.string().trim().max(500).optional()
+  })
+  .strict();
+export type ReviewContributionInput = z.infer<typeof reviewContributionSchema>;
+
+export const moderateReportSchema = z
+  .object({
+    status: z.enum(['in_review', 'resolved', 'dismissed', 'appealed']),
+    enforcementAction: z
+      .enum(['none', 'warning', 'content_hidden', 'content_removed', 'account_suspended'])
+      .default('none'),
+    notes: z.string().trim().max(500).optional()
+  })
+  .strict();
+export type ModerateReportInput = z.infer<typeof moderateReportSchema>;
+
+export const adminAccountsQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['active', 'suspended', 'pending_deletion', 'deleted']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  offset: z.coerce.number().int().min(0).default(0)
+});
+export type AdminAccountsQuery = z.infer<typeof adminAccountsQuerySchema>;
+
+export const setAccountStatusSchema = z
+  .object({
+    status: z.enum(['active', 'suspended', 'pending_deletion']),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear reason (minimum 5 characters)')
+      .max(300)
+  })
+  .strict();
+export type SetAccountStatusInput = z.infer<typeof setAccountStatusSchema>;
+
 export function parseFunnelStepNames(raw: string | undefined): AnalyticsEventName[] {
   if (!raw) return [];
   const valid = new Set<string>(ANALYTICS_EVENT_NAMES);
