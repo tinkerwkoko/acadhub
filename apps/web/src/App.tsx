@@ -117,7 +117,7 @@ export function App() {
         </Route>
 
         {/* Auth Flows */}
-        <Route path="auth" element={<AuthLayout variant="auth" maxWidthClass="max-w-[560px]" />}>
+        <Route path="auth" element={<AuthLayout />}>
           <Route index element={<Navigate to="/auth/login" replace />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
@@ -131,7 +131,7 @@ export function App() {
           path="onboarding"
           element={
             <ProtectedRoute>
-              <AuthLayout variant="onboarding" maxWidthClass="max-w-[660px]" />
+              <AuthLayout />
             </ProtectedRoute>
           }
         >

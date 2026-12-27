@@ -43,7 +43,7 @@ export function DropCourseConfirmDialog({
       aria-describedby="drop-course-dialog-description"
       className="fixed inset-0 z-50 bg-ink/45 flex items-center justify-center p-4"
     >
-      <div className="card-float max-w-md w-full p-6 sm:p-7 space-y-5 step-enter">
+      <div className="card-float max-w-md w-full p-6 sm:p-8 space-y-5 step-enter">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2
@@ -87,7 +87,7 @@ export function DropCourseConfirmDialog({
           </div>
         ) : null}
 
-        <div className="flex items-center justify-end gap-2.5 pt-1">
+        <div className="flex items-center justify-end gap-3 pt-1">
           <button
             type="button"
             disabled={submitting}

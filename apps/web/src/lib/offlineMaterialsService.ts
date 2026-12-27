@@ -116,7 +116,16 @@ export async function saveCourseMaterialOffline(params: {
   userId: string;
   watermarkLabel: string;
   material: EligibleCourseMaterial;
-  requestSignedUrl: (materialId: string) => Promise<SignedDownloadResult>;
+  /**
+   * Preferred authenticated API stream (e.g. GET /api/v1/library/materials/:id/offline
+   * or /api/v1/pods/:podId/files/:fileId/offline) that streams PDF bytes without exposing
+   * any reusable signed R2 URL to the browser.
+   */
+  fetchOfflineResponse?: (materialId: string) => Promise<Response>;
+  /**
+   * Legacy signed-URL callback retained only for backward-compatible unit tests.
+   */
+  requestSignedUrl?: (materialId: string) => Promise<SignedDownloadResult>;
   fetchImpl?: typeof fetch;
   store?: OfflineMaterialStore;
   estimateStorage?: () => Promise<{ quota?: number; usage?: number } | null>;
@@ -144,33 +153,61 @@ export async function saveCourseMaterialOffline(params: {
   const estimateFn = params.estimateStorage ?? defaultEstimateStorage;
 
   params.onProgress?.(5);
-  let signed: SignedDownloadResult;
-  try {
-    signed = await params.requestSignedUrl(params.material.id);
-  } catch (err) {
-    throw new OfflineMaterialError(
-      'ACCESS_REVOKED',
-      err instanceof Error && err.message
-        ? err.message
-        : 'Unable to authorize download for this material.'
-    );
-  }
-
-  const signedExpMs = Date.parse(signed.expiresAt);
-  if (!signed.url || !Number.isFinite(signedExpMs) || signedExpMs <= now.getTime()) {
-    throw new OfflineMaterialError(
-      'SIGNED_URL_EXPIRED',
-      'Your secure download link has expired. Please retry.'
-    );
-  }
-
   let response: Response;
-  try {
-    response = await fetchFn(signed.url, { method: 'GET', cache: 'no-store' });
-  } catch {
+
+  if (params.fetchOfflineResponse) {
+    try {
+      response = await params.fetchOfflineResponse(params.material.id);
+    } catch (err) {
+      const status =
+        typeof err === 'object' && err !== null && 'statusCode' in err
+          ? Number((err as { statusCode?: unknown }).statusCode)
+          : 0;
+      const message = err instanceof Error && err.message ? err.message : '';
+      if (status === 401 || status === 403) {
+        throw new OfflineMaterialError(
+          'ACCESS_REVOKED',
+          message || 'You are not authorized to save this material for offline reading.'
+        );
+      }
+      throw new OfflineMaterialError(
+        'DOWNLOAD_FAILED',
+        message || 'Unable to download material for offline reading. Please retry.'
+      );
+    }
+  } else if (params.requestSignedUrl) {
+    let signed: SignedDownloadResult;
+    try {
+      signed = await params.requestSignedUrl(params.material.id);
+    } catch (err) {
+      throw new OfflineMaterialError(
+        'ACCESS_REVOKED',
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to authorize download for this material.'
+      );
+    }
+
+    const signedExpMs = Date.parse(signed.expiresAt);
+    if (!signed.url || !Number.isFinite(signedExpMs) || signedExpMs <= now.getTime()) {
+      throw new OfflineMaterialError(
+        'SIGNED_URL_EXPIRED',
+        'Your secure download link has expired. Please retry.'
+      );
+    }
+
+    try {
+      response = await fetchFn(signed.url, { method: 'GET', cache: 'no-store' });
+    } catch {
+      throw new OfflineMaterialError(
+        'DOWNLOAD_FAILED',
+        'Download interrupted. Check your connection and try again.'
+      );
+    }
+  } else {
     throw new OfflineMaterialError(
       'DOWNLOAD_FAILED',
-      'Download interrupted. Check your connection and try again.'
+      'No authorized offline download transport was provided.'
     );
   }
 
@@ -364,4 +401,59 @@ export async function removeOfflineMaterialsByPrefix(params: {
     }
   }
   return removed;
+}
+
+/**
+ * Revalidates a user's cached offline records against the backend's current
+ * authorized course materials and active pod memberships while online.
+ *
+ * - Purges cached course materials when the student is no longer enrolled or the
+ *   material was unpublished/deleted.
+ * - Purges cached pod PDFs (`pod-file:<podId>:<fileId>`) when the user is no
+ *   longer a member of `<podId>`.
+ * - Preserves all legitimate offline copies belonging to currently authorized
+ *   courses and pods. Never call this when offline or after a failed API refresh.
+ */
+export async function reconcileOfflineMaterialsForUser(params: {
+  userId: string;
+  authorizedCourseMaterialIds: Iterable<string>;
+  authorizedPodIds?: Iterable<string>;
+  store?: OfflineMaterialStore;
+}): Promise<{ removedIds: string[] }> {
+  const userId = params.userId.trim();
+  if (!userId) return { removedIds: [] };
+  const store = params.store ?? createIndexedDbOfflineStore();
+  if (!store.isAvailable()) return { removedIds: [] };
+
+  const allowedCourses = new Set(params.authorizedCourseMaterialIds);
+  const allowedPods =
+    params.authorizedPodIds !== undefined ? new Set(params.authorizedPodIds) : null;
+
+  const records = await store.listByOwner(userId);
+  const removedIds: string[] = [];
+
+  for (const record of records) {
+    if (record.ownerUserId !== userId) continue;
+
+    if (record.materialId.startsWith('pod-file:')) {
+      if (allowedPods !== null) {
+        const parts = record.materialId.split(':');
+        // Legacy format `pod-file:<fileId>` (2 parts) cannot prove pod membership -> purge cleanly
+        // Current format `pod-file:<podId>:<fileId>` (3 parts) -> verify pod membership
+        const podId = parts.length >= 3 ? parts[1] : null;
+        if (!podId || !allowedPods.has(podId)) {
+          await store.deleteByOwnerAndMaterial(userId, record.materialId);
+          removedIds.push(record.materialId);
+        }
+      }
+      continue;
+    }
+
+    if (!allowedCourses.has(record.materialId)) {
+      await store.deleteByOwnerAndMaterial(userId, record.materialId);
+      removedIds.push(record.materialId);
+    }
+  }
+
+  return { removedIds };
 }

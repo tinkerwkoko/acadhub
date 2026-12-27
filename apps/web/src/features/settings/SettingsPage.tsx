@@ -80,7 +80,7 @@ export function SettingsPage() {
       {profileLoading && !profile.backendHydrated ? (
         <SettingsProfileSkeleton />
       ) : (
-        <section className="card-float p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+        <section className="card-float p-6 sm:p-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-full bg-wine text-white font-bold text-lg flex items-center justify-center">
               {profile.initials}
@@ -107,7 +107,7 @@ export function SettingsPage() {
       )}
 
       {/* Billing & Subscription */}
-      <section className="card-float p-6 sm:p-7 space-y-5">
+      <section className="card-float p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-2 text-wine">
           <CreditCard size={18} />
           <h2 className="font-serif text-xl font-semibold text-ink">Billing &amp; Plan</h2>
@@ -115,7 +115,7 @@ export function SettingsPage() {
 
         <div className="p-4 rounded-2xl bg-wineSoft/70 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="px-2.5 py-0.5 rounded-full bg-white text-wine text-[11px] font-bold">
+            <span className="px-3 py-0.5 rounded-full bg-white text-wine text-2xs font-bold">
               Active Now
             </span>
             <p className="font-semibold text-sm text-ink mt-1.5">
@@ -128,7 +128,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => showToast('All core study tools are currently free. No payment is required.')}
-            className="min-h-[40px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            className="min-h-11 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
           >
             Manage Plan
           </button>
@@ -187,7 +187,7 @@ export function SettingsPage() {
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slateWarm mb-1">Start</label>
+              <label className="block text-2xs font-semibold text-slateWarm mb-1">Start</label>
               <input
                 type="time"
                 value={quietStart}
@@ -202,7 +202,7 @@ export function SettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slateWarm mb-1">End</label>
+              <label className="block text-2xs font-semibold text-slateWarm mb-1">End</label>
               <input
                 type="time"
                 value={quietEnd}
@@ -221,7 +221,7 @@ export function SettingsPage() {
       </section>
 
       {/* Offline Storage & NDPA Privacy */}
-      <section className="card-float p-6 sm:p-7 space-y-5">
+      <section className="card-float p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-2 text-wine">
           <HardDrive size={18} />
           <h2 className="font-serif text-xl font-semibold text-ink">Offline Shelf &amp; NDPA Privacy</h2>
@@ -271,7 +271,7 @@ export function SettingsPage() {
       </section>
 
       {/* Account Deletion */}
-      <section className="card-float p-6 sm:p-7 space-y-5">
+      <section className="card-float p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-2 text-wine">
           <ShieldAlert size={18} />
           <h2 className="font-serif text-xl font-semibold text-ink">Delete Account</h2>
@@ -303,7 +303,7 @@ export function SettingsPage() {
 
       {signOutModalOpen ? (
         <div className="fixed inset-0 z-50 bg-ink/45 flex items-center justify-center p-4">
-          <div className="card-float max-w-sm w-full p-6 sm:p-7 space-y-4 step-enter">
+          <div className="card-float max-w-sm w-full p-6 sm:p-8 space-y-4 step-enter">
             <div>
               <h3 className="font-serif text-xl font-semibold text-ink">Sign out of acadhub?</h3>
               <p className="text-xs text-slateWarm mt-1.5 leading-relaxed">
@@ -313,7 +313,7 @@ export function SettingsPage() {
                 <p className="text-xs font-semibold text-wine mt-3 leading-relaxed">{signOutError}</p>
               ) : null}
             </div>
-            <div className="flex justify-end gap-2.5 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 disabled={signingOut}
@@ -361,7 +361,7 @@ export function SettingsPage() {
           <form onSubmit={handleDeleteAccount} className="card-float max-w-md w-full p-6 space-y-4">
             <h3 className="font-serif text-xl font-semibold text-ink">Confirm account deletion</h3>
             <p className="text-xs text-slateWarm leading-relaxed">
-              Type <strong className="text-ink">{profile.email}</strong> to permanently delete your AcadHub account, your uploads, and saved offline files. Any Course Pod you created is deleted for all its members, including its files and messages.
+              Type <strong className="text-ink">{profile.email}</strong> to permanently delete your AcadHub account, your pod uploads, and saved offline files. Any Course Pod you created is deleted for all its members, including its files and messages.
             </p>
             <input
               type="email"
@@ -369,9 +369,9 @@ export function SettingsPage() {
               value={confirmEmail}
               onChange={(e) => setConfirmEmail(e.target.value)}
               placeholder={profile.email}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+              className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
             />
-            <div className="flex justify-end gap-2.5 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}

@@ -31,6 +31,9 @@ import { StudyService, computeLiveTimerSeconds } from '../src/modules/study/stud
 import {
   calculateScheduledBlockMinutes,
   createStudyTimerSchema,
+  findOverlappingStudyBlock,
+  formatStudyBlockConflictMessage,
+  intervalsOverlap,
   parse12HourClockTime
 } from '../src/modules/study/study.types';
 
@@ -118,10 +121,27 @@ describe('Migration 0012 Study Timers, Sessions & Authoritative Tier Sync Verifi
     expect(sqlText).toContain('between 10 and 720');
     expect(sqlText).toContain('idx_study_sessions_user_timer');
   });
+
+  it('verifies Migration 0014 adds btree_gist overlap exclusion constraint, WAT scheduled date/minutes, and stopwatch default', () => {
+    const sqlPath = resolve(
+      process.cwd(),
+      '../../supabase/migrations/0014_study_blocks_overlap_and_stopwatch_default.sql'
+    );
+    const sqlText = readFileSync(sqlPath, 'utf8');
+
+    expect(sqlText).toContain('create extension if not exists btree_gist');
+    expect(sqlText).toContain('scheduled_date_wat date');
+    expect(sqlText).toContain('scheduled_start_minute integer');
+    expect(sqlText).toContain('scheduled_end_minute integer');
+    expect(sqlText).toContain("alter column timer_mode set default 'stopwatch'");
+    expect(sqlText).toContain('excl_course_timers_no_overlap_per_user_day');
+    expect(sqlText).toContain("int4range(scheduled_start_minute, scheduled_end_minute, '[)') with &&");
+    expect(sqlText).toContain("and status <> 'abandoned'");
+  });
 });
 
-describe('12-Hour Scheduled Study Block Parsing & Validation', () => {
-  it('calculates allocated duration from 12-hour AM/PM start and end times (e.g. 10:00 AM to 12:00 PM = 120 min)', () => {
+describe('12-Hour Scheduled Study Block Parsing, Overlap Detection & Concurrency Safety', () => {
+  it('calculates allocated duration and minute bounds from 12-hour AM/PM times and defaults timerMode to stopwatch', () => {
     expect(parse12HourClockTime('10:00 AM')).toEqual({
       minutesSinceMidnight: 600,
       normalized: '10:00 AM'
@@ -134,17 +154,216 @@ describe('12-Hour Scheduled Study Block Parsing & Validation', () => {
       ok: true,
       allocatedMinutes: 120,
       normalizedStart: '10:00 AM',
-      normalizedEnd: '12:00 PM'
+      normalizedEnd: '12:00 PM',
+      startMinute: 600,
+      endMinute: 720
     });
 
     const parsed = createStudyTimerSchema.parse({
       courseOfferingId: OFFERING_ID,
+      scheduledDateWat: '2026-12-21',
       scheduledStartTime: '10:00 AM',
       scheduledEndTime: '12:00 PM'
     });
-    expect(parsed.timerMode).toBe('countdown');
+    expect(parsed.timerMode).toBe('stopwatch');
+    expect(parsed.scheduledDateWat).toBe('2026-12-21');
     expect(parsed.scheduledStartTime).toBe('10:00 AM');
     expect(parsed.scheduledEndTime).toBe('12:00 PM');
+  });
+
+  it('rejects exact duplicates, partial overlaps, and containment while allowing adjacent blocks, different dates, edits, and cancelled slots', () => {
+    const existing = [
+      {
+        id: 'block-1',
+        courseCode: 'CSC 301',
+        name: 'Trees & Graphs',
+        status: 'paused',
+        scheduledDateWat: '2026-12-21',
+        scheduledStartTime: '10:00 AM',
+        scheduledEndTime: '12:00 PM',
+        scheduledStartMinute: 600,
+        scheduledEndMinute: 720
+      },
+      {
+        id: 'block-abandoned',
+        courseCode: 'CSC 305',
+        name: 'Cancelled slot',
+        status: 'abandoned',
+        scheduledDateWat: '2026-12-21',
+        scheduledStartTime: '02:00 PM',
+        scheduledEndTime: '04:00 PM',
+        scheduledStartMinute: 840,
+        scheduledEndMinute: 960
+      }
+    ];
+
+    // Half-open interval semantics
+    expect(intervalsOverlap(600, 720, 720, 840)).toBe(false);
+    expect(intervalsOverlap(600, 720, 719, 840)).toBe(true);
+
+    // 1. Exact duplicate -> rejected
+    const dup = findOverlappingStudyBlock({
+      scheduledDateWat: '2026-12-21',
+      startMinute: 600,
+      endMinute: 720,
+      existingBlocks: existing
+    });
+    expect(dup?.id).toBe('block-1');
+    expect(formatStudyBlockConflictMessage(dup!)).toContain('10:00 AM – 12:00 PM');
+
+    // 2. Partial overlaps (late start & early start) -> rejected
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 660,
+        endMinute: 780,
+        existingBlocks: existing
+      })?.id
+    ).toBe('block-1');
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 540,
+        endMinute: 630,
+        existingBlocks: existing
+      })?.id
+    ).toBe('block-1');
+
+    // 3. Complete containment (outer containing inner) -> rejected
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 540,
+        endMinute: 780,
+        existingBlocks: existing
+      })?.id
+    ).toBe('block-1');
+
+    // 4. Contained within existing block -> rejected
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 630,
+        endMinute: 690,
+        existingBlocks: existing
+      })?.id
+    ).toBe('block-1');
+
+    // 5. Adjacent blocks (ends at 10:00 AM or starts at 12:00 PM) -> ALLOWED
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 720,
+        endMinute: 840,
+        existingBlocks: existing
+      })
+    ).toBeNull();
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 480,
+        endMinute: 600,
+        existingBlocks: existing
+      })
+    ).toBeNull();
+
+    // 6. Editing self excludes current block -> ALLOWED
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 600,
+        endMinute: 750,
+        existingBlocks: existing,
+        excludeTimerId: 'block-1'
+      })
+    ).toBeNull();
+
+    // 7. Same time on a DIFFERENT date -> ALLOWED
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-22',
+        startMinute: 600,
+        endMinute: 720,
+        existingBlocks: existing
+      })
+    ).toBeNull();
+
+    // 8. Abandoned/cancelled block frees its slot -> ALLOWED
+    expect(
+      findOverlappingStudyBlock({
+        scheduledDateWat: '2026-12-21',
+        startMinute: 840,
+        endMinute: 960,
+        existingBlocks: existing
+      })
+    ).toBeNull();
+  });
+
+  it('acquires per-user advisory lock on createTimer and translates Postgres 23P01 exclusion violation to 409 Conflict under concurrency', async () => {
+    const executeSpy = vi.fn().mockResolvedValue({ rows: [] });
+    const fakeDb = {
+      withUserContext: vi.fn(async (_user: unknown, fn: (tx: unknown) => Promise<unknown>) => {
+        let selectCount = 0;
+        const tx = {
+          execute: executeSpy,
+          select: () => {
+            selectCount += 1;
+            const idx = selectCount;
+            const chain = {
+              from: () => chain,
+              innerJoin: () => chain,
+              where: () => {
+                if (idx === 1) return chain; // requireEnrolledCourse -> .limit(1)
+                if (idx === 2) return Promise.resolve([]); // count existing timers
+                return Promise.resolve([]); // overlap check sees empty due to simulated race
+              },
+              limit: () =>
+                Promise.resolve([
+                  {
+                    courseOfferingId: OFFERING_ID,
+                    courseCode: 'CSC 301',
+                    courseTitle: 'Data Structures & Algorithms'
+                  }
+                ])
+            };
+            return chain;
+          },
+          insert: () => ({
+            values: () => ({
+              returning: () =>
+                Promise.reject(
+                  Object.assign(new Error('conflicting key value violates exclusion constraint'), {
+                    code: '23P01'
+                  })
+                )
+            })
+          })
+        };
+        return fn(tx);
+      })
+    };
+
+    const realService = new StudyService(fakeDb as unknown as DatabaseService);
+    const fakeUser = {
+      id: USER_ID,
+      email: 'student@acadhub.study',
+      role: 'authenticated' as const,
+      algorithm: 'ES256' as const,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600
+    };
+
+    await expect(
+      realService.createTimer(fakeUser, {
+        courseOfferingId: OFFERING_ID,
+        scheduledDateWat: '2026-12-21',
+        scheduledStartTime: '10:00 AM',
+        scheduledEndTime: '12:00 PM',
+        timerMode: 'stopwatch'
+      })
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // Confirm pg_advisory_xact_lock was acquired before checking overlaps / inserting
+    expect(executeSpy).toHaveBeenCalledTimes(1);
   });
 
   it('rejects zero-duration, negative-duration, 24-hour, too-short, and >12h study blocks', () => {

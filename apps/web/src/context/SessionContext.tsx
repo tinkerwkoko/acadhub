@@ -17,6 +17,7 @@ import {
   type SignOutResult
 } from '../lib/authLifecycle';
 import { invokeDeleteAccount, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { setAnalyticsConsent } from '../lib/analyticsClient';
 import {
   apiClient,
   isApiConfigured,
@@ -271,6 +272,7 @@ function makeEmptyProfile(email = '', fullName = ''): StudentProfile {
     quietHoursEnd: '06:00',
     onboardingCompletedSteps: isApiConfigured ? 0 : 4,
     onboardingTotalSteps: ONBOARDING_TOTAL_STEPS,
+    courseSelectionStatus: 'not_started',
     hasExamTimetable: false,
     topicProgressByCourse: {},
     backendHydrated: false
@@ -343,6 +345,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [savedFiles, setSavedFiles] = useState<SavedOfflineFile[]>(emptyInitial.savedFiles);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (profile.backendHydrated) {
+      setAnalyticsConsent(profile.ndpaAnalyticsConsent);
+    }
+  }, [profile.backendHydrated, profile.ndpaAnalyticsConsent]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);

@@ -1,8 +1,15 @@
 // Removes a departing user's pod uploads from private R2 before their account is deleted.
 //
-// Deleting the auth user cascades through public.pod_shared_files, which would discard the
-// only record of the R2 object keys. Every file whose row is about to cascade must therefore
-// be removed first: files the user uploaded, and all files in pods the user created.
+// Deleting the auth user cascades through the tables below, which would discard the only record
+// of the R2 object keys. Every object whose row is about to cascade must be removed first:
+// anything the user uploaded, and everything in pods the user created.
+
+export const POD_FILE_SOURCES = [
+  { table: 'pod_shared_files', userColumn: 'uploaded_by' },
+  { table: 'pod_shared_files', userColumn: 'course_pods.created_by' },
+  { table: 'chat_message_attachments', userColumn: 'uploader_id' },
+  { table: 'chat_message_attachments', userColumn: 'course_pods.created_by' }
+] as const;
 
 export interface PodFileRecord {
   id: string;

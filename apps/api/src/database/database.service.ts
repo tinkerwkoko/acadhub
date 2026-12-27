@@ -202,6 +202,63 @@ export class DatabaseService implements OnApplicationShutdown {
   }
 
   /**
+   * Executes a bounded transaction scoped to the least-privilege `anon` role (`SET LOCAL ROLE anon`)
+   * exclusively for invoking controlled `SECURITY DEFINER` ingestion RPCs (`ingest_analytics_event`,
+   * `ingest_operational_telemetry`) for pre-authentication flows.
+   */
+  async withAnonymousRpcContext<T>(
+    callback: (tx: UserScopedDatabase) => Promise<T>
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    let inTransaction = false;
+    let releaseError: Error | undefined;
+
+    try {
+      await client.query('BEGIN');
+      inTransaction = true;
+
+      await client.query('SET LOCAL ROLE anon');
+      await client.query("SELECT set_config('statement_timeout', $1, true)", [
+        String(DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS)
+      ]);
+
+      const txDb = drizzle(client, { schema: databaseSchema });
+      const result = await callback(txDb);
+
+      await client.query('COMMIT');
+      inTransaction = false;
+      return result;
+    } catch (err) {
+      if (inTransaction) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackErr) {
+          releaseError =
+            rollbackErr instanceof Error
+              ? rollbackErr
+              : new Error('Anonymous RPC transaction rollback failed.');
+        }
+        if (!releaseError && isFatalConnectionError(err)) {
+          releaseError =
+            err instanceof Error
+              ? err
+              : new Error('Anonymous RPC transaction failed with a connection or timeout error.');
+        }
+      } else {
+        releaseError =
+          err instanceof Error ? err : new Error('Failed to start anonymous RPC transaction.');
+      }
+      throw err;
+    } finally {
+      if (releaseError) {
+        client.release(releaseError);
+      } else {
+        client.release();
+      }
+    }
+  }
+
+  /**
    * Bounded, least-privilege readiness probe (`BEGIN READ ONLY` + `SET LOCAL ROLE anon`
    * + `SELECT 1`) used by `GET /api/v1/health/ready`. Never hangs past `timeoutMs` and
    * never exposes raw PostgreSQL errors, hostnames, or credentials.

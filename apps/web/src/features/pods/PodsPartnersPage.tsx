@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Plus, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CheckCircle2, Plus, X } from 'lucide-react';
 import { LeavePodConfirmDialog, type LeavePodTarget } from '../../components/ConfirmDialog';
 import { useSession } from '../../context/SessionContext';
+import { trackAnalyticsEvent } from '../../lib/analyticsClient';
+import { StudyPartnersSection } from '../matching/StudyPartnersSection';
 import { PodDetailSkeleton, PodsGridSkeleton } from '../../components/Skeletons';
 import {
   apiClient,
@@ -29,9 +31,7 @@ const MAX_MEMBER_OPTIONS = [2, 3, 4, 5] as const;
 export function PodsPartnersPage() {
   const {
     profile,
-    partners,
-    togglePartnerRequest,
-    completeMatchingOnboarding,
+    refreshPods: refreshSessionPods,
     showToast
   } = useSession();
 
@@ -41,6 +41,11 @@ export function PodsPartnersPage() {
     searchParams.get('tab') === 'discover' ? 'discover' : 'mine'
   );
 
+  useEffect(() => {
+    trackAnalyticsEvent('pod_discovered', { surface: 'pods_partners_page' });
+    trackAnalyticsEvent('matching_page_opened', { surface: 'pods_partners_page' });
+  }, []);
+
   const handleSwitchTab = useCallback(
     (nextTab: 'mine' | 'discover') => {
       setTab(nextTab);
@@ -49,6 +54,7 @@ export function PodsPartnersPage() {
     [setSearchParams]
   );
   const [courseFilter, setCourseFilter] = useState('');
+  const [myPodStatusFilter, setMyPodStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
   const [search, setSearch] = useState('');
 
   // Live Course Pods data from NestJS API
@@ -142,7 +148,8 @@ export function PodsPartnersPage() {
 
   const refreshPods = useCallback(() => {
     setReloadTick((t) => t + 1);
-  }, []);
+    void refreshSessionPods();
+  }, [refreshSessionPods]);
 
   // Load Pod Details when a pod is opened
   useEffect(() => {
@@ -178,10 +185,16 @@ export function PodsPartnersPage() {
     return () => controller.abort();
   }, [activePodId]);
 
-  const filteredMyPods = useMemo(
-    () => filterPodsForUi(myPods, { courseOfferingId: courseFilter }),
-    [myPods, courseFilter]
+  const archivedMyPodsCount = useMemo(
+    () => myPods.filter((p) => p.status === 'inactive').length,
+    [myPods]
   );
+
+  const filteredMyPods = useMemo(() => {
+    const byCourse = filterPodsForUi(myPods, { courseOfferingId: courseFilter });
+    if (myPodStatusFilter === 'all') return byCourse;
+    return byCourse.filter((pod) => pod.status === myPodStatusFilter);
+  }, [myPods, courseFilter, myPodStatusFilter]);
 
   const filteredDiscoverPods = useMemo(
     () => filterPodsForUi(discoverPods, { courseOfferingId: courseFilter, search }),
@@ -261,6 +274,7 @@ export function PodsPartnersPage() {
         )
       );
       setMyPods((prev) => [joined, ...prev.filter((pod) => pod.id !== joined.id)]);
+      void refreshSessionPods();
       showToast(`Joined ${joined.name}`);
     } catch (err) {
       const msg = formatApiErrorForUi(err).error;
@@ -397,7 +411,7 @@ export function PodsPartnersPage() {
               Small five-person study pods tied to your enrolled courses. Join an open pod or start your own.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="inline-flex bg-oat p-1 rounded-full text-xs" role="tablist" aria-label="Course Pods view">
               <button
                 type="button"
@@ -426,7 +440,7 @@ export function PodsPartnersPage() {
               type="button"
               onClick={openCreateModal}
               disabled={enrolledCourses.length === 0}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
             >
               <Plus size={14} aria-hidden="true" />
               <span>Create Pod</span>
@@ -443,7 +457,7 @@ export function PodsPartnersPage() {
             <button
               type="button"
               onClick={refreshPods}
-              className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
+              className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
             >
               Retry
             </button>
@@ -461,7 +475,7 @@ export function PodsPartnersPage() {
             <div className="pt-1">
               <Link
                 to="/onboarding"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
                 <span>Select Your Courses</span>
                 <ArrowRight size={14} aria-hidden="true" />
@@ -472,25 +486,57 @@ export function PodsPartnersPage() {
           <PodsGridSkeleton count={4} />
         ) : tab === 'mine' ? (
           <div className="space-y-5">
-            {enrolledCourses.length > 1 && myPods.length > 0 ? (
+            {myPods.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
-                    Course:
-                  </label>
-                  <select
-                    id="my-pods-course-filter"
-                    value={courseFilter}
-                    onChange={(e) => setCourseFilter(e.target.value)}
-                    className="px-3.5 py-2 rounded-full bg-white border border-divider text-xs text-ink"
-                  >
-                    <option value="">All enrolled courses</option>
-                    {enrolledCourses.map((c) => (
-                      <option key={c.courseOfferingId} value={c.courseOfferingId}>
-                        {c.courseCode} · {c.title}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex flex-wrap items-center gap-3">
+                  {enrolledCourses.length > 1 ? (
+                    <div className="flex items-center gap-2">
+                      <label htmlFor="my-pods-course-filter" className="text-xs font-semibold text-slateWarm">
+                        Course:
+                      </label>
+                      <select
+                        id="my-pods-course-filter"
+                        value={courseFilter}
+                        onChange={(e) => setCourseFilter(e.target.value)}
+                        className="px-4 py-2 rounded-full bg-white border border-divider text-xs text-ink"
+                      >
+                        <option value="">All enrolled courses</option>
+                        {enrolledCourses.map((c) => (
+                          <option key={c.courseOfferingId} value={c.courseOfferingId}>
+                            {c.courseCode} · {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  {archivedMyPodsCount > 0 ? (
+                    <div
+                      className="inline-flex items-center gap-1 p-1 rounded-full bg-oat text-2xs font-semibold"
+                      role="group"
+                      aria-label="Filter My Pods by status"
+                    >
+                      {(
+                        [
+                          { key: 'active', label: 'Active' },
+                          { key: 'inactive', label: `Archived (${archivedMyPodsCount})` },
+                          { key: 'all', label: 'All' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setMyPodStatusFilter(opt.key)}
+                          className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                            myPodStatusFilter === opt.key
+                              ? 'bg-wine text-white'
+                              : 'text-slateWarm hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <span className="text-xs text-slateWarm">Max 1 active pod per course each semester</span>
               </div>
@@ -507,17 +553,17 @@ export function PodsPartnersPage() {
                             {pod.course.courseCode}
                           </span>
                           {pod.status === 'inactive' ? (
-                            <span className="px-2 py-0.5 rounded-full bg-oat text-stoneWarm text-[10px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-oat text-stoneWarm text-2xs font-semibold">
                               Archived
                             </span>
                           ) : null}
                           {pod.isCreator ? (
-                            <span className="px-2 py-0.5 rounded-full bg-oat text-ink text-[10px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-oat text-ink text-2xs font-semibold">
                               Leader
                             </span>
                           ) : null}
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
+                        <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
                           {pod.memberCount}/{pod.maxMembers} members
                         </span>
                       </div>
@@ -530,7 +576,7 @@ export function PodsPartnersPage() {
                       </p>
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-divider/60">
-                      <span className="text-[11px] text-stoneWarm">
+                      <span className="text-2xs text-stoneWarm">
                         {getJoinPolicyLabel(pod.joinPolicy)}
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
@@ -539,7 +585,7 @@ export function PodsPartnersPage() {
                             type="button"
                             disabled={busyPodId === pod.id}
                             onClick={() => handleRequestLeavePod(pod)}
-                            className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            className="px-4 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             {busyPodId === pod.id ? 'Leaving...' : 'Leave'}
                           </button>
@@ -547,10 +593,17 @@ export function PodsPartnersPage() {
                         <button
                           type="button"
                           onClick={() => setActivePodId(pod.id)}
-                          className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer"
+                          className="px-4 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer"
                         >
                           {pod.isCreator ? 'Quick Edit' : 'Details'}
                         </button>
+                        <Link
+                          to={`/app/pods/${pod.id}?tab=messages`}
+                          state={{ fromTab: 'mine' }}
+                          className="px-4 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold"
+                        >
+                          Open Chat
+                        </Link>
                         <Link
                           to={`/app/pods/${pod.id}`}
                           state={{ fromTab: 'mine' }}
@@ -576,7 +629,7 @@ export function PodsPartnersPage() {
                   <button
                     type="button"
                     onClick={openCreateModal}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                   >
                     <Plus size={14} aria-hidden="true" />
                     <span>Create Your First Pod</span>
@@ -584,7 +637,7 @@ export function PodsPartnersPage() {
                   <button
                     type="button"
                     onClick={() => handleSwitchTab('discover')}
-                    className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                    className="px-5 py-3 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
                   >
                     Discover Pods
                   </button>
@@ -595,7 +648,7 @@ export function PodsPartnersPage() {
         ) : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 <input
                   id="discover-pods-search"
                   name="podSearch"
@@ -604,7 +657,7 @@ export function PodsPartnersPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   aria-label="Search open pods"
                   placeholder="Search open pods by course code or topic..."
-                  className="w-full sm:w-80 px-4 py-2.5 rounded-full bg-white border border-divider text-sm focus:outline-none focus:border-wine"
+                  className="w-full sm:w-80 px-4 py-3 rounded-full bg-white border border-divider text-sm focus:outline-none focus:border-wine"
                 />
                 {enrolledCourses.length > 1 ? (
                   <select
@@ -613,7 +666,7 @@ export function PodsPartnersPage() {
                     aria-label="Filter pods by enrolled course"
                     value={courseFilter}
                     onChange={(e) => setCourseFilter(e.target.value)}
-                    className="px-3.5 py-2.5 rounded-full bg-white border border-divider text-xs text-ink"
+                    className="px-4 py-3 rounded-full bg-white border border-divider text-xs text-ink"
                   >
                     <option value="">All enrolled courses</option>
                     {enrolledCourses.map((c) => (
@@ -637,7 +690,7 @@ export function PodsPartnersPage() {
                           {pod.course.courseCode}
                         </span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          className={`px-3 py-0.5 rounded-full text-xs font-semibold ${
                             pod.isFull ? 'bg-oat text-stoneWarm' : 'bg-wineSoft text-wineSoftInk'
                           }`}
                         >
@@ -659,13 +712,13 @@ export function PodsPartnersPage() {
                       <button
                         type="button"
                         onClick={() => setActivePodId(pod.id)}
-                        className="px-3.5 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-oat hover:bg-divider/60 text-ink text-xs font-semibold cursor-pointer"
                       >
                         View Details
                       </button>
                       {pod.isMember ? (
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                             <CheckCircle2 size={12} aria-hidden="true" />
                             <span>Joined</span>
                           </span>
@@ -715,7 +768,7 @@ export function PodsPartnersPage() {
                 <button
                   type="button"
                   onClick={openCreateModal}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus size={14} aria-hidden="true" />
                   <span>Create the First Pod</span>
@@ -726,89 +779,8 @@ export function PodsPartnersPage() {
         )}
       </section>
 
-      {/* 1-to-1 Study Partners */}
-      <section className="space-y-5">
-        <div>
-          <h2 className="font-serif text-2xl font-semibold text-ink">1-to-1 Study Partners</h2>
-          <p className="text-sm text-slateWarm mt-1">
-            Contact details stay private until accepted. Accepted partners appear in your Messages inbox.
-          </p>
-        </div>
-
-        {partners.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {partners.map((p) => (
-              <div key={p.id} className="card-float p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold">
-                        {p.initials}
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-ink">{p.name}</p>
-                        <p className="text-xs text-slateWarm">{p.levelLabel}</p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink text-[11px] font-semibold">
-                      {p.tier}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-wine mb-1">{p.sharedCourses}</p>
-                  <p className="text-xs text-slateWarm">{p.whyMatch}</p>
-                </div>
-
-                {p.accepted && p.dmThreadId ? (
-                  <Link
-                    to={`/app/messages?thread=${p.dmThreadId}`}
-                    className="mt-5 w-full py-2.5 rounded-full bg-wineSoft hover:bg-wineMuted/40 text-wineSoftInk text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <span>Message {p.name.split(' ')[0]}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => togglePartnerRequest(p.id)}
-                    className={`mt-5 w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      p.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
-                    }`}
-                  >
-                    {p.requested ? (
-                      <>
-                        <Check size={13} aria-hidden="true" />
-                        <span>Request Sent</span>
-                      </>
-                    ) : (
-                      <span>Send 1-to-1 Request</span>
-                    )}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="card-float p-8 text-center space-y-3">
-            <h3 className="font-serif text-xl font-semibold text-ink">
-              {profile.matchingOptIn ? 'Waiting for classmates in your programme' : 'Partner matching is currently off'}
-            </h3>
-            <p className="text-xs text-slateWarm max-w-md mx-auto">
-              {profile.matchingOptIn
-                ? 'Private 1-to-1 suggestions unlock automatically once at least 4 verified classmates in your programme opt in.'
-                : 'Opt in to match privately with classmates who share your courses, schedule, and consistency.'}
-            </p>
-            {!profile.matchingOptIn ? (
-              <button
-                type="button"
-                onClick={completeMatchingOnboarding}
-                className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
-              >
-                Opt into 1-to-1 Matching
-              </button>
-            ) : null}
-          </div>
-        )}
-      </section>
+      {/* 1-to-1 Study Partners (Module 5 — strictly separate from Course Pods) */}
+      <StudyPartnersSection />
 
       {/* Create Pod Modal */}
       {createOpen ? (
@@ -853,7 +825,7 @@ export function PodsPartnersPage() {
                   id="pod-create-course"
                   value={createCourseId}
                   onChange={(e) => setCreateCourseId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                   required
                 >
                   {enrolledCourses.map((c) => (
@@ -875,7 +847,7 @@ export function PodsPartnersPage() {
                   onChange={(e) => setCreateName(e.target.value)}
                   placeholder="e.g. CSC 301 Recursion & Graphs Pod"
                   maxLength={80}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                   required
                 />
               </div>
@@ -891,7 +863,7 @@ export function PodsPartnersPage() {
                   onChange={(e) => setCreateDescription(e.target.value)}
                   placeholder="What topics or past questions will your pod focus on?"
                   maxLength={280}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm resize-none"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm resize-none"
                 />
               </div>
 
@@ -906,7 +878,7 @@ export function PodsPartnersPage() {
                   onChange={(e) => setCreateSlot(e.target.value)}
                   placeholder="e.g. Tue & Thu · 7:00 PM"
                   maxLength={80}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                   required
                 />
               </div>
@@ -919,7 +891,7 @@ export function PodsPartnersPage() {
                   id="pod-create-cap"
                   value={createMaxMembers}
                   onChange={(e) => setCreateMaxMembers(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                 >
                   {MAX_MEMBER_OPTIONS.map((cap) => (
                     <option key={cap} value={cap}>
@@ -927,7 +899,7 @@ export function PodsPartnersPage() {
                     </option>
                   ))}
                 </select>
-                <p className="mt-1.5 text-[11px] text-slateWarm">
+                <p className="mt-1.5 text-2xs text-slateWarm">
                   New Course Pods are open to enrolled coursemates until capacity is reached.
                 </p>
               </div>
@@ -1001,13 +973,13 @@ export function PodsPartnersPage() {
                 {!editingPod ? (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-semibold">
+                      <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-semibold">
                         {podDetail.memberCount}/{podDetail.maxMembers} members
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink font-semibold">
+                      <span className="px-3 py-0.5 rounded-full bg-oat text-ink font-semibold">
                         {podDetail.status === 'active' ? 'Active' : 'Archived'}
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-body text-slateWarm font-medium">
+                      <span className="px-3 py-0.5 rounded-full bg-body text-slateWarm font-medium">
                         {getJoinPolicyLabel(podDetail.joinPolicy)}
                       </span>
                     </div>
@@ -1033,9 +1005,9 @@ export function PodsPartnersPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold text-ink uppercase tracking-wide">
+                        <h4 className="text-xs font-bold text-ink ">
                           Members ({podDetail.members.length})
                         </h4>
                         {podDetail.isCreator ? (
@@ -1056,14 +1028,14 @@ export function PodsPartnersPage() {
                             className="p-3 rounded-xl bg-body flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-3 min-w-0">
-                              <span className="w-8 h-8 rounded-full bg-wine text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+                              <span className="w-8 h-8 rounded-full bg-wine text-white flex items-center justify-center text-2xs font-bold shrink-0">
                                 {getDisplayInitials(member.fullName)}
                               </span>
                               <div className="min-w-0">
                                 <p className="text-xs font-bold text-ink truncate">
                                   {member.fullName}
                                 </p>
-                                <p className="text-[11px] text-slateWarm">
+                                <p className="text-2xs text-slateWarm">
                                   {member.role === 'leader' ? 'Pod Leader' : 'Member'} ·{' '}
                                   {member.studyTier} Tier
                                 </p>
@@ -1149,7 +1121,7 @@ export function PodsPartnersPage() {
                         value={editForm.name}
                         onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
                         maxLength={80}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                        className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                         required
                       />
                     </div>
@@ -1166,7 +1138,7 @@ export function PodsPartnersPage() {
                           setEditForm((prev) => ({ ...prev, description: e.target.value }))
                         }
                         maxLength={280}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm resize-none"
+                        className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm resize-none"
                       />
                     </div>
 
@@ -1182,7 +1154,7 @@ export function PodsPartnersPage() {
                           setEditForm((prev) => ({ ...prev, checkInSlot: e.target.value }))
                         }
                         maxLength={80}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm"
+                        className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm"
                         required
                       />
                     </div>

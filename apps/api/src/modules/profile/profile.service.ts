@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService, type UserScopedDatabase } from '../../database/database.service';
 import {
+  courseOfferingConfirmations,
   courseOfferings,
   departments,
   institutions,
@@ -9,6 +10,8 @@ import {
   programmes,
   studentCourses
 } from '../../database/schema';
+import { DEFAULT_ACADEMIC_SESSION } from '../courses/catalogue.types';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
   ONBOARDING_TOTAL_STEPS,
@@ -23,7 +26,10 @@ function toIsoString(value: Date | string): string {
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    @Optional() private readonly analyticsService?: AnalyticsService
+  ) {}
 
   async getOwnProfile(user: AuthenticatedUser): Promise<StudentProfileResponse> {
     return this.databaseService.withUserContext(user, async (tx) => {
@@ -57,6 +63,9 @@ export class ProfileService {
       }
       if (input.quietHoursEnd !== undefined) {
         updatePayload.quietHoursEnd = input.quietHoursEnd;
+      }
+      if (input.courseSelectionStatus !== undefined) {
+        updatePayload.courseSelectionStatus = input.courseSelectionStatus;
       }
 
       const updated = await tx
@@ -139,6 +148,18 @@ export class ProfileService {
         updatedAt: new Date()
       };
 
+      if (uniqueOfferingIds && uniqueOfferingIds.length > 0) {
+        onboardingUpdate.courseSelectionStatus = 'confirmed';
+      } else {
+        const existingCourses = await tx
+          .select({ id: studentCourses.id })
+          .from(studentCourses)
+          .where(eq(studentCourses.userId, user.id))
+          .limit(1);
+        onboardingUpdate.courseSelectionStatus =
+          existingCourses.length > 0 ? 'confirmed' : 'skipped';
+      }
+
       if (input.studyStyle !== undefined) {
         onboardingUpdate.studyStyle = input.studyStyle;
       }
@@ -170,9 +191,38 @@ export class ProfileService {
             courseOfferingId
           }))
         );
+        for (const courseOfferingId of uniqueOfferingIds) {
+          await tx
+            .insert(courseOfferingConfirmations)
+            .values({
+              courseOfferingId,
+              userId: user.id,
+              academicSession: DEFAULT_ACADEMIC_SESSION
+            })
+            .onConflictDoNothing();
+        }
       }
 
       return this.loadProfileById(tx, user.id);
+    }).then((profile) => {
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName: 'profile_completed',
+        properties: {
+          academicLevel: input.academicLevel,
+          activeSemester: input.activeSemester,
+          courseCount: input.courseOfferingIds?.length ?? 0
+        }
+      });
+      void this.analyticsService?.trackServerEvent(user, {
+        eventName:
+          profile.courseSelectionStatus === 'confirmed'
+            ? 'course_selection_completed'
+            : 'course_selection_skipped',
+        properties: {
+          courseCount: profile.enrolledCourses.length
+        }
+      });
+      return profile;
     });
   }
 
@@ -210,7 +260,8 @@ export class ProfileService {
         programmeId: programmes.id,
         programmeSlug: programmes.slug,
         programmeName: programmes.name,
-        programmeType: programmes.programmeType
+        programmeType: programmes.programmeType,
+        courseSelectionStatus: profiles.courseSelectionStatus
       })
       .from(profiles)
       .leftJoin(institutions, eq(profiles.institutionId, institutions.id))
@@ -258,6 +309,13 @@ export class ProfileService {
       studyTier: row.studyTier,
       onboardingCompletedSteps: row.onboardingCompletedSteps,
       onboardingTotalSteps: row.onboardingTotalSteps,
+      courseSelectionStatus:
+        row.courseSelectionStatus ??
+        (enrolledCourses.length > 0
+          ? 'confirmed'
+          : row.onboardingCompletedSteps >= ONBOARDING_TOTAL_STEPS
+            ? 'skipped'
+            : 'not_started'),
       ndpaAnalyticsConsent: row.ndpaAnalyticsConsent,
       quietHoursStart: row.quietHoursStart,
       quietHoursEnd: row.quietHoursEnd,

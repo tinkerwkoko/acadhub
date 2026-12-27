@@ -686,14 +686,14 @@ describe('Academic onboarding catalog cascade, payload rules, and profile hydrat
     );
 
     const labelTags = onboardingPage.match(/<label\b[^>]*>/g) ?? [];
-    expect(labelTags.length).toBe(2);
+    expect(labelTags.length).toBe(5);
     for (const tag of labelTags) {
       expect(tag).toMatch(/\bhtmlFor=/);
     }
 
-    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Programme</legend>');
-    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Level</legend>');
-    expect(onboardingPage).toContain('<legend className="block text-xs font-semibold text-ink mb-2">Semester</legend>');
+    expect(onboardingPage).toMatch(/<legend\b[^>]*>Programme<\/legend>/);
+    expect(onboardingPage).toMatch(/<legend\b[^>]*>Level<\/legend>/);
+    expect(onboardingPage).toMatch(/<legend\b[^>]*>Semester<\/legend>/);
     expect(onboardingPage).toContain('aria-pressed={active}');
     expect(onboardingPage).toContain('aria-pressed={selection.academicLevel === lvl}');
     expect(onboardingPage).toContain('aria-pressed={selection.activeSemester === sem.value}');

@@ -12,6 +12,9 @@ export const courseMaterials = pgTable('course_materials', {
   courseOfferingId: uuid('course_offering_id').references(() => courseOfferings.id, {
     onDelete: 'set null'
   }),
+  topicId: uuid('topic_id').references(() => courseTopics.id, {
+    onDelete: 'set null'
+  }),
   title: text('title').notNull(),
   kind: materialKindEnum('kind').notNull(),
   academicSession: text('academic_session'),
@@ -41,15 +44,16 @@ export const studentTopicBookmarks = pgTable(
   ]
 );
 
-// Mirrors public.student_topic_notes in supabase/migrations/0010_library_bookmarks_notes_and_pod_workspace.sql
+// Mirrors public.student_topic_notes in supabase/migrations/0010 & 0018
 export const studentTopicNotes = pgTable('student_topic_notes', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id')
     .notNull()
     .references(() => profiles.id, { onDelete: 'cascade' }),
-  topicId: uuid('topic_id')
+  canonicalCourseId: uuid('canonical_course_id')
     .notNull()
-    .references(() => courseTopics.id, { onDelete: 'cascade' }),
+    .references(() => canonicalCourses.id, { onDelete: 'cascade' }),
+  topicId: uuid('topic_id').references(() => courseTopics.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
   content: text('content').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

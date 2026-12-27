@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-canvas: #FAF7F2;
+  --color-ink: #1C1917;
+  --color-slateWarm: #57534E;
+  --color-stoneWarm: #78716C;
+  --color-wine: #7A1E2C;
+  --color-wineHover: #631723;
+  --color-wineSoft: #F5E6E8;
+  --color-wineSoftInk: #6D1B28;
+  --color-oat: #EFE9DF;
+  --color-oatSoft: #F5F1EA;
+  --color-divider: #E4DDD2;
+}
+
+.admin-card {
+  background: #ffffff;
+  border: 1px solid #E4DDD2;
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+}

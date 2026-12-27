@@ -494,7 +494,7 @@ describe('Courses, Topics & Exam Timetable frontend helpers', () => {
 
     // Public layout header and footer brand write-up both use BrandLink -> '/'
     expect(publicLayoutSource).toContain('<BrandLink />');
-    expect(publicLayoutSource).toContain('tagline="A calm study platform built for university students."');
+    expect(publicLayoutSource).toContain('Built for university students.');
   });
 
   it('uses consistent reduced-motion skeleton loaders across workspace pages without showing fake 0 counts while loading', () => {

@@ -45,11 +45,7 @@ export function GoogleSignInButton({ mode, nextPath, onError }: GoogleSignInButt
     }
   };
 
-  const buttonLabel = redirecting
-    ? 'Opening Google account chooser...'
-    : mode === 'signup'
-      ? 'Continue with Google'
-      : 'Sign in with Google';
+  const buttonLabel = redirecting ? 'Opening Google…' : mode === 'signup' ? 'Sign up with Google' : 'Log in with Google';
 
   return (
     <div className="w-full space-y-2">
@@ -57,9 +53,9 @@ export function GoogleSignInButton({ mode, nextPath, onError }: GoogleSignInButt
         type="button"
         disabled={redirecting || !isSupabaseConfigured}
         onClick={() => void handleGoogleOAuth()}
-        className="w-full py-3 px-4 rounded-full bg-white hover:bg-oatSoft disabled:opacity-55 border border-divider text-ink text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-xs"
+        className="btn w-full gap-3 bg-white text-ink shadow-[var(--shadow-card)] hover:bg-oat"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
           <path
             fill="#4285F4"
             d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
@@ -81,7 +77,7 @@ export function GoogleSignInButton({ mode, nextPath, onError }: GoogleSignInButt
       </button>
 
       {localError ? (
-        <p role="alert" className="text-xs font-semibold text-wine text-center">
+        <p role="alert" className="auth-note">
           {localError}
         </p>
       ) : null}

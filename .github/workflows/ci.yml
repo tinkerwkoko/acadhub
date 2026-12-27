@@ -45,13 +45,16 @@ jobs:
       - name: Typecheck web app and Cloudflare Worker
         run: npm --workspace @acadhub/web run typecheck
 
+      - name: Typecheck admin app
+        run: npm --workspace @acadhub/admin run typecheck
+
       - name: Typecheck API
         run: npm --workspace @acadhub/api run typecheck
 
       - name: Run unit tests
         run: npm run test
 
-      - name: Build shared package, web PWA, and API
+      - name: Build shared package, web PWA, admin portal, and API
         run: npm run build
 
       - name: Verify compiled API startup and shared-package runtime resolution

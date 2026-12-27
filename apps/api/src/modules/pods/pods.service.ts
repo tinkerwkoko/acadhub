@@ -23,9 +23,21 @@ import type {
   ListCoursePodsResponse,
   ListPodsQuery,
   PodCreatorSummary,
+  PodLatestMessagePreview,
   PodMemberRole,
   UpdatePodInput
 } from './pods.types';
+
+interface PodLatestMessageRow {
+  pod_id: string;
+  message_id: string;
+  sender_id: string;
+  kind: 'text' | 'voice_note' | 'image';
+  body: string | null;
+  voice_duration_sec: number | null;
+  deleted_at: Date | string | null;
+  created_at: Date | string;
+}
 
 interface PodCountRow {
   pod_id: string;
@@ -179,7 +191,12 @@ export class PodsService {
 
         const rawPods = await this.selectPodsWithCourse(tx, conditions, query.limit);
         const filtered = this.filterBySearch(rawPods, searchLower);
-        const items = await this.hydratePodSummaries(tx, user.id, filtered, roleByPodId);
+        const items = await this.hydratePodSummaries(tx, user.id, filtered, roleByPodId, true);
+        items.sort((a, b) => {
+          const aTime = Date.parse(a.latestMessage?.createdAt ?? a.lastActivityAt);
+          const bTime = Date.parse(b.latestMessage?.createdAt ?? b.lastActivityAt);
+          return bTime - aTime;
+        });
         return { items };
       }
 
@@ -686,18 +703,130 @@ export class PodsService {
     }));
   }
 
+  private async loadLatestMessagesForPods(
+    tx: UserScopedDatabase,
+    userId: string,
+    podIds: string[]
+  ): Promise<Map<string, PodLatestMessagePreview>> {
+    const latestMap = new Map<string, PodLatestMessagePreview>();
+    if (podIds.length === 0) return latestMap;
+
+    const idParams = sql.join(
+      podIds.map((id) => sql`${id}::uuid`),
+      sql`, `
+    );
+
+    let rows: PodLatestMessageRow[] = [];
+    try {
+      const result = await tx.execute(sql`
+        select distinct on (ct.pod_id)
+          ct.pod_id,
+          cm.id as message_id,
+          cm.sender_id,
+          cm.kind,
+          cm.body,
+          cm.voice_duration_sec,
+          cm.deleted_at,
+          cm.created_at
+        from public.chat_threads ct
+        inner join public.chat_messages cm on cm.thread_id = ct.id
+        where ct.kind = 'pod'
+          and ct.pod_id = ANY(ARRAY[${idParams}]::uuid[])
+        order by ct.pod_id, cm.created_at desc, cm.id desc
+      `);
+      rows = extractRows<PodLatestMessageRow>(result);
+    } catch {
+      return latestMap;
+    }
+
+    if (rows.length === 0) return latestMap;
+
+    const formatDuration = (sec: number | null): string => {
+      if (!sec || sec <= 0) return '0:01';
+      const mins = Math.floor(sec / 60);
+      const rem = sec % 60;
+      return `${mins}:${String(rem).padStart(2, '0')}`;
+    };
+
+    const nameLookupByPod = new Map<string, Map<string, string>>();
+    const podsNeedingNames = Array.from(
+      new Set(
+        rows
+          .filter((r) => r.sender_id && r.sender_id.toLowerCase() !== userId.toLowerCase())
+          .map((r) => r.pod_id)
+      )
+    );
+
+    await Promise.all(
+      podsNeedingNames.map(async (pId) => {
+        try {
+          const members = await this.loadMembersDirectory(tx, pId);
+          const map = new Map<string, string>();
+          for (const m of members) {
+            const first = (m.firstName ?? m.fullName.split(/\s+/)[0] ?? 'Member').trim();
+            map.set(m.userId.toLowerCase(), first || 'Member');
+          }
+          nameLookupByPod.set(pId, map);
+        } catch {
+          // Fallback to generic 'Member' if directory lookup fails
+        }
+      })
+    );
+
+    for (const row of rows) {
+      if (!row.pod_id || !row.message_id) continue;
+      const isMine =
+        typeof row.sender_id === 'string' &&
+        row.sender_id.toLowerCase() === userId.toLowerCase();
+      const isDeleted = row.deleted_at !== null && row.deleted_at !== undefined;
+      const senderFirstName = isMine
+        ? 'You'
+        : (nameLookupByPod.get(row.pod_id)?.get(row.sender_id.toLowerCase()) ?? 'Member');
+
+      let bodyPreview = '';
+      if (isDeleted) {
+        bodyPreview = 'Message deleted';
+      } else if (row.kind === 'voice_note') {
+        const dur = formatDuration(row.voice_duration_sec);
+        const text = (row.body ?? '').trim();
+        bodyPreview = text ? `Voice note (${dur}) · ${text.slice(0, 80)}` : `Voice note (${dur})`;
+      } else if (row.kind === 'image') {
+        const text = (row.body ?? '').trim();
+        bodyPreview = text ? `Photo · ${text.slice(0, 80)}` : 'Photo attachment';
+      } else {
+        bodyPreview = (row.body ?? '').trim().slice(0, 100);
+      }
+
+      latestMap.set(row.pod_id, {
+        id: row.message_id,
+        kind: row.kind,
+        bodyPreview: bodyPreview || 'Message',
+        senderFirstName,
+        isMine,
+        isDeleted,
+        createdAt: toIsoString(row.created_at)
+      });
+    }
+
+    return latestMap;
+  }
+
   private async hydratePodSummaries(
     tx: UserScopedDatabase,
     userId: string,
     pods: RawPodWithCourseRow[],
-    roleByPodId: Map<string, PodMemberRole>
+    roleByPodId: Map<string, PodMemberRole>,
+    includeLatestMessages = false
   ): Promise<CoursePodSummaryResponse[]> {
     if (pods.length === 0) return [];
 
     const podIds = pods.map((p) => p.id);
-    const [countMap, creatorMap] = await Promise.all([
+    const [countMap, creatorMap, latestMessageMap] = await Promise.all([
       this.loadMemberCounts(tx, podIds),
-      this.loadCreators(tx, podIds)
+      this.loadCreators(tx, podIds),
+      includeLatestMessages
+        ? this.loadLatestMessagesForPods(tx, userId, podIds)
+        : Promise.resolve(new Map<string, PodLatestMessagePreview>())
     ]);
 
     return pods.map((pod) => {
@@ -731,6 +860,7 @@ export class PodsService {
         isCreator: pod.createdBy === userId,
         isMember: myRole !== null,
         myRole,
+        ...(includeLatestMessages ? { latestMessage: latestMessageMap.get(pod.id) ?? null } : {}),
         lastActivityAt: toIsoString(pod.lastActivityAt),
         createdAt: toIsoString(pod.createdAt)
       };

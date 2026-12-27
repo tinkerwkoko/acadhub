@@ -1,70 +1,111 @@
 import { Link } from 'react-router';
-import { ScrollReveal } from '../../components/ScrollReveal';
+import { ACADHUB_CONFIG } from '@acadhub/shared';
+import { LegalPage, type LegalSection } from './components/LegalPage';
+
+const {
+  supportEmail,
+  studentPlusPriceNgnMonthly: PRICE,
+  freePastQuestionCourseAllowance: FREE_COURSES,
+  podMaxMembers: POD_SIZE
+} = ACADHUB_CONFIG;
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'account',
+    title: 'Your account',
+    short: 'AcadHub is for university students. Use your real details and keep your password to yourself.',
+    body: (
+      <p>
+        Give us the right school, programme and track, such as Full-Time or Part-Time, so you get the right courses and pods. You are
+        responsible for what happens on your account, so do not share it.
+      </p>
+    )
+  },
+  {
+    id: 'money',
+    title: 'What it costs',
+    short: `Free during the pilot. After that the core stays free, and Student Plus is ₦${PRICE} a month if you want it.`,
+    body: (
+      <>
+        <p>
+          After the pilot, the core study tools stay free, with offline past questions for {FREE_COURSES} courses each semester. We will not
+          move you to a paid plan unless you choose it.
+        </p>
+        <p>
+          Student Plus will be paid through Paystack. You choose to pay for one month at a time or to renew every month, and you can turn off
+          renewal at any time in Account &amp; Settings.
+        </p>
+      </>
+    )
+  },
+  {
+    id: 'materials',
+    title: 'Course materials',
+    short: 'They are for your own reading, inside AcadHub.',
+    body: (
+      <>
+        <p>With past papers, handouts and notes on AcadHub, you may not:</p>
+        <ul>
+          <li>remove the watermark</li>
+          <li>copy files in bulk</li>
+          <li>sell them or share them outside AcadHub</li>
+        </ul>
+        <p>Doing any of these can get your account suspended.</p>
+        <p>
+          Only upload what you have the right to share. If your own work is here and you want it taken down,{' '}
+          <Link to="/faq#message">send us a message</Link>.
+        </p>
+      </>
+    )
+  },
+  {
+    id: 'people',
+    title: 'Pods and partners',
+    short: 'They are for studying. Treat people well.',
+    body: (
+      <>
+        <p>Course Pods have up to {POD_SIZE} members, and partner chats are between two people. These are not allowed:</p>
+        <ul>
+          <li>harassment or spam</li>
+          <li>pretending to be someone else</li>
+          <li>sharing live exam answers, or anything else that helps people cheat in an exam hall</li>
+        </ul>
+        <p>You can block a partner or report something in the app. We can remove content and suspend accounts that break these rules.</p>
+      </>
+    )
+  },
+  {
+    id: 'ai',
+    title: 'AI notes and quizzes',
+    short: 'They help you revise. They do not replace your lecturer.',
+    body: (
+      <p>
+        Notes and quizzes made with AI are based on course materials, and they can still be wrong. When they disagree with your lecturer, go
+        with your lecturer. A quiz question that three students flag is hidden until we have checked it.
+      </p>
+    )
+  },
+  {
+    id: 'questions',
+    title: 'Ask us',
+    short: 'If anything here is not clear, ask before you agree.',
+    body: (
+      <p>
+        Email <a href={`mailto:${supportEmail}`}>{supportEmail}</a> or <Link to="/faq#message">send us a message</Link>. Our{' '}
+        <Link to="/privacy">Privacy Policy</Link> explains what we do with your data.
+      </p>
+    )
+  }
+];
 
 export function TermsPage() {
   return (
-    <div className="w-full max-w-4xl mx-auto px-5 sm:px-8 py-14 sm:py-20 space-y-10">
-      <ScrollReveal>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-wine">Legal &amp; Platform Rules</p>
-        <h1 className="mt-2 font-serif text-4xl sm:text-5xl font-semibold text-ink tracking-tight">
-          Terms &amp; Conditions
-        </h1>
-        <p className="mt-3 text-sm text-slateWarm">
-          Effective December 2026 · Plain-language rules for using acadhub (`acadhub.study`).
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delayMs={80} className="card-float p-7 sm:p-10 space-y-8 text-sm text-ink leading-relaxed">
-        <section className="space-y-2.5">
-          <h2 className="font-serif text-xl font-semibold text-ink">1. Eligibility &amp; Accounts</h2>
-          <p className="text-slateWarm">
-            AcadHub is built for university students. You are responsible for keeping your password private and providing accurate academic programme information (such as Full-Time or Part-Time) so your course materials and study pods stay properly organized.
-          </p>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="font-serif text-xl font-semibold text-ink">2. Pilot Access &amp; Student Plus Billing</h2>
-          <p className="text-slateWarm">
-            Access during our opening pilot cohort is free (₦0). After the pilot concludes, core study tools plus 3 past-question courses per semester remain free forever. Upgrading to Student Plus costs ₦500 per month via Paystack, with your choice to enable monthly auto-renew or pay one month at a time. You may cancel renewal anytime from Account &amp; Settings.
-          </p>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="font-serif text-xl font-semibold text-ink">3. Personal Study License for Course Materials</h2>
-          <p className="text-slateWarm">
-            Verified past papers, lecture handouts, and AI-generated syllabus notes are licensed strictly for your personal academic revision inside AcadHub. Stripping student watermarks, bulk-scraping files, or reselling materials from the platform is prohibited and may result in account suspension.
-          </p>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="font-serif text-xl font-semibold text-ink">4. Study Pods &amp; Community Conduct</h2>
-          <p className="text-slateWarm">
-            Course Pods (capped at 5 members) and 1-to-1 partner chats exist for focused academic collaboration. Harassment, spam, impersonation, or sharing exam-hall live cheating material is strictly forbidden. You can block any user or report questionable content directly in-app.
-          </p>
-        </section>
-
-        <section className="space-y-2.5">
-          <h2 className="font-serif text-xl font-semibold text-ink">5. AI Study Notes &amp; Practice Quizzes</h2>
-          <p className="text-slateWarm">
-            AI-generated summaries and quizzes are grounded in course materials to assist your revision, but they do not replace your lecturer&apos;s official handouts or instructions. Any quiz question flagged by 3 distinct students is automatically hidden for review.
-          </p>
-        </section>
-
-        <section className="space-y-2.5 pt-4 border-t border-divider/60">
-          <h2 className="font-serif text-xl font-semibold text-ink">6. Questions</h2>
-          <p className="text-slateWarm">
-            Reach us at{' '}
-            <a href="mailto:hello@acadhub.study" className="font-semibold text-wine hover:underline">
-              hello@acadhub.study
-            </a>{' '}
-            or review our{' '}
-            <Link to="/privacy" className="font-semibold text-wine hover:underline">
-              Privacy Policy
-            </Link>
-            .
-          </p>
-        </section>
-      </ScrollReveal>
-    </div>
+    <LegalPage
+      title="Terms & Conditions"
+      lead="The rules for using AcadHub, in words you can read."
+      updated="Effective December 2026"
+      sections={SECTIONS}
+      other={{ to: '/privacy', label: 'Read the Privacy Policy' }}
+    />
   );
 }

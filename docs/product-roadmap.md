@@ -130,80 +130,63 @@ Frontend integration happens progressively alongside each backend module. A modu
   - Exam timetable (`Africa/Lagos` WAT): `GET/POST/PATCH/DELETE /api/v1/exams*`.
   - Connected `CoursesPage.tsx`, `CourseDetailPage.tsx`, `ExamTimetableModal.tsx`, `DashboardPage.tsx`, and `OnboardingPage.tsx` with persistent progress, live pod counts, and real not-found states.
 
-### Module 2: Study Timers, Sessions and Analytics — **IN PROGRESS (Priority 2)**
-- **Purpose:** Persist course timers and study sessions across devices, power truthful `Africa/Lagos` WAT study analytics, and compute verified `profiles.study_tier` (`New -> Bronze -> Silver -> Gold`).
-- **Database migration:** `supabase/migrations/0012_study_timers_sessions_and_tier_sync.sql` (applied on `acadhub-dev`):
-  - Extends `public.course_timers` with `course_offering_id`, `name`, `status` (`idle | running | paused | completed`), `accumulated_seconds`, `started_at`, `paused_at`, `completed_at`, `updated_at`, and `uq_course_timers_single_running_per_user` (at most 1 running timer per student) alongside existing `trg_max_five_course_timers` (max 5 timers per student).
-  - Extends `public.study_sessions` with `course_offering_id`, `course_title`, `timer_id` (`ON DELETE SET NULL`), `status`, `idempotency_key` (`uq_study_sessions_user_idempotency`), and analytics/history indexes.
-  - Adds `SECURITY DEFINER` `public.sync_my_study_tier()` (owned by `postgres`, strictly `auth.uid()`-scoped) so `profiles.study_tier` updates atomically from verified sessions while keeping direct client edits blocked (`42501`).
-- **Backend endpoints (`StudyModule`, `/api/v1/study/*`):**
-  - Timers: `GET /api/v1/study/timers`, `POST /api/v1/study/timers`, `PATCH /api/v1/study/timers/:timerId`, `POST /api/v1/study/timers/:timerId/{start,pause,resume,reset,complete}`, `DELETE /api/v1/study/timers/:timerId`.
-  - Sessions: `GET /api/v1/study/sessions` (paginated), `POST /api/v1/study/sessions` (idempotent Open Stopwatch & enrolled-course session logging).
-  - Analytics & tiers: `GET /api/v1/study/analytics?range=yesterday|7d|30d|custom&from=&to=`.
-- **Calculation rules (authoritative on backend, `Africa/Lagos` WAT):**
-  - Timer transitions enforce valid states (`idle/completed -> running -> paused -> running -> completed`; `reset` returns to `idle` without logging a session; `complete` uses `FOR UPDATE` locking + optional `idempotencyKey` and caps single sessions at 12 hours).
-  - Qualifying study day: `>= 20 minutes` (`1200s`) total completed study duration on a WAT calendar day.
-  - Study streaks: consecutive qualifying WAT days ending today or yesterday (`currentStreakDays`) and all-time maximum (`longestStreakDays`).
-  - Study Tier (codified in `@acadhub/shared` & `public.sync_my_study_tier()`): `account_age_days < 14 -> New`; otherwise across rolling 28 WAT days: `>= 12 qualifying days -> Gold`, `>= 8 -> Silver`, else `Bronze`.
-- **Frontend integration:** `StudyTimerPage.tsx` (enrolled-course selector, persisted clock with server-offset sync, delete confirmation), `AnalyticsPage.tsx` (SQL-aggregated KPIs, streaks, tier progress, course breakdown with most/least studied highlights, paginated history), and `DashboardPage.tsx` (real weekly/today/all-time hours, active WAT weekdays, verified tier, live timer preview).
+### Module 2: Study Timers, Sessions and Analytics — **COMPLETED (Verified on Staging)**
+- **Purpose:** Persist course timers, scheduled study blocks, and study sessions across devices, power truthful `Africa/Lagos` WAT study analytics, and compute verified `profiles.study_tier` (`New -> Bronze -> Silver -> Gold`).
+- **Database migrations (applied on `acadhub-dev`):**
+  - `0012_study_timers_sessions_and_tier_sync.sql`: extends `public.course_timers` & `public.study_sessions`, single running timer constraint, idempotency key, and `SECURITY DEFINER` `public.sync_my_study_tier()`.
+  - `0013_scheduled_study_blocks_and_continuity.sql`: scheduled study blocks with multi-segment pause/resume continuity (PR #46).
+  - `0014_study_blocks_overlap_and_stopwatch_default.sql`: `btree_gist` exclusion constraint enforcing concurrency-safe non-overlapping study blocks per student/date + stopwatch default + Teams-inspired `<StudyTimePicker>` (PR #51, merged in `staging` at `cd324a4`).
+- **Delivered backend & frontend (`StudyModule`, `/api/v1/study/*`):**
+  - Full timer CRUD, start/pause/resume/reset/segment-log/complete lifecycle, conflict-checked study block scheduling, paginated session history, WAT analytics & streaks, and verified tier sync wired into `StudyTimerPage.tsx`, `AnalyticsPage.tsx`, and `DashboardPage.tsx`.
 - **Deliberate limitations / optional follow-ups:** Offline queued study session sync (`offlineDb.queuedStudySessions`), custom weekly hour goals, and session editing remain optional future enhancements.
 
-### Module 3: Course Materials, Protected PDF Library and Offline Reading — **UPCOMING (Priority 3)**
-- **Purpose:** Deliver verified past questions, lecture notes, and handouts from private Cloudflare R2 storage, rendered in the watermarked PDF.js reader and genuinely cached offline for 60 days.
-- **Existing frontend:** `LibraryPage.tsx`, `WatermarkedPdfReader.tsx`, `offlineDb.ts`, `CourseDetailPage.tsx`.
-- **Existing DB tables & storage:** `course_materials`, `material_reports`, `role_assignments`, `audit_logs`, private R2 bucket (`acadhub-private-media-staging`).
-- **Backend scope:**
-  - `GET /api/v1/courses/:slug/materials`
-  - `POST /api/v1/materials/:id/access-url` (short-lived signed R2 download URL, replacing legacy `media-sign` Edge Function; never expose public R2 URLs)
-  - `POST /api/v1/materials/:id/reports`
-  - Authorized publishing (`owner` / scoped `role_assignments` Course Reps): `POST /api/v1/materials/upload-url` + finalize metadata (MIME/50 MB validation + `audit_logs`).
-- **Frontend work:** Store real PDF blobs in IndexedDB (`offlineDb.ts`) instead of stub metadata, enforce 60-day TTL expiry, wire real bookmarking and reporting, replace hardcoded `SAMPLE_PAGES`.
-- **Essential:** Real material listing, private R2 signed URLs, genuine offline PDF caching + 60-day expiry, reporting, authorized upload/publishing.
-- **Optional:** Cross-device bookmark sync, in-reader search/resume, audio/video media.
+### Module 3: Course Materials, Protected PDF Library and Offline Reading — **COMPLETED (Verified on Staging)**
+- **Purpose:** Deliver verified past questions, lecture notes, handouts, and pod-shared documents from private Cloudflare R2 storage, rendered in protected in-app viewers and genuinely cached offline for 60 days with strict ownership-based original download rules.
+- **Delivered backend, Worker & frontend (PRs #43, #46, #47, #48, #49, #52 — merged in `staging` at `74cdd55`):**
+  - Private Cloudflare Worker `/api/media/*` HMAC-signed R2 proxy with `Accept-Ranges: bytes` (`200`/`206`/`416`) and `Cache-Control: private, no-store`.
+  - Protected authenticated streaming endpoints (`/api/v1/library/materials/:materialId/{view,offline,download}` and `/api/v1/pods/:podId/files/:fileId/{view,offline,download}`) without exposing permanent or reusable R2 URLs.
+  - Strict uploader-only original download enforcement (`uploaded_by === user.id`, HTTP `403` for non-owners & null `uploaded_by`) plus fail-closed frontend ownership gating and stale cross-account state clearing (PR #49 & PR #52).
+  - `<LibraryMaterialViewerModal>`, `<PodFileViewerModal>` (PDF, image, text + full-screen mode), `<WatermarkedPdfReader>`, genuine user-scoped IndexedDB offline caching with 60-day TTL and online reconciliation, and pod-restricted file uploads.
+- **Deferred to Module 7:** Moderated student material contribution uploads (`material_contributions`) and admin publishing dashboard remain deferred per [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md).
 
-### Module 4: Course Pod Group Messaging — **UPCOMING (Priority 4)**
-- **Purpose:** Complete Course Pods collaboration with member-only group chat (`kind = 'pod'`), completely separate from 1-to-1 partner DMs.
-- **Existing frontend:** `MessagesPage.tsx`, `PodsPartnersPage.tsx`.
-- **Existing DB tables:** `chat_threads`, `chat_messages`, `course_pods` (RLS fixed in migration `0006`).
-- **Backend scope:**
-  - Atomically create `chat_threads` (`kind = 'pod'`) inside `PodsService.createPod()` (plus controlled backfill for existing pods).
-  - `GET /api/v1/messages/threads`, `GET /api/v1/messages/threads/:threadId/messages` (cursor pagination), `POST /api/v1/messages/threads/:threadId/messages` (text + `replyToMessageId`, updating `course_pods.last_activity_at`).
-  - Immediate RLS/membership access revocation on leave/removal.
-- **Frontend work:** Add "Open Pod Chat" in Pod Details; connect live Pod GCs in `MessagesPage.tsx`; keep 1-to-1 tab separate until Module 5; disable simulated voice-note button until real R2 audio upload exists; add Active/Archived filter to `My Pods`.
-- **Essential:** Atomic pod thread creation, authenticated thread/message APIs, cursor pagination, text + quote-reply, strict membership authorization.
-- **Optional:** Realtime push/WebSockets, read receipts, unread counts, compressed R2 voice notes.
+### Module 4: Course Pod Group Messaging — **COMPLETED (Verified on Staging)**
+- **Purpose:** Deliver a complete, responsive, member-only Course Pod group messaging experience (`kind = 'pod'`) with text messaging, private voice notes, image attachments, cross-window quoted-message navigation, and sender-only edit/delete — strictly separate from 1-to-1 partner DMs.
+- **Delivered backend, Worker & frontend (PRs #53 & #54 — merged in `staging` at `fc35f51`):**
+  - Migration `0015_pod_messaging_attachments_edit_delete.sql` applied on `acadhub-dev`.
+  - Complete `/api/v1/pods/:podId/messages*` text, image, and voice-note endpoints with cursor pagination, `aroundMessageId` quote jump, `clientMutationId` idempotency, and sender-only edit/soft-delete.
+  - Responsive AcadHub `<PodMessageComposer>`, `<PodConversationPanel>`, `<PodAudioPlayer>`, `<PodImageLightboxModal>`, live `MessagesPage.tsx` Pod inbox with latest previews/timestamps/unread dots, and Active/Archived `My Pods` filter.
 
-### Module 5: One-to-One Study Partner Matching — **UPCOMING (Priority 5)**
+### Module 5: One-to-One Study Partner Matching & Partner DMs — **IN PROGRESS (Priority 5)**
 - **Purpose:** Private 1-to-1 study partner discovery, explicit request/accept workflow, blocking/unmatching, and private `partner_dm` threads — strictly separate from Course Pods.
-- **Existing frontend:** `PodsPartnersPage.tsx` (1-to-1 section), `DashboardPage.tsx`, `MessagesPage.tsx`.
-- **Existing DB tables:** `partner_match_requests`, `user_blocks`, `chat_threads`.
-- **Backend scope:**
-  - `GET /api/v1/matching/suggestions` (deterministic compatibility scoring on shared courses, programme/level, study style, preferred slot, verified `study_tier`; cohort privacy threshold >= 4 opted-in peers; never leak email/contact before mutual acceptance).
-  - `GET/POST /api/v1/matching/requests`, `POST /api/v1/matching/requests/:id/{accept,decline,unmatch}` (7-day expiry; accepting atomically creates `chat_threads` with `kind = 'partner_dm'`), `POST/DELETE /api/v1/matching/blocks`.
-  - Retire legacy `supabase/functions/match-partners` Edge Function after verification.
-- **Essential:** Opt-in controls, privacy threshold, deterministic scoring, request lifecycle + 7-day expiry, blocking/unmatching, atomic partner DM creation.
-- **Optional:** Scheduled expiry cleanup job, mutual contact-handle reveal, advanced scoring.
+- **Database migrations (`0016_partner_matching_and_dms.sql` & `0017_matching_programme_cohort_count.sql`, staging `acadhub-dev` only):**
+  - Adds `matching_cross_institution` and `matching_preferred_courses` on `public.profiles` plus matching pool index, and `public.get_my_programme_matching_cohort_count()` for the `>= 4` programme cohort privacy gate with strict FT/PT isolation.
+  - Hardens `public.partner_match_requests` with `responded_at`, `updated_at`, concurrency-safe active-pair uniqueness (`uq_partner_match_active_pair`), and lazy `pending -> expired` transitions.
+  - Tightens `private.can_access_chat_thread` and `private.is_accepted_match_participant` so unmatching OR blocking immediately revokes Partner DM read/write access while preserving historical rows.
+  - Adds least-privilege `SECURITY DEFINER` helpers (`get_partner_matching_candidates`, `get_partner_directory_profiles`, `validate_partner_request_target`, `accept_partner_match_request`, `block_partner_user`).
+- **Backend scope (`MatchingModule`, `/api/v1/matching/*`):**
+  - Deterministic compatibility scoring (`rankPartnerCandidates`) prioritizing shared courses, preferred focus courses, same programme/department/institution, academic level, study style, preferred slot, and `study_tier`, with cross-institution support when mutually opted in.
+  - Complete request lifecycle (`GET/POST /requests`, `/accept`, `/decline`, `/cancel`, `/partners/:requestId/remove`, `/blocks`), preferences (`GET/PATCH /preferences`), and dedicated Partner DM endpoints (`GET /threads`, `GET/POST /threads/:threadId/messages`, `PATCH/DELETE /threads/:threadId/messages/:messageId`).
+- **Frontend work:** Integrated `<StudyPartnersSection>` (Discover, Requests, My Partners, Preferences + Blocks) on `PodsPartnersPage.tsx`, `<PartnerConversationPanel>` & live `1-to-1 DMs` tab in `MessagesPage.tsx`, and live 1-to-1 Partner summary card on `DashboardPage.tsx`.
+- **Status note:** Remains **IN PROGRESS** until CI and live staging acceptance pass (and legacy `match-partners` Edge Function retirement is confirmed).
 
-### Module 6: Shared Course Bank, Topic Notes and Practice Quizzes — **UPCOMING (Priority 6)**
-- **Purpose:** Provide shared, course-grounded topic notes and a multi-question practice quiz bank amortized across all students in the same canonical course.
-- **Existing frontend:** `CourseDetailPage.tsx` (topic notes + quiz tab).
-- **Existing DB tables:** `shared_topic_notes`, `shared_quiz_questions`, `quiz_question_flags` (with existing `trg_quiz_flag_autohide` at 3 distinct student flags).
-- **Backend scope:**
-  - `GET /api/v1/courses/:slug/topics/:topicId/notes` (with `source_citations`)
-  - `GET /api/v1/courses/:slug/quiz-questions` (filterable by topic, type, Study/Exam mode)
-  - `POST /api/v1/quiz-questions/:id/flags`
-  - Controlled, grounded content generation (admin/owner or quota-bounded workflow replacing legacy `ai-generate` Edge Function).
-- **Essential:** Shared topic notes with citations, MCQ & True/False Study Mode with explanations, real flagging + 3-flag auto-hide (replacing the single hardcoded AVL MCQ).
-- **Optional:** Timed Exam Mode, theory questions/rubric grading, quiz score history on Analytics, student-triggered generation.
+### Module 6: Shared Course Bank, Topic Notes, Practice Quizzes & Adaptive Academic Catalogue — **IN PROGRESS (Priority 6)**
+- **Purpose:** Adaptive academic catalogue with distinct student status (`Likely`/`Confirmed`) vs catalogue provenance (`Official`/`Curated`/`Student Proposed`), semester-separated course organisation, protected book-like study material reading, Course Bank with semester/topic filters, private topic notes, and multi-question practice quizzes.
+- **Database migrations (`0018`–`0021`, staging `acadhub-dev` only):**
+  - `0018`–`0020`: Adaptive catalogue provenance & session history, student proposals & confirmations (`course_offering_confirmations`, `course_change_signals`), Course Bank & topic notes, practice quizzes & attempts.
+  - `0021_course_selection_status_and_flagging.sql`: Adds `profiles.course_selection_status` (`not_started` | `skipped` | `confirmed`) separating profile completion from course-selection completion, and least-privilege `SECURITY DEFINER` `public.flag_course_offering_issue(...)` for reporting course discrepancies without mutating official records.
+- **Status note:** Remains **IN PROGRESS** pending live staging browser acceptance across onboarding, semester organisation, book-like PDF reader, partner matching request creation (4-column grant fix), course confirmation/flagging, and direct Dashboard Course Pod navigation.
 
-### Module 7: Administration, Moderation, Student Contributions & Account Lifecycle — **DEFERRED / UPCOMING (Priority 7)**
-- **Deferred Specification (Authoritative):** [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md) — **Status: DEFERRED (not authorized for implementation during the current student-facing delivery phases).**
-- **Purpose:** Enable server-side admin & Course Rep RBAC, an Admin PDF Review Dashboard, a moderated Student Material Contributions workflow (quarantine R2 upload -> admin review -> publish), subscription reward administration with an anti-abuse ledger, immutable audit logs, NestJS account deletion, and post-pilot `Student Plus` (`₦500/mo`) Paystack billing behind feature flags.
-- **Current student-app behavior:** Student material contribution surfaces (`CourseDetailPage`, `LibraryPage`) must display a clear **"Coming Soon"** state with zero unreviewed file upload paths until this deferred phase is explicitly authorized.
-- **Existing DB tables:** `role_assignments`, `audit_logs`, `material_reports`, `subscriptions`, `feature_flags`, `analytics_events`.
-- **Backend & frontend scope (deferred):** Server-side RBAC for owners/admins/Course Reps, quarantine-to-published PDF moderation workflow (`material_contributions`), append-only `contribution_reward_ledger`, moderation queues, `DELETE /api/v1/profile/me` (replacing legacy `delete-account` Edge Function), and feature-flagged Paystack billing (`autoRenew` persistence + webhook verification).
-- **Essential before multi-department expansion:** Course Rep/Admin RBAC, moderated material publishing & PDF review dashboard, NestJS account deletion, immutable audit logging.
-- **Optional until post-pilot:** Paystack billing activation, contribution subscription rewards, auto-renew management, first-party `analytics_events` ingestion.
+### Module 7: Administration, Product Analytics, Platform Intelligence, Moderation & Account Lifecycle — **IN PROGRESS (Priority 7)**
+- **Architecture & Governance Docs:** [docs/module7-analytics-architecture.md](./module7-analytics-architecture.md) · [docs/module7-privacy-and-governance.md](./module7-privacy-and-governance.md) · [docs/deferred-admin-and-contributions-spec.md](./deferred-admin-and-contributions-spec.md)
+- **Slice 1 (Implemented on staging):**
+  - Independent `@acadhub/admin` workspace (`apps/admin`) with staging Cloudflare config (`admin-staging.acadhub.study` -> `acadhub-admin-staging`) and production target config (`admin.acadhub.study` — deferred).
+  - Forward-only migration `0022_admin_rbac_analytics_and_audit.sql` (staging `acadhub-dev` only): granular `admin_role_assignments` + `private.has_admin_permission()` + `public.get_my_admin_access()`, immutable `audit_logs` trigger (`trg_audit_logs_immutable`), extended `analytics_events` + `analytics_daily_rollups`, separate `operational_telemetry_events`, and hardened `profiles` lifecycle & `is_test_account` guards.
+  - Canonical `@acadhub/shared` RBAC permission matrix & 10-domain allowlisted analytics event taxonomy with privacy key stripping, idempotent ingestion (`/api/v1/analytics/events`, `/api/v1/analytics/telemetry`), server-side authoritative tracking, and student app instrumentation (`analyticsClient.ts`).
+  - Live Admin Control Centre (`/api/v1/admin/*` + `apps/admin`): Overview dashboard, Predefined & Custom Funnels with `k >= 5` small-cohort suppression, D1/D7/D30 Cohort Retention & transparent Product Insights, Feature Analytics, Operational Telemetry, Immutable Audit Logs, and Role Management with mandatory confirmation + audit logging.
+- **Slice 2 (Implemented on staging):**
+  - Forward-only migration `0023_module7_catalogue_moderation_lifecycle_billing.sql` (staging `acadhub-dev` only): `material_contributions`, `content_reports`, provider-neutral `subscription_plans` / `reward_definitions` / `contribution_reward_ledger` (inactive by default, zero fake revenue), and audited permission-gated admin RPCs.
+  - Backend `/api/v1/admin/*` endpoints & `apps/admin` pages for **Catalogue Quality**, **Moderation & Reviews**, **Account Lifecycle**, and **Plans & Rewards**, plus [docs/module7-handover-and-seeding-plan.md](./module7-handover-and-seeding-plan.md).
+- **Status note:** Slices 1 & 2 implemented on staging; ready for live staging acceptance, real-data seeding, and Phase 6 production-readiness review (Draft PR #23 remains untouched).
 
 ---
 
@@ -224,12 +207,12 @@ Frontend integration happens progressively alongside each backend module. A modu
 | Foundation B | Institutions and academics catalog | Initial catalog implemented & verified |
 | Foundation C | Study groups / Course Pods | Implemented & verified on staging |
 | 1 | Courses, topics and exam timetable | **Completed** (verified on staging) |
-| 2 | Study timers, sessions and analytics | **In Progress** |
-| 3 | Course materials and protected library (R2) | Next (after Module 2 merge) |
-| 4 | Course Pod group messaging | Upcoming |
-| 5 | One-to-one study partner matching & DMs | Upcoming |
-| 6 | Shared course bank, notes and quizzes | Upcoming |
-| 7 | Administration, moderation and account lifecycle | Upcoming |
+| 2 | Study timers, sessions and analytics | **Completed** (verified on staging; PRs #46, #51) |
+| 3 | Course materials and protected library (R2) | **Completed** (verified on staging; PRs #43, #47–#49, #52) |
+| 4 | Course Pod group messaging | **Completed** (verified on staging; PRs #53, #54) |
+| 5 | One-to-one study partner matching & DMs | **In Progress** (merged to staging; awaiting final live acceptance) |
+| 6 | Shared course bank, topic notes, practice quizzes & adaptive academic catalogue | **In Progress** (migrations `0018`–`0021`, curated LASU CS import CLI, backend APIs, book-like reader & acceptance corrections implemented; awaiting live staging re-acceptance) |
+| 7 | Administration, product analytics, platform intelligence, moderation & account lifecycle | **In Progress** (Slices 1 & 2 implemented on staging: `apps/admin`, RBAC, audit logs, analytics/funnels/retention/telemetry, catalogue quality, moderation, account lifecycle, billing foundation; awaiting live staging acceptance) |
 
 ---
 
@@ -246,6 +229,27 @@ Recheck each item in current code before fixing; do not spin up separate micro-P
 | Course timer creation uses free-text code/title instead of enrolled-course selector | `StudyTimerPage.tsx` | Module 2 |
 | Archived solo pods remain mixed into `My Pods` without Active/Archived filter | `PodsPartnersPage.tsx` | Module 4 |
 | `autoRenew` toggle appears interactive during free pilot without persisting | `SettingsPage.tsx` | Module 7 (or disabled during pilot) |
+
+---
+
+### App gaps found while rebuilding the public website
+
+Noted for the app phase. None of these is started. The website is written for the finished product, so anything marked **Before launch** is already described there and must work before the site goes live.
+
+- **Before launch. Semester breaks (product decision):** once a semester is over, inactivity must not lower a student's Study Tier. Today `calculateStudyTier` always counts the last four weeks, so a holiday drops everyone. `academic_calendar_events` already has `semester_start` and `semester_end` to build on.
+- **Before launch. AI notes and quizzes:** the `ai-generate` function exists, but no student screen calls it. The home page, pricing, FAQ and terms still mention it.
+- **Student Plus:** no checkout, and the Free limit on offline past questions (`freePastQuestionCourseAllowance`) is not enforced. The plan is inactive during the pilot.
+- **Exam Mode:** never built, so its mentions were removed from the website. Quizzes do save as you go and resume.
+- **Before launch. Reporting:** `ReportContentModal` and `/api/v1/reports` exist, but no screen opens the report window, so students cannot report a person or a message. They can remove and block a partner, and report wrong course details. The FAQ says a report never tells the other person who sent it.
+- **Before launch. Wrong quiz answers and notes:** the API can flag a question and hide it after three flags, but the quiz screen has no button for it.
+- **Before launch. Data retention:** `docs/module7-analytics-architecture.md` promises to purge usage events after 180 days and telemetry after 90, but no purge job exists. The privacy policy states no time limit until one does.
+- **Before launch. Usage choice:** the setting that turns off usage data does not stop page visit counts, and Settings calls the data anonymous although it is linked to the account while signed in. The privacy policy says what happens today.
+- **Pods when the starter leaves AcadHub:** deleting an account also deletes every pod that student started, for all its members. Hand the pod to another member instead, then update the privacy policy.
+- **Copy of your data:** there is no export button. The privacy policy asks students to email for it.
+- **Idle pods:** `podInactivityArchiveDays` is set to 30, but nothing uses it.
+- **Swipe to reply:** not built. Replies work from a button.
+- **New material alerts:** students are not told when a material is published for their course.
+- **Public course list:** the website reads a fixed list in `seedData.ts`, not the live catalogue.
 
 ---
 
@@ -278,4 +282,4 @@ Production (`main`, `https://acadhub.study`, Supabase `ishahurxmwjfekoayhxe`, pr
 
 ## 9. Immediate Next Action
 
-Complete staging verification and merge of **Module 2: Study Timers, Sessions & Analytics**, then proceed to **Module 3: Course Materials, Protected PDF Library & Offline Reading** (building directly on the private R2 Worker proxy and Library/Pod Workspace foundations merged in PRs #41 and #42).
+Complete CI verification and live staging browser acceptance for **Module 6: Shared Course Bank, Topic Notes, Practice Quizzes & Adaptive Academic Catalogue** (alongside remaining live acceptance for Module 5), before moving to Module 7 or Phase 6 production readiness.

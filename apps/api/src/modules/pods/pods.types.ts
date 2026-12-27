@@ -159,6 +159,16 @@ export interface CoursePodMemberResponse {
   isCreator: boolean;
 }
 
+export interface PodLatestMessagePreview {
+  id: string;
+  kind: 'text' | 'voice_note' | 'image';
+  bodyPreview: string;
+  senderFirstName: string;
+  isMine: boolean;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
 export interface CoursePodSummaryResponse {
   id: string;
   name: string;
@@ -174,6 +184,7 @@ export interface CoursePodSummaryResponse {
   isCreator: boolean;
   isMember: boolean;
   myRole: PodMemberRole | null;
+  latestMessage?: PodLatestMessagePreview | null;
   lastActivityAt: string;
   createdAt: string;
 }

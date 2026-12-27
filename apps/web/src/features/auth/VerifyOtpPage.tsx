@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
 import { ACADHUB_CONFIG, formatAuthError, otpVerifySchema } from '@acadhub/shared';
+import { AuthFrame, SemesterCard } from './AuthFrame';
 import { useSession } from '../../context/SessionContext';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -191,39 +192,34 @@ export function VerifyOtpPage() {
 
   if (verified) {
     return (
-      <div className="card-float p-10 text-center space-y-5">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-wineSoft text-wine flex items-center justify-center">
-          <Check size={28} />
-        </div>
-        <div>
-          <h2 className="font-serif text-2xl font-semibold text-ink">Email confirmed</h2>
-          <p className="mt-1.5 text-sm text-slateWarm">Opening your quick semester setup...</p>
-        </div>
-        <div className="max-w-xs mx-auto h-1.5 rounded-full bg-oat overflow-hidden">
-          <div className="h-full bg-wine rounded-full animate-pulse w-4/5" />
-        </div>
-      </div>
+      <AuthFrame aside={<SemesterCard name={fullName} done={2} />}>
+        <span className="grid size-16 place-items-center rounded-full bg-wineSoft text-wine">
+          <Check size={30} strokeWidth={2.5} aria-hidden="true" />
+        </span>
+        <h1 className="t-title mt-6 text-oxblood">Email confirmed</h1>
+        <p role="status" className="mt-3 text-slateWarm">Taking you to your courses…</p>
+      </AuthFrame>
     );
   }
 
   return (
-    <div className="card-float p-8 sm:p-11 text-center space-y-6">
+    <AuthFrame aside={<SemesterCard name={fullName} done={1} />}>
       <div>
-        <h1 className="font-serif text-3xl font-semibold text-ink">Confirm it&apos;s you</h1>
-        <p className="mt-2 text-sm text-slateWarm">
-          We sent a 6-digit verification code to <strong className="text-ink">{email || 'your email'}</strong>.
+        <h1 className="t-title text-oxblood">Check your email</h1>
+        <p className="mt-3 text-slateWarm">
+          We sent a 6-digit code to <strong className="text-ink">{email || 'your email'}</strong>.
         </p>
-        <p className="mt-1 text-xs font-medium text-stoneWarm">
-          Code verifies automatically once all 6 digits are entered (expires in {ACADHUB_CONFIG.otpExpiryMinutes} minutes).
+        <p className="mt-2 text-slateWarm">
+          It works for {ACADHUB_CONFIG.otpExpiryMinutes} minutes. Not there? Look in your spam folder.
         </p>
         {!isSupabaseConfigured ? (
-          <p className="mt-2 text-xs text-wine font-medium">
+          <p className="auth-note mt-4">
             Authentication service is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in apps/web/.env.local.
           </p>
         ) : null}
       </div>
 
-      <div className="flex items-center justify-center gap-2.5 py-2">
+      <div className="my-7 grid grid-cols-6 gap-2 sm:gap-3">
         {digits.map((digit, idx) => (
           <input
             key={idx}
@@ -242,22 +238,28 @@ export function VerifyOtpPage() {
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !digit && idx > 0) {
                 inputsRef.current[idx - 1]?.focus();
+              } else if (e.key === 'ArrowLeft' && idx > 0) {
+                e.preventDefault();
+                inputsRef.current[idx - 1]?.focus();
+              } else if (e.key === 'ArrowRight' && idx < 5) {
+                e.preventDefault();
+                inputsRef.current[idx + 1]?.focus();
               }
             }}
-            className="w-11 h-13 sm:w-12 sm:h-14 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider text-ink focus:outline-none focus:border-wine disabled:opacity-60"
+            className="auth-field auth-digit"
           />
         ))}
       </div>
 
       {submitting ? (
-        <div role="status" className="flex items-center justify-center gap-2 text-xs font-semibold text-wine">
+        <div role="status" className="mb-4 flex items-center gap-2 font-semibold text-wine">
           <span className="w-4 h-4 rounded-full border-2 border-wine/30 border-t-wine animate-spin" />
-          Verifying your code...
+          Checking your code…
         </div>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-xs font-semibold text-wine">
+        <p role="alert" className="auth-note mb-4">
           {error}
         </p>
       ) : null}
@@ -269,27 +271,27 @@ export function VerifyOtpPage() {
           lastAttemptedCodeRef.current = null;
           void submitVerification(code);
         }}
-        className="w-full py-3.5 rounded-full bg-oxblood hover:bg-wine disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+        className="btn btn-primary w-full"
       >
-        {submitting ? 'Verifying...' : 'Verify code'}
+        {submitting ? 'Checking…' : 'Confirm my email'}
       </button>
 
-      <div className="pt-1">
+      <div className="mt-5">
         {cooldown > 0 ? (
-          <span className="font-mono text-xs text-stoneWarm">
-            Resend code in 0:{String(cooldown).padStart(2, '0')}
+          <span className="inline-flex min-h-11 items-center tabular-nums text-slateWarm">
+            Send another in 0:{String(cooldown).padStart(2, '0')}
           </span>
         ) : (
           <button
             type="button"
             disabled={submitting}
             onClick={() => void handleResend()}
-            className="text-xs font-semibold text-wine hover:underline cursor-pointer disabled:opacity-50"
+            className="auth-link"
           >
-            Resend code
+            Send another code
           </button>
         )}
       </div>
-    </div>
+    </AuthFrame>
   );
 }

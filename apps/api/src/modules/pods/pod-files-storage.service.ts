@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   PayloadTooLargeException,
   ServiceUnavailableException
 } from '@nestjs/common';
@@ -11,6 +12,10 @@ import { API_ERROR_CODES } from '../../common/api-errors';
 import { API_ENV_CONFIG, type ApiEnvConfig } from '../../config/env';
 
 export const MAX_POD_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
+export const MAX_POD_MESSAGE_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MiB per chat image
+export const MAX_POD_MESSAGE_VOICE_BYTES = 5 * 1024 * 1024; // 5 MiB per voice note
+export const MAX_POD_VOICE_DURATION_SEC = 300; // 5 minutes max recording
+export const MAX_POD_MESSAGE_IMAGES_PER_MESSAGE = 4;
 export const POD_FILE_SIGNED_URL_TTL_SECONDS = 300; // 5 minutes for explicit downloads & offline saves
 export const POD_FILE_INLINE_VIEW_TTL_SECONDS = 90; // 90 seconds for immediate in-app preview fetches
 export const ALLOWED_POD_FILE_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt'] as const;
@@ -21,6 +26,46 @@ export type VerifiedPodFileMimeType =
   | 'image/jpeg'
   | 'image/webp'
   | 'text/plain';
+
+export type VerifiedPodMessageImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
+export type VerifiedPodMessageVoiceMimeType =
+  | 'audio/webm'
+  | 'audio/ogg'
+  | 'audio/mp4'
+  | 'audio/mpeg'
+  | 'audio/wav';
+export type VerifiedPodMessageMediaMimeType =
+  | VerifiedPodMessageImageMimeType
+  | VerifiedPodMessageVoiceMimeType;
+
+export interface ValidatedPodMessageMediaPayload {
+  kind: 'image' | 'voice_note';
+  sanitizedFilename: string;
+  extension: 'png' | 'jpg' | 'webp' | 'webm' | 'ogg' | 'm4a' | 'mp3' | 'wav';
+  mimeType: VerifiedPodMessageMediaMimeType;
+  sizeBytes: number;
+  sha256Hex: string;
+}
+
+export interface FetchedMediaObject {
+  status: 200 | 206 | 416;
+  buffer: Buffer;
+  contentType: string;
+  contentLength: number;
+  contentRange: string | null;
+  acceptRanges: string;
+}
+
+const SAFE_BYTE_RANGE_REGEX = /^bytes=(\d*-\d*)$/i;
+
+export function sanitizeHeaderFilename(raw: string): string {
+  const clean = raw
+    .replace(/[\r\n"\\/:*?<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return clean || 'document.pdf';
+}
 
 export interface ValidatedPodFilePayload {
   sanitizedFilename: string;
@@ -179,6 +224,141 @@ export function inspectAndValidatePodFileBuffer(
   };
 }
 
+/**
+ * Validates binary magic bytes and size limits for Course Pod chat attachments
+ * (images and voice notes). Never trusts client-supplied MIME types.
+ */
+export function inspectAndValidatePodMessageMediaBuffer(
+  buffer: Buffer,
+  rawFilename: string | undefined | null,
+  expectedKind: 'image' | 'voice_note'
+): ValidatedPodMessageMediaPayload {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new BadRequestException(
+      expectedKind === 'voice_note'
+        ? 'Voice note recording is empty. Record audio before sending.'
+        : 'Select a non-empty image to attach.'
+    );
+  }
+
+  const maxBytes =
+    expectedKind === 'voice_note' ? MAX_POD_MESSAGE_VOICE_BYTES : MAX_POD_MESSAGE_IMAGE_BYTES;
+  if (buffer.length > maxBytes) {
+    throw new PayloadTooLargeException(
+      expectedKind === 'voice_note'
+        ? 'Voice note exceeds the 5 MB limit. Try recording a shorter voice message.'
+        : 'Image exceeds the 5 MB limit. Choose a smaller image and retry.'
+    );
+  }
+
+  const fallbackName = expectedKind === 'voice_note' ? 'voice-note.webm' : 'image.jpg';
+  const sanitizedFilename = sanitizePodFilename(rawFilename?.trim() || fallbackName);
+
+  if (expectedKind === 'image') {
+    let detected: {
+      mimeType: VerifiedPodMessageImageMimeType;
+      extension: 'png' | 'jpg' | 'webp';
+    } | null = null;
+
+    if (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    ) {
+      detected = { mimeType: 'image/png', extension: 'png' };
+    } else if (
+      buffer.length >= 3 &&
+      buffer[0] === 0xff &&
+      buffer[1] === 0xd8 &&
+      buffer[2] === 0xff
+    ) {
+      detected = { mimeType: 'image/jpeg', extension: 'jpg' };
+    } else if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      detected = { mimeType: 'image/webp', extension: 'webp' };
+    }
+
+    if (!detected) {
+      throw new BadRequestException(
+        'Unsupported or invalid image format. Only PNG, JPEG, and WebP images up to 5 MB are allowed.'
+      );
+    }
+
+    return {
+      kind: 'image',
+      sanitizedFilename,
+      extension: detected.extension,
+      mimeType: detected.mimeType,
+      sizeBytes: buffer.length,
+      sha256Hex: createHash('sha256').update(buffer).digest('hex')
+    };
+  }
+
+  // Voice note magic-byte verification (WebM/EBML, Ogg, MP4/M4A ftyp, MP3, WAV)
+  let detectedAudio: {
+    mimeType: VerifiedPodMessageVoiceMimeType;
+    extension: 'webm' | 'ogg' | 'm4a' | 'mp3' | 'wav';
+  } | null = null;
+
+  // WebM / Matroska EBML header (0x1A 0x45 0xDF 0xA3)
+  if (
+    buffer.length >= 4 &&
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    detectedAudio = { mimeType: 'audio/webm', extension: 'webm' };
+  }
+  // Ogg container (OggS)
+  else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+    detectedAudio = { mimeType: 'audio/ogg', extension: 'ogg' };
+  }
+  // ISO BMFF / MP4 / M4A (....ftyp)
+  else if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    detectedAudio = { mimeType: 'audio/mp4', extension: 'm4a' };
+  }
+  // WAV (RIFF....WAVE)
+  else if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WAVE'
+  ) {
+    detectedAudio = { mimeType: 'audio/wav', extension: 'wav' };
+  }
+  // MP3 (ID3 tag or MPEG audio frame sync 0xFF 0xE0+)
+  else if (
+    (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') ||
+    (buffer.length >= 2 && buffer[0] === 0xff && ((buffer[1] ?? 0) & 0xe0) === 0xe0)
+  ) {
+    detectedAudio = { mimeType: 'audio/mpeg', extension: 'mp3' };
+  }
+
+  if (!detectedAudio) {
+    throw new BadRequestException(
+      'Unsupported or invalid audio format. Voice notes must be recorded in WebM, Ogg, M4A/MP4, MP3, or WAV format (max 5 MB).'
+    );
+  }
+
+  return {
+    kind: 'voice_note',
+    sanitizedFilename,
+    extension: detectedAudio.extension,
+    mimeType: detectedAudio.mimeType,
+    sizeBytes: buffer.length,
+    sha256Hex: createHash('sha256').update(buffer).digest('hex')
+  };
+}
+
 @Injectable()
 export class PodFilesStorageService {
   private readonly logger = new Logger(PodFilesStorageService.name);
@@ -205,6 +385,13 @@ export class PodFilesStorageService {
     return `pods/${podId}/${randomUUID()}.${extension}`;
   }
 
+  buildPodMessageMediaObjectKey(
+    podId: string,
+    extension: ValidatedPodMessageMediaPayload['extension']
+  ): string {
+    return `pods/${podId}/messages/${randomUUID()}.${extension}`;
+  }
+
   private signPayload(payload: string): string {
     const secret = this.config.mediaStorage?.signingSecret;
     if (!secret) {
@@ -229,7 +416,7 @@ export class PodFilesStorageService {
   async uploadObject(params: {
     objectKey: string;
     buffer: Buffer;
-    mimeType: VerifiedPodFileMimeType;
+    mimeType: VerifiedPodFileMimeType | VerifiedPodMessageMediaMimeType;
   }): Promise<void> {
     const { baseUrl } = this.requireStorageConfig();
     const exp = Math.floor(Date.now() / 1000) + 120;
@@ -285,6 +472,82 @@ export class PodFilesStorageService {
     } catch {
       this.logger.warn(`Private storage cleanup failed for ${objectKey}`);
     }
+  }
+
+  /**
+   * Fetches private object bytes server-to-server from the Cloudflare Worker R2
+   * proxy using a short-lived internal HMAC signature. Never exposes signed R2
+   * URLs or object keys to browsers. Supports authorized HTTP Range requests.
+   */
+  async fetchObjectBytes(params: {
+    objectKey: string;
+    rangeHeader?: string | undefined;
+    fallbackContentType?: string;
+  }): Promise<FetchedMediaObject> {
+    const { baseUrl } = this.requireStorageConfig();
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    const token = this.signPayload(`${params.objectKey}:${exp}`);
+    const encodedKey = encodeURIComponent(params.objectKey);
+    const url = `${baseUrl}/api/media/${encodedKey}?exp=${exp}&token=${token}`;
+
+    const headers: Record<string, string> = {};
+    const trimmedRange = params.rangeHeader?.trim();
+    if (trimmedRange && SAFE_BYTE_RANGE_REGEX.test(trimmedRange)) {
+      headers.Range = trimmedRange;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers
+      });
+    } catch {
+      this.logger.error('Failed to reach private storage endpoint while streaming media object.');
+      throw new ServiceUnavailableException({
+        code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Private file storage is temporarily unavailable. Please try again later.'
+      });
+    }
+
+    if (response.status === 404) {
+      throw new NotFoundException('The requested document file is currently unavailable.');
+    }
+
+    if (response.status === 416) {
+      return {
+        status: 416,
+        buffer: Buffer.alloc(0),
+        contentType: params.fallbackContentType ?? 'application/octet-stream',
+        contentLength: 0,
+        contentRange: response.headers.get('content-range'),
+        acceptRanges: 'bytes'
+      };
+    }
+
+    if (!response.ok) {
+      this.logger.error(`Private storage stream returned HTTP ${response.status}.`);
+      throw new ServiceUnavailableException({
+        code: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Private file storage could not serve this file right now. Please try again.'
+      });
+    }
+
+    const arrayBuf = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    const contentType =
+      response.headers.get('content-type') ??
+      params.fallbackContentType ??
+      'application/octet-stream';
+
+    return {
+      status: response.status === 206 ? 206 : 200,
+      buffer,
+      contentType,
+      contentLength: buffer.byteLength,
+      contentRange: response.headers.get('content-range'),
+      acceptRanges: response.headers.get('accept-ranges') ?? 'bytes'
+    };
   }
 
   createSignedDownloadUrl(params: {

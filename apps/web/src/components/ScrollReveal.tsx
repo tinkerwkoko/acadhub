@@ -2,66 +2,50 @@ import { useEffect, useRef, useState } from 'react';
 
 interface ScrollRevealProps {
   children: React.ReactNode;
+  as?: 'div' | 'ol' | 'ul' | 'dl';
   className?: string;
+  /** 'rise' lifts the block in, 'stagger' lifts each child in turn, 'side' swings the block in from the right. */
+  effect?: 'rise' | 'stagger' | 'side';
   delayMs?: number;
-  direction?: 'up' | 'left' | 'right' | 'none';
 }
 
+/** Brings a block in the first time it scrolls into view. Without IntersectionObserver it simply shows. */
 export function ScrollReveal({
   children,
+  as: Tag = 'div',
   className = '',
-  delayMs = 0,
-  direction = 'up'
+  effect = 'rise',
+  delayMs = 0
 }: ScrollRevealProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLElement | null>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
 
   useEffect(() => {
     const node = ref.current;
-    if (!node) return;
-
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setVisible(true);
-      return;
-    }
-
+    if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.unobserve(entry.target);
-          }
+      ([entry]) => {
+        // Also show blocks already scrolled past, e.g. after a jump to the end of the page.
+        if (entry && (entry.isIntersecting || entry.boundingClientRect.top < 0)) {
+          setVisible(true);
+          observer.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+      { rootMargin: '0px 0px -18% 0px' }
     );
-
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
-  const hiddenTransform =
-    direction === 'up'
-      ? 'translateY(26px)'
-      : direction === 'left'
-      ? 'translateX(-24px)'
-      : direction === 'right'
-      ? 'translateX(24px)'
-      : 'none';
-
   return (
-    <div
-      ref={ref}
-      className={className}
-      style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translate3d(0, 0, 0)' : hiddenTransform,
-        transition: `opacity 680ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms, transform 680ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms`,
-        willChange: 'opacity, transform'
-      }}
+    <Tag
+      ref={ref as React.RefObject<never>}
+      className={[className, `reveal-${effect}`, visible && 'is-visible'].filter(Boolean).join(' ')}
+      style={delayMs ? { transitionDelay: `${delayMs}ms` } : undefined}
+      // Keyboard focus must never land on something still hidden.
+      onFocus={() => setVisible(true)}
     >
       {children}
-    </div>
+    </Tag>
   );
 }

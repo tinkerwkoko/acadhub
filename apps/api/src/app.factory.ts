@@ -10,6 +10,7 @@ import {
 } from './common/rate-limiter';
 import type { ApiEnvConfig } from './config/env';
 import { API_DOCS_PATH, setupApiDocs } from './docs/openapi';
+import { AnalyticsService } from './modules/analytics/analytics.service';
 
 export const API_GLOBAL_PREFIX = 'api/v1';
 
@@ -27,17 +28,29 @@ export const ALLOWED_CORS_HEADERS = [
   'Authorization',
   'Content-Type',
   'Accept',
+  'Range',
   'X-Request-Id',
+  'X-Admin-Reauth-Confirmed',
   'X-AcadHub-Filename',
   'X-AcadHub-Title',
-  'X-AcadHub-Description'
+  'X-AcadHub-Description',
+  'X-AcadHub-Media-Kind',
+  'X-AcadHub-Duration-Sec',
+  'X-AcadHub-Width',
+  'X-AcadHub-Height'
 ];
 export const EXPOSED_CORS_HEADERS = [
   'X-Request-Id',
   'Retry-After',
   'RateLimit-Limit',
   'RateLimit-Remaining',
-  'RateLimit-Reset'
+  'RateLimit-Reset',
+  'Content-Disposition',
+  'Content-Length',
+  'Content-Range',
+  'Accept-Ranges',
+  'X-AcadHub-Access-Mode',
+  'X-AcadHub-Offline-Ttl-Days'
 ];
 
 export interface ConfigureApiAppOptions {
@@ -151,7 +164,29 @@ function registerSecurityHeadersHook(
 
     const pathOnly = (request.url ?? '').split('?')[0] ?? '';
     if (pathOnly.startsWith(`/${API_GLOBAL_PREFIX}/`)) {
-      reply.header('Cache-Control', 'no-store');
+      const existingCacheControl = reply.getHeader('cache-control');
+      if (request.headers.authorization) {
+        if (!existingCacheControl) {
+          reply.header('Cache-Control', 'private, no-store, max-age=0');
+        }
+        const existingVary = reply.getHeader('vary');
+        const varyValues = (
+          Array.isArray(existingVary)
+            ? existingVary.join(',')
+            : typeof existingVary === 'string'
+              ? existingVary
+              : ''
+        )
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+        if (!varyValues.some((v) => v.toLowerCase() === 'authorization')) {
+          varyValues.push('Authorization');
+          reply.header('Vary', varyValues.join(', '));
+        }
+      } else if (!existingCacheControl) {
+        reply.header('Cache-Control', 'no-store');
+      }
     }
 
     return payload;
@@ -191,6 +226,71 @@ function configureJsonBodyLimit(app: NestFastifyApplication): void {
   );
 }
 
+function normalizeRoutePattern(rawUrl: string | undefined): string {
+  const pathOnly = sanitizeRequestPath(rawUrl);
+  return pathOnly
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+    .slice(0, 160);
+}
+
+function registerOperationalTelemetryHook(
+  app: NestFastifyApplication,
+  config: ApiEnvConfig
+): void {
+  if (config.nodeEnv === 'test') {
+    return;
+  }
+  let analyticsService: AnalyticsService | null = null;
+  try {
+    analyticsService = app.get(AnalyticsService, { strict: false });
+  } catch {
+    return;
+  }
+  if (!analyticsService) return;
+
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.addHook('onResponse', (request, reply, done) => {
+    const routePattern = normalizeRoutePattern(request.url);
+    // Avoid feedback loops and noisy health probes
+    if (
+      routePattern.startsWith('/api/v1/health') ||
+      routePattern.startsWith('/api/v1/analytics') ||
+      routePattern === '/docs' ||
+      routePattern.startsWith('/docs/')
+    ) {
+      done();
+      return;
+    }
+
+    const status = reply.statusCode;
+    const durationMs = Math.max(0, Math.round(reply.elapsedTime));
+    const eventKind =
+      status === 429
+        ? 'rate_limit'
+        : status === 401 || status === 403
+          ? 'auth_failure'
+          : status >= 500
+            ? 'api_error'
+            : status >= 400
+              ? 'api_error'
+              : 'api_request';
+
+    // Record all errors/rate-limits + sampled or slow successful requests to keep table compact
+    if (eventKind !== 'api_request' || durationMs >= 250 || Math.random() < 0.25) {
+      void analyticsService!.recordOperationalTelemetry({
+        appName: 'api',
+        eventKind,
+        routePattern,
+        httpMethod: request.method,
+        statusCode: status,
+        durationMs,
+        correlationId: typeof request.id === 'string' ? request.id : null
+      });
+    }
+    done();
+  });
+}
+
 export function configureApiApp(
   app: NestFastifyApplication,
   config: ApiEnvConfig,
@@ -208,6 +308,7 @@ export function configureApiApp(
   });
   registerRateLimitHook(app, config, options?.rateLimit);
   registerSecurityHeadersHook(app, config);
+  registerOperationalTelemetryHook(app, config);
   if (config.enableApiDocs) {
     setupApiDocs(app);
   }

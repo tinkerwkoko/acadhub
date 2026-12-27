@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  POD_FILE_SOURCES,
   removePodFilesForAccount,
   type PodFileRecord,
   type PodFileStore
@@ -14,7 +15,11 @@ const POD_ID = '11111111-1111-4111-8111-111111111111';
 function makeFiles(count: number): PodFileRecord[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `file-${i}`,
-    storageObjectKey: `pods/${POD_ID}/22222222-2222-4222-8222-${String(i).padStart(12, '0')}.pdf`
+    // Alternate shared files and chat voice notes, which use different key layouts.
+    storageObjectKey:
+      i % 2 === 0
+        ? `pods/${POD_ID}/22222222-2222-4222-8222-${String(i).padStart(12, '0')}.pdf`
+        : `pods/${POD_ID}/messages/22222222-2222-4222-8222-${String(i).padStart(12, '0')}.webm`
   }));
 }
 
@@ -112,21 +117,19 @@ describe('account deletion removes private pod files', () => {
     expect(source.indexOf('await removePodFilesForAccount(')).toBeLessThan(
       source.indexOf('auth.admin.deleteUser(')
     );
-    expect(source).toContain("listFiles('uploaded_by')");
-    expect(source).toContain("listFiles('course_pods.created_by')");
+    expect(source).toContain('of POD_FILE_SOURCES');
   });
-});
 
-describe('Messages inbox', () => {
-  it('links to live pod chats and never simulates sending or recording', () => {
-    const page = readFileSync(
-      resolve(process.cwd(), 'src/features/messages/MessagesPage.tsx'),
-      'utf8'
-    );
-    const session = readFileSync(resolve(process.cwd(), 'src/context/SessionContext.tsx'), 'utf8');
-    expect(page).toContain('livePods');
-    expect(page).toContain('?tab=messages');
-    expect(page).not.toMatch(/isRecording|Voice note sent|sendMessage/);
-    expect(session).not.toContain('sendMessage');
+  it('covers every table that stores private object keys for pods', () => {
+    const migrationsDir = resolve(process.cwd(), '../../supabase/migrations');
+    const sql = readdirSync(migrationsDir)
+      .map((name) => readFileSync(resolve(migrationsDir, name), 'utf8'))
+      .join('\n');
+    const tables = [...sql.matchAll(/create table (?:if not exists )?public\.(\w+) \(([\s\S]*?)\n\);/g)]
+      .filter(([, , body]) => body?.includes('storage_object_key'))
+      .map(([, name]) => name);
+
+    expect(tables.length).toBeGreaterThan(0);
+    expect([...new Set(POD_FILE_SOURCES.map((s) => s.table))].sort()).toEqual([...tables].sort());
   });
 });

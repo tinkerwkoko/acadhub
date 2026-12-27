@@ -7,10 +7,12 @@ import type { OfflineMaterialRecord } from '../../lib/offlineDb';
 
 export type LibraryFilterKey =
   | 'all'
+  | 'course_bank'
   | 'past_question'
   | 'topic_note'
   | 'bookmarked'
-  | 'saved_offline';
+  | 'saved_offline'
+  | 'practice_quizzes';
 
 export interface LibraryShelfView {
   offlineItems: OfflineMaterialRecord[];
@@ -31,7 +33,7 @@ export function buildLibraryShelfView(params: {
   const { filter, offlineRecords, materials, notes, bookmarks } = params;
 
   const visibleOffline =
-    filter === 'all' || filter === 'saved_offline'
+    filter === 'all' || filter === 'saved_offline' || filter === 'course_bank'
       ? offlineRecords
       : filter === 'past_question'
         ? offlineRecords.filter((item) => item.kind === 'past_question')
@@ -46,8 +48,11 @@ export function buildLibraryShelfView(params: {
   );
 
   const visiblePastPapers =
-    filter === 'all' || filter === 'past_question' ? publishedPastPapers : [];
-  const visibleOtherMaterials = filter === 'all' ? publishedOtherMaterials : [];
+    filter === 'all' || filter === 'course_bank' || filter === 'past_question'
+      ? publishedPastPapers
+      : [];
+  const visibleOtherMaterials =
+    filter === 'all' || filter === 'course_bank' ? publishedOtherMaterials : [];
   const visibleNotes = filter === 'all' || filter === 'topic_note' ? notes : [];
   const visibleBookmarks = filter === 'all' || filter === 'bookmarked' ? bookmarks : [];
 
@@ -84,6 +89,50 @@ export function formatShortDate(iso: string): string {
   });
 }
 
+export interface MaterialDownloadCapabilitySubject {
+  isOwner?: boolean | null;
+  canDownloadOriginal?: boolean | null;
+}
+
+export interface MaterialDownloadGateContext {
+  isAuthenticated: boolean;
+  currentUserId: string | null | undefined;
+  loadedForUserId?: string | null;
+  loading?: boolean;
+  material: MaterialDownloadCapabilitySubject | null | undefined;
+}
+
+/**
+ * Strictly fail-closed capability check for rendering or invoking the
+ * original-file download action on a Course Material.
+ *
+ * Returns `true` ONLY when:
+ * - The user is authenticated with a non-empty user ID.
+ * - Material ownership metadata is not currently loading or stale.
+ * - When `loadedForUserId` is tracked, it matches `currentUserId`.
+ * - The backend explicitly confirms BOTH `isOwner === true` AND
+ *   `canDownloadOriginal === true`.
+ *
+ * Any missing, null, undefined, loading, unauthenticated, stale-user, or
+ * inconsistent (`isOwner: false, canDownloadOriginal: true`) state fails closed.
+ */
+export function canDownloadOriginalMaterial(ctx: MaterialDownloadGateContext): boolean {
+  if (!ctx.isAuthenticated) return false;
+  if (ctx.loading === true) return false;
+  const userId =
+    typeof ctx.currentUserId === 'string' ? ctx.currentUserId.trim().toLowerCase() : '';
+  if (!userId) return false;
+  if ('loadedForUserId' in ctx) {
+    const loadedUserId =
+      typeof ctx.loadedForUserId === 'string' ? ctx.loadedForUserId.trim().toLowerCase() : '';
+    if (!loadedUserId || loadedUserId !== userId) {
+      return false;
+    }
+  }
+  if (!ctx.material) return false;
+  return ctx.material.isOwner === true && ctx.material.canDownloadOriginal === true;
+}
+
 export function validateTopicNoteForm(input: {
   title: string;
   content: string;
@@ -99,8 +148,8 @@ export function validateTopicNoteForm(input: {
   if (!content) {
     return { ok: false, error: 'Write your note before saving.' };
   }
-  if (content.length > 8000) {
-    return { ok: false, error: 'Note content must be 8,000 characters or fewer.' };
+  if (content.length > 20000) {
+    return { ok: false, error: 'Note content must be 20,000 characters or fewer.' };
   }
   return { ok: true, title, content };
 }

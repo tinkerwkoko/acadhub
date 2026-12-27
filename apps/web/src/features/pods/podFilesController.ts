@@ -30,6 +30,57 @@ export function buildPodOfflineMaterialId(podId: string, fileId: string): string
   return `${buildPodOfflinePrefix(podId)}${fileId}`;
 }
 
+export interface PodFileDownloadCapabilitySubject {
+  isOwner?: boolean | null;
+  canDownloadOriginal?: boolean | null;
+  uploadedBy?: { id?: string | null } | null;
+}
+
+export interface PodFileDownloadGateContext {
+  isAuthenticated: boolean;
+  currentUserId: string | null | undefined;
+  loadedForUserId?: string | null;
+  loading?: boolean;
+  file: PodFileDownloadCapabilitySubject | null | undefined;
+}
+
+/**
+ * Strictly fail-closed capability check for rendering or invoking the
+ * original-file download action on a Course Pod uploaded file.
+ *
+ * Returns `true` ONLY when:
+ * - The user is authenticated with a non-empty user ID.
+ * - Pod file metadata is not currently loading or stale.
+ * - When `loadedForUserId` is tracked, it matches `currentUserId`.
+ * - The backend explicitly confirms BOTH `isOwner === true` AND
+ *   `canDownloadOriginal === true`.
+ * - If `file.uploadedBy.id` is present, it matches `currentUserId`.
+ */
+export function canDownloadOriginalPodFile(ctx: PodFileDownloadGateContext): boolean {
+  if (!ctx.isAuthenticated) return false;
+  if (ctx.loading === true) return false;
+  const userId =
+    typeof ctx.currentUserId === 'string' ? ctx.currentUserId.trim().toLowerCase() : '';
+  if (!userId) return false;
+  if ('loadedForUserId' in ctx) {
+    const loadedUserId =
+      typeof ctx.loadedForUserId === 'string' ? ctx.loadedForUserId.trim().toLowerCase() : '';
+    if (!loadedUserId || loadedUserId !== userId) {
+      return false;
+    }
+  }
+  if (!ctx.file) return false;
+  if (ctx.file.isOwner !== true || ctx.file.canDownloadOriginal !== true) {
+    return false;
+  }
+  const uploaderId =
+    typeof ctx.file.uploadedBy?.id === 'string' ? ctx.file.uploadedBy.id.trim().toLowerCase() : '';
+  if (uploaderId && uploaderId !== userId) {
+    return false;
+  }
+  return true;
+}
+
 export function shouldEnablePodFileUploads(params: {
   canPostToPod: boolean;
   uploadConfigured: boolean;
@@ -127,67 +178,116 @@ export interface LoadedPodFileContent {
 }
 
 /**
- * Fetches an authenticated, short-lived pod file into memory for in-app viewing.
- * Never persists or exposes a public/permanent URL; classifies 401/403 as revoked
- * pod membership so the UI can close the viewer cleanly.
+ * Fetches an authenticated pod file into memory for in-app viewing.
+ * Prefers the authenticated API streaming endpoint (`fetchViewResponse`, which
+ * never exposes a signed R2 URL to the client), while preserving backward-compatible
+ * signed-URL support for existing tests. Classifies 401/403 as `ACCESS_REVOKED`.
  */
 export async function fetchAuthenticatedPodFileContent(params: {
-  requestAccessUrl: () => Promise<PodFileAccessResponse>;
+  fetchViewResponse?: () => Promise<Response>;
+  expectedFilename?: string;
+  expectedMimeType?: string;
+  expectedSizeBytes?: number;
+  requestAccessUrl?: () => Promise<PodFileAccessResponse>;
   fetchImpl?: typeof fetch;
   now?: Date;
 }): Promise<LoadedPodFileContent> {
   const fetchFn = params.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const now = params.now ?? new Date();
 
-  let access: PodFileAccessResponse;
-  try {
-    access = await params.requestAccessUrl();
-  } catch (err) {
-    const status =
-      typeof err === 'object' && err !== null && 'statusCode' in err
-        ? Number((err as { statusCode?: unknown }).statusCode)
-        : 0;
-    const message = err instanceof Error && err.message ? err.message : '';
-    if (status === 401 || status === 403) {
-      throw new PodFileAccessError(
-        'ACCESS_REVOKED',
-        message || 'Only current members of this Course Pod can view this file.'
-      );
-    }
-    if (status === 404) {
-      throw new PodFileAccessError(
-        'NOT_FOUND',
-        message || 'This file is no longer available in this pod.'
-      );
-    }
-    if (status === 503) {
-      throw new PodFileAccessError(
-        'UNAVAILABLE',
-        message || 'Private file storage is temporarily unavailable. Please try again shortly.'
-      );
-    }
-    throw new PodFileAccessError(
-      'LOAD_FAILED',
-      message || 'Unable to authorize access to this file. Please retry.'
-    );
-  }
-
-  const expMs = Date.parse(access.expiresAt);
-  if (!access.url || !Number.isFinite(expMs) || expMs <= now.getTime()) {
-    throw new PodFileAccessError(
-      'SIGNED_URL_EXPIRED',
-      'Your temporary viewing link expired. Please reopen the file.'
-    );
-  }
-
   let response: Response;
-  try {
-    response = await fetchFn(access.url, { method: 'GET', cache: 'no-store' });
-  } catch {
-    throw new PodFileAccessError(
-      'LOAD_FAILED',
-      'Unable to load this file right now. Check your connection and try again.'
-    );
+  let filename = params.expectedFilename ?? 'file';
+  let mimeHint = params.expectedMimeType ?? '';
+  let sizeHint = params.expectedSizeBytes ?? 0;
+
+  if (params.fetchViewResponse) {
+    try {
+      response = await params.fetchViewResponse();
+    } catch (err) {
+      const status =
+        typeof err === 'object' && err !== null && 'statusCode' in err
+          ? Number((err as { statusCode?: unknown }).statusCode)
+          : 0;
+      const message = err instanceof Error && err.message ? err.message : '';
+      if (status === 401 || status === 403) {
+        throw new PodFileAccessError(
+          'ACCESS_REVOKED',
+          message || 'Only current members of this Course Pod can view this file.'
+        );
+      }
+      if (status === 404) {
+        throw new PodFileAccessError(
+          'NOT_FOUND',
+          message || 'This file is no longer available in this pod.'
+        );
+      }
+      if (status === 503) {
+        throw new PodFileAccessError(
+          'UNAVAILABLE',
+          message || 'Private file storage is temporarily unavailable. Please try again shortly.'
+        );
+      }
+      throw new PodFileAccessError(
+        'LOAD_FAILED',
+        message || 'Unable to authorize access to this file. Please retry.'
+      );
+    }
+  } else if (params.requestAccessUrl) {
+    let access: PodFileAccessResponse;
+    try {
+      access = await params.requestAccessUrl();
+    } catch (err) {
+      const status =
+        typeof err === 'object' && err !== null && 'statusCode' in err
+          ? Number((err as { statusCode?: unknown }).statusCode)
+          : 0;
+      const message = err instanceof Error && err.message ? err.message : '';
+      if (status === 401 || status === 403) {
+        throw new PodFileAccessError(
+          'ACCESS_REVOKED',
+          message || 'Only current members of this Course Pod can view this file.'
+        );
+      }
+      if (status === 404) {
+        throw new PodFileAccessError(
+          'NOT_FOUND',
+          message || 'This file is no longer available in this pod.'
+        );
+      }
+      if (status === 503) {
+        throw new PodFileAccessError(
+          'UNAVAILABLE',
+          message || 'Private file storage is temporarily unavailable. Please try again shortly.'
+        );
+      }
+      throw new PodFileAccessError(
+        'LOAD_FAILED',
+        message || 'Unable to authorize access to this file. Please retry.'
+      );
+    }
+
+    const expMs = Date.parse(access.expiresAt);
+    if (!access.url || !Number.isFinite(expMs) || expMs <= now.getTime()) {
+      throw new PodFileAccessError(
+        'SIGNED_URL_EXPIRED',
+        'Your temporary viewing link expired. Please reopen the file.'
+      );
+    }
+
+    filename = access.filename;
+    mimeHint = access.mimeType;
+    sizeHint = access.fileSizeBytes;
+
+    try {
+      response = await fetchFn(access.url, { method: 'GET', cache: 'no-store' });
+    } catch {
+      throw new PodFileAccessError(
+        'LOAD_FAILED',
+        'Unable to load this file right now. Check your connection and try again.'
+      );
+    }
+  } else {
+    throw new PodFileAccessError('LOAD_FAILED', 'No authorized file viewing transport was configured.');
   }
 
   if (response.status === 401 || response.status === 403) {
@@ -213,7 +313,7 @@ export async function fetchAuthenticatedPodFileContent(params: {
   }
 
   const blob = await response.blob();
-  const effectiveMime = (access.mimeType || response.headers.get('content-type') || blob.type || '').trim();
+  const effectiveMime = (mimeHint || response.headers.get('content-type') || blob.type || '').trim();
   const kind = classifyPodFileViewerKind(effectiveMime);
 
   let textContent: string | null = null;
@@ -225,8 +325,24 @@ export async function fetchAuthenticatedPodFileContent(params: {
     kind,
     blob,
     textContent,
-    filename: access.filename,
+    filename,
     mimeType: effectiveMime,
-    fileSizeBytes: access.fileSizeBytes
+    fileSizeBytes: sizeHint || blob.size
   };
+}
+
+/**
+ * Triggers a browser file download from an authenticated in-memory Blob and
+ * immediately revokes its temporary object URL so no R2 URL is ever exposed.
+ */
+export function triggerAuthenticatedBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = 'noopener noreferrer';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }

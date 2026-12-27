@@ -1,5 +1,9 @@
 import {
+  analyticsEvents,
   canonicalCourses,
+  courseChangeSignals,
+  courseOfferingConfirmations,
+  courseOfferingHistory,
   courseOfferings,
   courseTopics,
   departments,
@@ -10,6 +14,12 @@ import {
   studentTopicProgress
 } from './academic';
 import {
+  adminRoleAssignments,
+  analyticsDailyRollups,
+  auditLogs,
+  operationalTelemetryEvents
+} from './admin';
+import {
   academicSemesterEnum,
   materialKindEnum,
   programmeTypeEnum,
@@ -18,7 +28,9 @@ import {
   userRoleEnum
 } from './enums';
 import { courseMaterials, studentTopicBookmarks, studentTopicNotes } from './library';
+import { partnerMatchRequests, userBlocks } from './matching';
 import {
+  chatMessageAttachments,
   chatMessages,
   chatThreads,
   coursePodMembers,
@@ -29,14 +41,29 @@ import {
   podSharedNotes
 } from './pods';
 import { profiles } from './profiles';
+import {
+  practiceQuizzes,
+  quizAttemptAnswers,
+  quizAttempts,
+  quizQuestionFlags,
+  sharedQuizQuestions
+} from './quizzes';
 import { courseTimers, studySessions } from './study';
 
 export {
   academicSemesterEnum,
+  adminRoleAssignments,
+  analyticsDailyRollups,
+  analyticsEvents,
+  auditLogs,
   canonicalCourses,
+  chatMessageAttachments,
   chatMessages,
   chatThreads,
+  courseChangeSignals,
   courseMaterials,
+  courseOfferingConfirmations,
+  courseOfferingHistory,
   courseOfferings,
   coursePodMembers,
   coursePods,
@@ -46,13 +73,20 @@ export {
   examTimetableEntries,
   institutions,
   materialKindEnum,
+  operationalTelemetryEvents,
+  partnerMatchRequests,
   podSharedFiles,
   podSharedLinks,
   podSharedMaterials,
   podSharedNotes,
+  practiceQuizzes,
   profiles,
   programmes,
   programmeTypeEnum,
+  quizAttemptAnswers,
+  quizAttempts,
+  quizQuestionFlags,
+  sharedQuizQuestions,
   studentCourses,
   studentTopicBookmarks,
   studentTopicNotes,
@@ -60,6 +94,7 @@ export {
   studySessions,
   studyStyleEnum,
   studyTierEnum,
+  userBlocks,
   userRoleEnum
 };
 
@@ -69,6 +104,14 @@ export const databaseSchema = {
   programmes,
   canonicalCourses,
   courseOfferings,
+  courseOfferingHistory,
+  courseOfferingConfirmations,
+  courseChangeSignals,
+  analyticsEvents,
+  analyticsDailyRollups,
+  adminRoleAssignments,
+  auditLogs,
+  operationalTelemetryEvents,
   courseTopics,
   courseMaterials,
   profiles,
@@ -79,12 +122,20 @@ export const databaseSchema = {
   examTimetableEntries,
   coursePods,
   coursePodMembers,
+  partnerMatchRequests,
+  userBlocks,
   chatThreads,
   chatMessages,
+  chatMessageAttachments,
   podSharedFiles,
   podSharedLinks,
   podSharedNotes,
   podSharedMaterials,
+  practiceQuizzes,
+  sharedQuizQuestions,
+  quizQuestionFlags,
+  quizAttempts,
+  quizAttemptAnswers,
   courseTimers,
   studySessions
 };

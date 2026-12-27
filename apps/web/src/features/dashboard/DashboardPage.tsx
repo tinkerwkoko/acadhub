@@ -5,7 +5,13 @@ import { BrandLogo } from '../../components/BrandLogo';
 import { ExamTimetableModal } from '../../components/ExamTimetableModal';
 import { DashboardWorkspaceSkeleton } from '../../components/Skeletons';
 import { useSession } from '../../context/SessionContext';
-import { isApiConfigured } from '../../lib/apiClient';
+import {
+  apiClient,
+  isApiConfigured,
+  type AcademicLevel,
+  type PartnerSuggestionItem
+} from '../../lib/apiClient';
+import { CourseSuggestionsPanel } from '../courses/CourseSuggestionsPanel';
 import { resolveDashboardLoadingMode } from '../../lib/workspaceHydration';
 import {
   filterUpcomingExams,
@@ -68,14 +74,49 @@ export function DashboardPage() {
     liveStudyTimers,
     liveStudyAnalytics,
     refreshWorkspaceData,
+    refreshEnrolledCourses,
+    refreshProfile,
+    updateProfilePreferences,
     syncLiveExams,
-    partners,
     savedFiles,
     completeMatchingOnboarding,
-    togglePartnerRequest
+    showToast
   } = useSession();
 
   const [examModalOpen, setExamModalOpen] = useState(false);
+  const [skippingCourseSelection, setSkippingCourseSelection] = useState(false);
+  const [topPartnerSuggestion, setTopPartnerSuggestion] = useState<PartnerSuggestionItem | null>(
+    null
+  );
+  const [activePartnerCount, setActivePartnerCount] = useState(0);
+  const [incomingRequestCount, setIncomingRequestCount] = useState(0);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isApiConfigured || !profile.id) {
+      setTopPartnerSuggestion(null);
+      setActivePartnerCount(0);
+      setIncomingRequestCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    Promise.all([
+      apiClient.fetchPartnerRequests(controller.signal),
+      profile.matchingOptIn
+        ? apiClient.fetchMatchingSuggestions({ limit: 1, signal: controller.signal })
+        : Promise.resolve(null)
+    ])
+      .then(([reqs, sug]) => {
+        if (controller.signal.aborted) return;
+        setActivePartnerCount(reqs.partners.length);
+        setIncomingRequestCount(reqs.incoming.length);
+        setTopPartnerSuggestion(sug?.items?.[0] ?? null);
+      })
+      .catch(() => {
+        // Non-blocking dashboard summary widget
+      });
+
+    return () => controller.abort();
+  }, [isAuthenticated, profile.id, profile.matchingOptIn]);
 
   const loadingMode = resolveDashboardLoadingMode({
     isApiConfigured,
@@ -165,7 +206,7 @@ export function DashboardPage() {
         data-testid="dashboard-personalized-loading"
         className="max-w-xl mx-auto py-12"
       >
-        <div className="card-float p-8 sm:p-11 text-center space-y-6">
+        <div className="card-float p-8 sm:p-12 text-center space-y-6">
           <div className="flex justify-center">
             <BrandLogo />
           </div>
@@ -180,7 +221,7 @@ export function DashboardPage() {
               Setting up your courses, syllabus progress, and upcoming exam timetable.
             </p>
           </div>
-          <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
+          <div className="max-w-sm mx-auto space-y-3 text-left text-xs">
             <div
               className={`p-3 rounded-xl transition-colors ${
                 profile.backendHydrated
@@ -245,11 +286,7 @@ export function DashboardPage() {
     liveStudyTimers.find((t) => t.status === 'idle') ??
     liveStudyTimers.find((t) => t.status !== 'abandoned') ??
     null;
-  const nextTimerFlip = nextTimer
-    ? formatFlipParts(
-        nextTimer.timerMode === 'stopwatch' ? nextTimer.elapsedSeconds : nextTimer.remainingSeconds
-      )
-    : null;
+  const nextTimerFlip = nextTimer ? formatFlipParts(nextTimer.elapsedSeconds) : null;
   const safeTotalSteps = profile.onboardingTotalSteps > 0 ? profile.onboardingTotalSteps : 6;
   const onbPct = Math.min(
     100,
@@ -257,11 +294,10 @@ export function DashboardPage() {
   );
   const remaining = Math.max(0, safeTotalSteps - profile.onboardingCompletedSteps);
   const hasActivity = enrolledCourses.length > 0 || totalSessionsCount > 0 || livePods.length > 0;
-  const suggestedPartner = partners.find((p) => !p.accepted) ?? null;
   const academicContextLabel = formatDashboardAcademicContext(profile);
 
   return (
-    <div className="space-y-11">
+    <div className="space-y-12">
       {/* Chapter 1: Greeting + Optional Complete Onboarding Progress + 3 Real Metrics */}
       <section className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -297,16 +333,16 @@ export function DashboardPage() {
               </div>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               to="/app/pods-partners"
-              className="px-5 py-2.5 rounded-full bg-white text-ink text-xs font-semibold card-float hover:bg-oatSoft"
+              className="px-5 py-3 rounded-full bg-white text-ink text-xs font-semibold card-float hover:bg-oatSoft"
             >
               Study Partners &amp; Pods
             </Link>
             <Link
               to={enrolledCourses[0] ? `/app/courses/${enrolledCourses[0].slug}` : '/app/courses'}
-              className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+              className="px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
             >
               {enrolledCourses[0] ? `Open ${enrolledCourses[0].code} Materials` : 'Pick Your Courses'}
             </Link>
@@ -332,7 +368,7 @@ export function DashboardPage() {
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-4 rounded-2xl bg-body flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold text-ink">Study Style &amp; Partner Matching</p>
@@ -345,7 +381,7 @@ export function DashboardPage() {
                   onClick={() => {
                     if (!profile.matchingOptIn) void completeMatchingOnboarding();
                   }}
-                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer ${
                     profile.matchingOptIn ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine text-white'
                   }`}
                 >
@@ -368,7 +404,7 @@ export function DashboardPage() {
                 </div>
                 <Link
                   to="/onboarding"
-                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0"
+                  className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0"
                 >
                   Continue
                 </Link>
@@ -377,13 +413,100 @@ export function DashboardPage() {
           </div>
         ) : null}
 
+        {/* Separate Semester Course-Selection Completion State (distinct from academic profile setup) */}
+        {remaining === 0 && coursesLoaded && enrolledCourses.length === 0 ? (
+          profile.courseSelectionStatus === 'skipped' ? (
+            <div
+              data-testid="dashboard-course-selection-skipped"
+              className="card-float p-4 sm:p-5 border border-stoneWarm/25 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-0.5 rounded-full bg-oat text-ink text-2xs font-semibold">
+                    Courses skipped for now
+                  </span>
+                  <span className="text-xs text-stoneWarm">Academic profile saved</span>
+                </div>
+                <p className="text-xs text-slateWarm mt-1">
+                  You can use timers, study pods, and settings anytime — confirm your semester courses whenever you&apos;re ready to unlock your Course Bank and topic checklists.
+                </p>
+              </div>
+              <Link
+                to="/app/courses#likely-courses"
+                className="px-4 py-2 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold shrink-0 transition-colors"
+              >
+                Continue Course Selection
+              </Link>
+            </div>
+          ) : (
+            <div
+              data-testid="dashboard-course-selection-incomplete"
+              className="card-float p-5 sm:p-6 border border-wine/35 bg-wineSoft/25 space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-3 py-0.5 rounded-full bg-wine text-white text-2xs font-semibold">
+                      Course selection incomplete
+                    </span>
+                    <span className="text-xs text-slateWarm font-medium">
+                      Academic profile complete · 0 courses confirmed
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-base font-bold text-ink">
+                    Confirm your semester courses to finish setting up your workspace
+                  </h2>
+                  <p className="text-xs text-slateWarm mt-0.5 leading-relaxed">
+                    Your academic track is saved, but you haven&apos;t confirmed your courses yet. Confirming your First and Second Semester courses unlocks your Course Bank, syllabus progress, practice quizzes, and Course Pods.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  to="/app/courses#likely-courses"
+                  className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold transition-colors"
+                >
+                  Continue Course Selection
+                </Link>
+                <Link
+                  to="/onboarding"
+                  className="px-4 py-2 rounded-full bg-white border border-stoneWarm/25 hover:bg-oatSoft text-ink text-xs font-semibold transition-colors"
+                >
+                  Open Onboarding Courses
+                </Link>
+                <button
+                  type="button"
+                  disabled={skippingCourseSelection}
+                  onClick={async () => {
+                    if (skippingCourseSelection) return;
+                    setSkippingCourseSelection(true);
+                    try {
+                      const res = await updateProfilePreferences({ courseSelectionStatus: 'skipped' });
+                      if (res.ok) {
+                        showToast('Skipped course selection for now — you can confirm courses anytime.');
+                      } else if (res.error) {
+                        showToast(res.error);
+                      }
+                    } finally {
+                      setSkippingCourseSelection(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-full text-slateWarm hover:text-ink hover:bg-white/70 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  {skippingCourseSelection ? 'Saving...' : 'Skip for now'}
+                </button>
+              </div>
+            </div>
+          )
+        ) : null}
+
         {/* Dedicated Upcoming Exams Banner (Africa/Lagos WAT countdowns) */}
         <div
           data-testid="dashboard-upcoming-exams-banner"
           className="card-float p-5 sm:p-6 border border-wineMuted/40 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
                 <Calendar size={16} />
               </div>
@@ -402,7 +525,7 @@ export function DashboardPage() {
               {upcomingExams.length > 0 ? (
                 <Link
                   to="/app/courses#exam-timetable"
-                  className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                  className="px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
                 >
                   Full Timetable
                 </Link>
@@ -445,7 +568,7 @@ export function DashboardPage() {
                   <Link
                     key={ex.id}
                     to={targetTo}
-                    className="p-3.5 rounded-2xl bg-body hover:bg-oatSoft transition-colors flex items-center justify-between gap-3 group"
+                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors flex items-center justify-between gap-3 group"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -453,7 +576,7 @@ export function DashboardPage() {
                           {ex.courseCode}
                         </span>
                         {ex.isExamWeek ? (
-                          <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-bold">
+                          <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-bold">
                             Exam Week
                           </span>
                         ) : null}
@@ -461,11 +584,11 @@ export function DashboardPage() {
                       <p className="text-xs font-semibold text-ink truncate mt-0.5">
                         {ex.courseTitle}
                       </p>
-                      <p className="text-[11px] text-slateWarm mt-0.5">
+                      <p className="text-2xs text-slateWarm mt-0.5">
                         {ex.examDate} · {ex.examTime}
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-wineSoft text-wineSoftInk font-mono text-xs font-bold shrink-0 group-hover:bg-wine group-hover:text-white transition-colors">
+                    <span className="px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk font-mono text-xs font-bold shrink-0 group-hover:bg-wine group-hover:text-white transition-colors">
                       {formatExamCountdownBadge(ex)}
                     </span>
                   </Link>
@@ -479,7 +602,7 @@ export function DashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="card-soft-wine p-6 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase text-wineSoftInk">Study Tier · {verifiedTier}</span>
+              <span className="text-sm font-semibold text-wineSoftInk">Study Tier · {verifiedTier}</span>
               <span className="text-xs font-semibold text-wineSoftInk">
                 {weekQualifyingDays} of {weekTargetDays} days
                 {currentStreakDays > 0 ? ` · ${currentStreakDays}d streak` : ''}
@@ -491,7 +614,7 @@ export function DashboardPage() {
                 return (
                   <span
                     key={day}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold ${
                       done ? 'bg-wine text-white' : 'bg-white text-slateWarm'
                     }`}
                   >
@@ -505,7 +628,7 @@ export function DashboardPage() {
 
           <div className="card-float p-6">
             <div className="flex justify-between">
-              <span className="text-xs font-bold uppercase text-stoneWarm">Offline Library</span>
+              <span className="text-sm font-semibold text-stoneWarm">Offline Library</span>
               <Link to="/app/library" className="text-xs font-semibold text-wine hover:underline">
                 Open
               </Link>
@@ -522,7 +645,7 @@ export function DashboardPage() {
 
           <div className="card-float p-6">
             <div className="flex justify-between">
-              <span className="text-xs font-bold uppercase text-stoneWarm">Focus Volume</span>
+              <span className="text-sm font-semibold text-stoneWarm">Focus Volume</span>
               <Link to="/app/analytics" className="text-xs font-semibold text-wine hover:underline">
                 Analytics
               </Link>
@@ -538,6 +661,20 @@ export function DashboardPage() {
       </section>
 
       {/* Chapter 2: Your Courses (Up to 4 Overview Cards + Manage All Courses) */}
+      {isAuthenticated && profile.programmeId ? (
+        <CourseSuggestionsPanel
+          compact
+          programmeId={profile.programmeId}
+          academicLevel={(profile.level as AcademicLevel) || '300L'}
+          semester={profile.activeSemester ?? 'first'}
+          onCoursesUpdated={() => {
+            void refreshEnrolledCourses();
+            void refreshProfile();
+          }}
+          showToast={showToast}
+        />
+      ) : null}
+
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -560,7 +697,7 @@ export function DashboardPage() {
         </div>
 
         {coursesError && !coursesLoaded ? (
-          <div role="alert" className="card-float p-7 text-center space-y-3">
+          <div role="alert" className="card-float p-8 text-center space-y-3">
             <h3 className="font-serif text-xl font-semibold text-ink">Unable to load your courses</h3>
             <p className="text-xs text-slateWarm max-w-md mx-auto">
               {coursesError} Your saved enrollments and topic progress are safe on the server.
@@ -568,7 +705,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => void refreshWorkspaceData()}
-              className="inline-flex px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
             >
               Retry loading courses
             </button>
@@ -584,7 +721,7 @@ export function DashboardPage() {
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="font-mono text-xs font-bold text-wine">{c.code}</span>
                       {matchExam && !matchExam.isPast ? (
-                        <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                           Exam {formatExamCountdownLabel(matchExam).toLowerCase()}
                         </span>
                       ) : (
@@ -595,7 +732,7 @@ export function DashboardPage() {
                       )}
                     </div>
                     <h3 className="text-sm font-bold text-ink leading-snug">{c.title}</h3>
-                    <p className="mt-1 text-[11px] text-stoneWarm">
+                    <p className="mt-1 text-2xs text-stoneWarm">
                       {c.academicLevel} · {c.semester === 'second' ? 'Second Semester' : 'First Semester'}
                     </p>
                     <div className="mt-4 h-1.5 rounded-full bg-oat overflow-hidden">
@@ -631,7 +768,7 @@ export function DashboardPage() {
             <div className="pt-1">
               <Link
                 to="/app/courses"
-                className="inline-flex px-6 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
                 + Pick Your Courses
               </Link>
@@ -653,7 +790,7 @@ export function DashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 card-float p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-ink">Your Course Pods</h3>
@@ -663,25 +800,34 @@ export function DashboardPage() {
             </div>
             {livePods.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {livePods.slice(0, 2).map((pod) => (
+                {livePods.slice(0, 4).map((pod) => (
                   <Link
                     key={pod.id}
-                    to="/app/pods-partners"
-                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft transition-colors"
+                    to={`/app/pods/${pod.id}`}
+                    data-testid={`dashboard-pod-card-${pod.id}`}
+                    className="p-4 rounded-2xl bg-body hover:bg-oatSoft border border-transparent hover:border-wine/20 transition-colors flex flex-col justify-between gap-2 group"
                   >
-                    <div className="flex justify-between mb-1.5">
-                      <span className="font-mono text-xs font-bold text-wine">{pod.course.courseCode}</span>
-                      <span className="text-xs font-semibold text-wineSoftInk">
-                        {pod.memberCount}/{pod.maxMembers}
-                      </span>
+                    <div>
+                      <div className="flex justify-between items-center mb-1.5 gap-2">
+                        <span className="font-mono text-xs font-bold text-wine">{pod.course.courseCode}</span>
+                        <span className="text-xs font-semibold text-wineSoftInk">
+                          {pod.memberCount}/{pod.maxMembers}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-ink group-hover:text-wine transition-colors">
+                        {pod.name}
+                      </p>
+                      <p className="mt-1.5 text-xs text-slateWarm truncate">{pod.checkInSlot}</p>
                     </div>
-                    <p className="text-sm font-bold text-ink">{pod.name}</p>
-                    <p className="mt-2 text-xs text-slateWarm truncate">{pod.checkInSlot}</p>
+                    <span className="inline-flex items-center gap-1 text-2xs font-semibold text-wine pt-1">
+                      <span>Open Pod Workspace</span>
+                      <ArrowRight size={12} aria-hidden="true" />
+                    </span>
                   </Link>
                 ))}
               </div>
             ) : (
-              <div className="p-6 rounded-2xl bg-body text-center space-y-2.5">
+              <div className="p-6 rounded-2xl bg-body text-center space-y-3">
                 <p className="text-sm font-bold text-ink">You haven&apos;t joined a Course Pod yet</p>
                 <p className="text-xs text-slateWarm">
                   Start your own 5-person study pod for any course or browse open pods from classmates.
@@ -698,58 +844,79 @@ export function DashboardPage() {
 
           <div className="lg:col-span-5 card-float p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-base font-bold text-ink">1-to-1 Study Partner</h3>
-              <p className="text-xs text-slateWarm mt-0.5 mb-4">
-                Private matching based on shared courses, schedule overlap, and study grit.
-              </p>
-              {suggestedPartner ? (
-                <div className="p-4 rounded-2xl bg-body flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold">
-                      {suggestedPartner.initials}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold">{suggestedPartner.name}</p>
-                      <p className="text-xs text-slateWarm">{suggestedPartner.sharedCourses}</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white text-[11px] font-semibold">
-                    {suggestedPartner.tier}
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-ink">1-to-1 Study Partner</h3>
+                {activePartnerCount > 0 ? (
+                  <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
+                    {activePartnerCount} {activePartnerCount === 1 ? 'partner' : 'partners'}
                   </span>
+                ) : null}
+              </div>
+              <p className="text-xs text-slateWarm mt-0.5 mb-4">
+                Private matching based on shared courses, study style, and schedule overlap.
+              </p>
+              {incomingRequestCount > 0 ? (
+                <div className="p-4 rounded-2xl bg-wineSoft/75 border border-wine/20 text-xs text-ink leading-relaxed">
+                  You have <strong>{incomingRequestCount}</strong> incoming study partner{' '}
+                  {incomingRequestCount === 1 ? 'request' : 'requests'} waiting for review.
+                </div>
+              ) : topPartnerSuggestion ? (
+                <div className="p-4 rounded-2xl bg-body space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold shrink-0">
+                        {topPartnerSuggestion.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-ink truncate">
+                          {topPartnerSuggestion.displayName}
+                        </p>
+                        <p className="text-xs text-slateWarm truncate">
+                          {topPartnerSuggestion.sharedCourses.slice(0, 3).join(', ') ||
+                            topPartnerSuggestion.compatibilityLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-3 py-0.5 rounded-full bg-white text-2xs font-semibold shrink-0">
+                      {topPartnerSuggestion.studyTier}
+                    </span>
+                  </div>
+                  {topPartnerSuggestion.compatibilityReasons[0] ? (
+                    <p className="text-2xs text-slateWarm">
+                      {topPartnerSuggestion.compatibilityReasons[0]}
+                    </p>
+                  ) : null}
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-body text-xs text-slateWarm leading-relaxed">
                   {profile.matchingOptIn
-                    ? 'You are opted in. Suggestions appear automatically once at least 4 classmates in your programme join the matching pool.'
-                    : 'Opt into partner matching above whenever you want private 1-to-1 classmate suggestions.'}
+                    ? activePartnerCount > 0
+                      ? 'Your accepted study partners are ready in 1-to-1 Messages.'
+                      : 'You are opted in. Open Study Partners to browse compatible students or adjust preferences.'
+                    : 'Opt into partner matching above whenever you want private 1-to-1 study partner suggestions.'}
                 </div>
               )}
             </div>
-            {suggestedPartner ? (
-              <button
-                type="button"
-                onClick={() => togglePartnerRequest(suggestedPartner.id)}
-                className={`mt-4 w-full py-3 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
-                  suggestedPartner.requested ? 'bg-wineSoft text-wineSoftInk' : 'bg-wine hover:bg-wineHover text-white'
-                }`}
-              >
-                {suggestedPartner.requested ? (
-                  <>
-                    <span>Request Sent</span>
-                    <Check size={13} aria-hidden="true" />
-                  </>
-                ) : (
-                  'Send 1-to-1 Request'
-                )}
-              </button>
-            ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
               <Link
-                to="/app/pods-partners"
-                className="mt-4 w-full py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+                to="/app/pods-partners#study-partners"
+                className="flex-1 py-3 px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold text-center"
               >
-                Open Pods &amp; Partners
+                {incomingRequestCount > 0
+                  ? 'Review Requests'
+                  : topPartnerSuggestion
+                    ? 'Explore Study Partners'
+                    : 'Open Study Partners'}
               </Link>
-            )}
+              {activePartnerCount > 0 ? (
+                <Link
+                  to="/app/messages?tab=partner"
+                  className="py-3 px-4 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold text-center"
+                >
+                  1-to-1 DMs
+                </Link>
+              ) : null}
+            </div>
           </div>
         </div>
       </section>
@@ -766,9 +933,9 @@ export function DashboardPage() {
             <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
-        <div className="card-float p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="card-float p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            <div className="flip-tile px-5 py-3.5 shrink-0">
+            <div className="flip-tile px-5 py-4 shrink-0">
               <span className="font-mono text-2xl font-bold">
                 {nextTimerFlip
                   ? `${nextTimerFlip.hh} : ${nextTimerFlip.mm} : ${nextTimerFlip.ss}`
@@ -780,14 +947,14 @@ export function DashboardPage() {
                 {nextTimer
                   ? `${nextTimer.courseCode} · ${
                       nextTimer.status === 'running'
-                        ? 'RUNNING NOW'
+                        ? 'Running now'
                         : nextTimer.status === 'paused'
-                          ? 'PAUSED'
+                          ? 'Paused'
                           : nextTimer.scheduledStartTime && nextTimer.scheduledEndTime
                             ? `${nextTimer.scheduledStartTime} – ${nextTimer.scheduledEndTime}`
-                            : 'SCHEDULED BLOCK'
+                            : 'Scheduled block'
                     }`
-                  : 'READY WHEN YOU ARE'}
+                  : 'Ready when you are'}
               </span>
               <h3 className="text-base font-bold text-ink mt-0.5">
                 {nextTimer
