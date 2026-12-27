@@ -1407,6 +1407,16 @@ export function createApiClient(deps: ApiClientDeps) {
     isConfigured: baseUrl.length > 0,
     request,
 
+    /** Public contact form. Resend the same requestId on retry so a message is never saved twice. */
+    submitContactMessage(payload: {
+      requestId: string;
+      name: string;
+      email: string;
+      message: string;
+    }): Promise<{ reference: string }> {
+      return request<{ reference: string }>('/api/v1/support/contact', { method: 'POST', body: payload });
+    },
+
     async fetchInstitutions(params?: {
       pilotOnly?: boolean;
       limit?: number;

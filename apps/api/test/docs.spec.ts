@@ -279,7 +279,8 @@ describe('AcadHub OpenAPI / Swagger documentation (enabled)', () => {
       '/api/v1/study/timers/{timerId}/reset',
       '/api/v1/study/timers/{timerId}/resume',
       '/api/v1/study/timers/{timerId}/segments',
-      '/api/v1/study/timers/{timerId}/start'
+      '/api/v1/study/timers/{timerId}/start',
+      '/api/v1/support/contact'
     ]);
 
     // Supabase JWT Bearer security scheme

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { Plus } from 'lucide-react';
-import { useSession } from '../../context/SessionContext';
+import { ApiClientError, apiClient } from '../../lib/apiClient';
 import { PageIntro } from './components/PageIntro';
 
 const FAQ_GROUPS = [
@@ -33,15 +33,50 @@ const FAQ_GROUPS = [
 ];
 
 export function FaqContactPage() {
-  const { showToast } = useSession();
   const [openKey, setOpenKey] = useState<string>('0-0');
-  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<{ reference: string; email: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Kept while the same text is being retried, so a dropped response cannot save it twice.
+  const lastAttempt = useRef({ content: '', requestId: '' });
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    e.currentTarget.reset();
-    setSent(true);
-    showToast('Support message received');
+    if (sending) return;
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const fields = {
+      name: String(data.get('name') ?? '').trim(),
+      email: String(data.get('email') ?? '').trim(),
+      message: String(data.get('message') ?? '').trim()
+    };
+    const content = JSON.stringify(fields);
+    if (lastAttempt.current.content !== content) {
+      lastAttempt.current = { content, requestId: crypto.randomUUID() };
+    }
+
+    setSending(true);
+    setSent(null);
+    setError(null);
+    try {
+      const { reference } = await apiClient.submitContactMessage({
+        requestId: lastAttempt.current.requestId,
+        ...fields
+      });
+      setSent({ reference, email: fields.email });
+      lastAttempt.current = { content: '', requestId: '' };
+      form.reset();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError && err.isValidationError
+          ? 'Please check your name, email address and message.'
+          : err instanceof ApiClientError
+            ? err.message
+            : 'Something went wrong. Please try again.'
+      );
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -99,9 +134,12 @@ export function FaqContactPage() {
                 <label htmlFor="contact-name" className="block text-sm font-semibold text-ink mb-2">Full Name</label>
                 <input
                   id="contact-name"
+                  name="name"
+                  autoComplete="name"
+                  maxLength={100}
                   required
                   type="text"
-                  placeholder="e.g. Aisha Bello"
+                  placeholder="Your name"
                   className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
                 />
               </div>
@@ -109,6 +147,9 @@ export function FaqContactPage() {
                 <label htmlFor="contact-email" className="block text-sm font-semibold text-ink mb-2">Email Address</label>
                 <input
                   id="contact-email"
+                  name="email"
+                  autoComplete="email"
+                  maxLength={254}
                   required
                   type="email"
                   placeholder="you@example.com"
@@ -119,6 +160,8 @@ export function FaqContactPage() {
                 <label htmlFor="contact-message" className="block text-sm font-semibold text-ink mb-2">Message</label>
                 <textarea
                   id="contact-message"
+                  name="message"
+                  maxLength={4000}
                   required
                   rows={4}
                   placeholder="Tell us how we can help..."
@@ -127,16 +170,25 @@ export function FaqContactPage() {
               </div>
               <button
                 type="submit"
+                disabled={sending}
                 className="btn btn-primary w-full"
               >
-                Send message
+                {sending ? 'Sending…' : 'Send message'}
               </button>
             </form>
-            {sent ? (
-              <p className="p-3 rounded-xl bg-wineSoft text-wineSoftInk text-xs font-semibold">
-                Message received. We reply within 1 to 2 working days.
-              </p>
-            ) : null}
+            <div aria-live="polite">
+              {sent ? (
+                <p className="p-3 rounded-xl bg-wineSoft text-wineSoftInk text-sm">
+                  <strong>Message sent.</strong> Your reference is {sent.reference}. We reply to {sent.email} within 1 to 2
+                  working days.
+                </p>
+              ) : null}
+              {error ? (
+                <p className="p-3 rounded-xl border border-wine text-wine text-sm">
+                  <strong>Your message was not sent.</strong> {error} You can also email {ACADHUB_CONFIG.supportEmail}.
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div className="card-soft-wine p-6 space-y-3">

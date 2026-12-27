@@ -300,6 +300,7 @@ button:not(:disabled):active,
     font-size: 1rem; line-height: 1.5rem; font-weight: 600; text-align: center; cursor: pointer;
     transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard), transform 150ms var(--ease-standard);
   }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
   .btn-sm { min-height: 44px; padding: 8px 20px; font-size: 0.875rem; line-height: 1.25rem; }
   .btn-primary { background: var(--color-wine); color: #fff; }
   .btn-primary:hover { background: var(--color-wineHover); }
