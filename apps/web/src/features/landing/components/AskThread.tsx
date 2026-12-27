@@ -53,7 +53,7 @@ const QUESTIONS: Record<Topic, Question[]> = {
   people: [
     {
       q: 'What can a study partner see about me?',
-      a: 'Before you both accept: your first name, level, shared courses, study style, best time and Study Tier. Not your number, your email or your photo.',
+      a: 'Before you both accept: your first name and last initial, your department and level, shared courses, study style, best time and Study Tier. Not your number or your email.',
       link: { to: '/pods-matching', label: 'See how matching works' }
     },
     { q: 'What if someone makes me uncomfortable?', a: 'Remove them, block them or report them, right from the chat. They are not told who reported them.' },

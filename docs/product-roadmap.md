@@ -243,6 +243,10 @@ Noted for the app phase. None of these is started. The website is written for th
 - **Exam Mode:** never built, so its mentions were removed from the website. Quizzes do save as you go and resume.
 - **Before launch. Reporting:** `ReportContentModal` and `/api/v1/reports` exist, but no screen opens the report window, so students cannot report a person or a message. They can remove and block a partner, and report wrong course details. The FAQ says a report never tells the other person who sent it.
 - **Before launch. Wrong quiz answers and notes:** the API can flag a question and hide it after three flags, but the quiz screen has no button for it.
+- **Before launch. Data retention:** `docs/module7-analytics-architecture.md` promises to purge usage events after 180 days and telemetry after 90, but no purge job exists. The privacy policy states no time limit until one does.
+- **Before launch. Usage choice:** the setting that turns off usage data does not stop page visit counts, and Settings calls the data anonymous although it is linked to the account while signed in. The privacy policy says what happens today.
+- **Pods when the starter leaves AcadHub:** deleting an account also deletes every pod that student started, for all its members. Hand the pod to another member instead, then update the privacy policy.
+- **Copy of your data:** there is no export button. The privacy policy asks students to email for it.
 - **Idle pods:** `podInactivityArchiveDays` is set to 30, but nothing uses it.
 - **Swipe to reply:** not built. Replies work from a button.
 - **New material alerts:** students are not told when a material is published for their course.
