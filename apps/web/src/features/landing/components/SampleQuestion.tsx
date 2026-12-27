@@ -34,7 +34,7 @@ const QUESTIONS = [
   }
 ];
 
-const CONFETTI = ['var(--color-wine)', 'var(--color-honey)', 'var(--color-wineMuted)'];
+const CONFETTI = ['var(--color-wine)', 'var(--color-oatDeep)', 'var(--color-wineMuted)'];
 
 /** Working questions so visitors can feel Study Mode before signing up. Nothing is stored. */
 export function SampleQuestion() {

@@ -48,12 +48,12 @@ export function FlipStopwatch() {
                 {part.value}
               </span>
             </div>
-            <p className="mt-2 text-center text-sm text-body/75">{part.label}</p>
+            <p className="mt-2 text-center text-sm text-slateWarm">{part.label}</p>
           </div>
         ))}
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => setRunning((r) => !r)} className="btn btn-light">
+        <button type="button" onClick={() => setRunning((r) => !r)} className="btn btn-primary">
           {running ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
           {running ? 'Pause' : elapsedMs > 0 ? 'Resume' : 'Start studying'}
         </button>
@@ -65,13 +65,13 @@ export function FlipStopwatch() {
               elapsedRef.current = 0;
               setElapsedMs(0);
             }}
-            className="btn text-body hover:bg-white/10"
+            className="btn btn-quiet"
           >
             <RotateCcw size={18} aria-hidden="true" />
             Reset
           </button>
         ) : null}
-        <p className="text-sm text-body/75">This one is just for trying. Sign in to save your sessions.</p>
+        <p className="text-sm text-slateWarm">This one is just for trying. Sign in to save your sessions.</p>
       </div>
     </div>
   );

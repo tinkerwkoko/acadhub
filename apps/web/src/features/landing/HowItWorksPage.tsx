@@ -63,7 +63,7 @@ export function HowItWorksPage() {
             <li key={tier.name} className="flex flex-col">
               <div aria-hidden="true" className="h-40 sm:h-56 flex items-end">
                 <div
-                  className={`w-full rounded-t-2xl ${['bg-white', 'bg-wineMuted', 'bg-wine', 'bg-honey'][i]}`}
+                  className={`w-full rounded-t-2xl ${['bg-white', 'bg-wineMuted', 'bg-wine', 'bg-oxblood'][i]}`}
                   style={{ height: tier.height }}
                 />
               </div>

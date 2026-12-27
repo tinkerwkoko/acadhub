@@ -28,9 +28,7 @@ export function PageIntro({ title, lead, children, buddies = [] }: PageIntroProp
         {/* The next section overlaps this one by 48px, so the characters stand on its edge. */}
         <div aria-hidden="true" className="flex items-end justify-center lg:justify-end pb-[42px]">
           {buddies.map(([kind, mood], i) => (
-            <span key={kind} className="drop-in -mx-1" style={{ animationDelay: `${200 + i * 130}ms` }}>
-              <Buddy kind={kind} mood={mood} className={`block ${i === 1 ? 'w-36 lg:w-52' : 'w-24 lg:w-36'} aspect-square`} />
-            </span>
+            <Buddy key={kind} kind={kind} mood={mood} className={`-mx-1 ${i === 1 ? 'w-36 lg:w-52' : 'w-24 lg:w-36'} aspect-square`} />
           ))}
         </div>
       </div>

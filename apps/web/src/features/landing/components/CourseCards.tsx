@@ -4,8 +4,6 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { CourseItem } from '../../../lib/seedData';
 import { pageWindow } from './pagination';
 
-const COLORS = ['bg-wine text-body', 'bg-honeySoft', 'bg-wineSoft'];
-
 /** Course cards, one page at a time, so the list stays tidy however many courses there are. */
 export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPage: number }) {
   const [page, setPage] = useState(1);
@@ -29,20 +27,27 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
       <ul key={`${listKey}-${current}`} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
         {shown.map((c, i) => (
           <li key={c.slug} className="pop-in" style={{ animationDelay: `${i * 60}ms` }}>
-            <Link to={`/app/courses/${c.slug}`} className="tilt-card row-link flex h-full flex-col rounded-[28px] bg-white p-3 shadow-[var(--shadow-card)]">
-              <span className={`flex min-h-40 flex-col justify-between gap-6 rounded-[20px] p-5 ${COLORS[(start + i) % COLORS.length]}`}>
+            <Link to={`/app/courses/${c.slug}`} className="row-link card-float card-float-hover flex h-full flex-col p-5">
+              <span className={`flex min-h-40 flex-col justify-between gap-6 rounded-xl p-5 ${(start + i) % 3 === 1 ? 'bg-wineSoft' : 'bg-oat'}`}>
                 <span className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-base font-bold">{c.code}</span>
-                  <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-ink">{c.level}</span>
+                  <span className="font-mono text-sm font-bold text-wine">{c.code}</span>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{c.level}</span>
                 </span>
-                <span className="t-subheading">{c.title}</span>
+                <span className="font-serif text-xl font-semibold leading-snug">{c.title}</span>
               </span>
-              <span className="flex items-center justify-between gap-3 px-3 pt-4 pb-2 text-sm">
-                <span className="text-slateWarm">
-                  {c.units} units · {c.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-wine">
-                  Open <ArrowRight size={16} aria-hidden="true" />
+              <span className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-slateWarm">
+                <span>Past papers</span>
+                <span aria-hidden="true">•</span>
+                <span>Topic sets</span>
+                <span aria-hidden="true">•</span>
+                <span>{c.units} units</span>
+              </span>
+              <span className="mt-auto pt-5">
+                <span className="flex items-center justify-between gap-3 border-t border-divider pt-4 text-sm">
+                  <span className="text-slateWarm">{c.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}</span>
+                  <span className="inline-flex items-center gap-1 font-bold text-wine">
+                    Open <ArrowRight size={16} aria-hidden="true" />
+                  </span>
                 </span>
               </span>
             </Link>
@@ -50,7 +55,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
         ))}
         {/* Hold the height on a short last page so the buttons below do not jump. */}
         {current > 1 && shown.length < Math.min(perPage, 3)
-          ? <li aria-hidden="true" className="hidden lg:block min-h-[232px]" />
+          ? <li aria-hidden="true" className="hidden lg:block min-h-[290px]" />
           : null}
       </ul>
       {pages > 1 ? (

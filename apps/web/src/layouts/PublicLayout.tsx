@@ -40,46 +40,28 @@ const FOOTER_SECTIONS = [
   }
 ] as const;
 
-/** Pages that open on the oat colour. The header has no background of its own, so it shares theirs. */
-const OAT_TOP = new Set(['/', ...PUBLIC_NAV.map((item) => item.to)]);
-
 export function PublicLayout() {
   const { isAuthenticated } = useSession();
   const { pathname } = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [scrolled, setScrolled] = useState(false);
-
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-
-  useEffect(() => {
-    const update = () => setScrolled(window.scrollY > 16);
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  }, []);
 
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
 
   return (
-    <div className={`site min-h-screen flex flex-col bg-body text-ink overflow-x-clip ${OAT_TOP.has(pathname) ? 'site-oat' : ''}`}>
-      {/* Part of the page at the top, a floating bar once the page moves under it. */}
-      <header className="sticky top-0 z-40 w-full py-2 lg:py-3 pointer-events-none">
-        <div className="page">
-        <div
-          className={`pointer-events-auto -mx-2 px-2 sm:-mx-4 sm:px-4 py-1.5 lg:py-2 rounded-full flex items-center justify-between gap-2 sm:gap-4 transition-[background-color,box-shadow] duration-240 ${
-            scrolled ? 'bg-body shadow-[var(--shadow-card-hover)]' : ''
-          }`}
-        >
+    <div className="site min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
+      <header className="sticky top-0 z-40 w-full bg-body border-b border-divider shadow-[0_2px_14px_-4px_rgba(29,25,23,0.05)]">
+        <div className="page py-3 lg:py-4 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="lg:hidden min-h-11 min-w-11 inline-flex items-center justify-center rounded-full bg-ink/5 hover:bg-ink/10 text-ink transition-colors cursor-pointer shrink-0"
+              className="lg:hidden min-h-11 min-w-11 inline-flex items-center justify-center rounded-full bg-oat hover:bg-divider text-ink transition-colors cursor-pointer shrink-0"
             >
               <Menu size={19} aria-hidden="true" />
             </button>
@@ -87,7 +69,7 @@ export function PublicLayout() {
           </div>
 
           <nav
-            className="hidden lg:flex items-center gap-1 xl:gap-2 text-base font-semibold"
+            className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium"
             aria-label="Public site pages"
           >
             {PUBLIC_NAV.map((item) => (
@@ -96,8 +78,8 @@ export function PublicLayout() {
                 to={item.to}
                 className={({ isActive }) =>
                   isActive
-                    ? 'rounded-full bg-wineSoft px-3 py-2 text-wineSoftInk whitespace-nowrap'
-                    : 'rounded-full px-3 py-2 text-slateWarm hover:bg-ink/5 hover:text-ink transition-colors whitespace-nowrap'
+                    ? 'py-2 font-bold text-wine whitespace-nowrap'
+                    : 'py-2 text-slateWarm hover:text-ink transition-colors whitespace-nowrap'
                 }
               >
                 {item.label}
@@ -132,7 +114,6 @@ export function PublicLayout() {
               </>
             )}
           </div>
-        </div>
         </div>
       </header>
 
@@ -196,29 +177,29 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="slab !pb-8 bg-wine text-body on-dark">
+      <footer className="bg-oatDeep pt-12 lg:pt-16 pb-8">
         <div className="page">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-10 lg:pb-14">
             <p className="t-title max-w-[16ch]">Exam week is coming. Be ready.</p>
-            <Link to={isAuthenticated ? '/app' : '/auth/signup'} className="btn btn-honey self-start sm:self-auto shrink-0">
+            <Link to={isAuthenticated ? '/app' : '/auth/signup'} className="btn btn-primary self-start sm:self-auto shrink-0">
               {isAuthenticated ? 'Go to Dashboard' : 'Get started free'}
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
-          <div className="flex flex-col lg:flex-row justify-between gap-8 border-t border-white/20 pt-8">
+          <div className="flex flex-col lg:flex-row justify-between gap-8 border-t border-ink/10 pt-8">
             <div>
-              <BrandLink size="sm" onDark />
-              <p className="mt-3 text-sm text-body/85">Built for university students.</p>
-              <p className="mt-1 text-sm text-body/85">&copy; {new Date().getFullYear()} AcadHub</p>
+              <BrandLink size="sm" />
+              <p className="mt-3 text-sm text-slateWarm">Built for university students.</p>
+              <p className="mt-1 text-sm text-slateWarm">&copy; {new Date().getFullYear()} AcadHub</p>
             </div>
             <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
               {FOOTER_SECTIONS.map((section) => (
                 <div key={section.heading} className="first:row-span-2">
                   <h2 className="text-sm font-bold">{section.heading}</h2>
-                  <ul className="mt-1 text-sm text-body/85">
+                  <ul className="mt-1 text-sm text-slateWarm">
                     {section.links.map((item) => (
                       <li key={item.to}>
-                        <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-honey transition-colors">
+                        <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-ink transition-colors">
                           {item.label}
                         </Link>
                       </li>

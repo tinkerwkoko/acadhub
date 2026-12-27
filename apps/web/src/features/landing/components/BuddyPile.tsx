@@ -15,6 +15,9 @@ const CAST: { kind: BuddyKind; mood: BuddyMood; size: number; says: string[] }[]
   { kind: 'clock', mood: 'happy', size: 0.8, says: ['You have time.', 'Tick tock.'] }
 ];
 
+/** They only drop in once per visit. Coming back to the page finds them already settled. */
+let dropped = false;
+
 /** Study characters that drop in, pile up, and can be dragged, thrown and poked. Purely for fun. */
 export function BuddyPile() {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -97,12 +100,13 @@ export function BuddyPile() {
         const node = nodes.current[i];
         if (node) node.style.width = node.style.height = `${b.r * 2}px`;
       });
-      if (still) {
+      if (still || (first && dropped)) {
         for (let i = 0; i < 900; i++) stepBalls(balls.current, w, h);
         paint();
       } else {
         wake.current();
       }
+      dropped = true;
     };
 
     const resize = new ResizeObserver(layout);
@@ -204,40 +208,26 @@ export function BuddyPile() {
     node.addEventListener('pointercancel', end);
   };
 
-  const shake = () => {
-    balls.current.forEach((b) => {
-      b.vy = -700 - Math.random() * 700;
-      b.vx = (Math.random() - 0.5) * 1100;
-      b.spin = (Math.random() - 0.5) * 20;
-    });
-    wake.current();
-  };
-
   return (
-    <>
-      <div ref={boxRef} aria-hidden="true" className="absolute inset-0 pointer-events-none">
-        {CAST.slice(0, count).map((c, i) => (
-          <div
-            key={i}
-            ref={(node) => {
-              nodes.current[i] = node;
-            }}
-            onPointerDown={(e) => startDrag(i, e)}
-            className="buddy-drag absolute left-0 top-0 pointer-events-auto"
-          >
-            <Buddy kind={c.kind} mood={speech?.who === i ? 'happy' : c.mood} className="w-full h-full" />
-          </div>
-        ))}
-        <p
-          ref={bubbleRef}
-          className={`absolute left-0 top-0 z-10 whitespace-nowrap rounded-full bg-ink px-4 py-2 text-sm font-semibold text-body transition-opacity ${speech ? 'opacity-100' : 'opacity-0'}`}
+    <div ref={boxRef} aria-hidden="true" className="absolute inset-0 pointer-events-none">
+      {CAST.slice(0, count).map((c, i) => (
+        <div
+          key={i}
+          ref={(node) => {
+            nodes.current[i] = node;
+          }}
+          onPointerDown={(e) => startDrag(i, e)}
+          className="buddy-drag absolute left-0 top-0 pointer-events-auto"
         >
-          {speech?.text}
-        </p>
-      </div>
-      <button type="button" onClick={shake} className="btn btn-sm btn-quiet absolute right-4 top-4 z-10 hidden sm:inline-flex">
-        Shake the table
-      </button>
-    </>
+          <Buddy kind={c.kind} mood={speech?.who === i ? 'happy' : c.mood} className="w-full h-full" />
+        </div>
+      ))}
+      <p
+        ref={bubbleRef}
+        className={`absolute left-0 top-0 z-10 whitespace-nowrap rounded-full bg-ink px-4 py-2 text-sm font-semibold text-body transition-opacity ${speech ? 'opacity-100' : 'opacity-0'}`}
+      >
+        {speech?.text}
+      </p>
+    </div>
   );
 }

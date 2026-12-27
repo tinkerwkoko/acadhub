@@ -125,10 +125,8 @@
   --color-stoneWarm: #6B625B;
   --color-divider: #EAE3D3;
 
-  /* The one accent that joins the wine: warm honey, a lighter step for small text on wine, and a pale tint for fills. */
-  --color-honey: #E9B44C;
-  --color-honeyLight: #F3CB74;
-  --color-honeySoft: #F8E9C8;
+  /* One step deeper than oat, for the footer. */
+  --color-oatDeep: #E9DFC6;
 }
 
 :root {
@@ -334,29 +332,7 @@ button:not(:disabled):active,
   /* Full-width website section. Only the first one after the hero, .slab-lift, has the rounded top. */
   .slab { padding-block: 72px; }
   .slab-lift { position: relative; margin-top: -48px; border-radius: 40px 40px 0 0; }
-  @media (min-width: 1024px) { .slab { padding-block: 112px; } .slab-lift { border-radius: 48px 48px 0 0; } }
-  /* The top of the page, behind the header, continues the hero. */
-  .site-oat { background-image: linear-gradient(var(--color-oat) 160px, transparent 160px); }
-
-  /* The hero owns the first screen: the next section only shows its rounded edge. 76px is the header. */
-  .home-hero { display: flex; flex-direction: column; justify-content: center; min-height: calc(min(100svh, 1240px) - 76px); }
-
-  /* How is your semester going: the pane holds still while the track scrolls past, one stage per 70% of a screen. */
-  .semester-pane { padding-block: 40px 24px; }
-  .semester-title { font-family: "Fraunces Soft", var(--font-serif); font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-size: clamp(2.25rem, min(1rem + 5vw, 11svh), 5.5rem); }
-  .semester-disc { display: grid; place-items: center; aspect-ratio: 1; border-radius: 9999px; background: var(--color-oat); width: min(56vw, 26svh); }
-  @media (max-width: 767px) and (max-height: 740px) { .semester-disc { width: 104px; } .semester-hint { display: none; } .semester-pane .t-heading { font-size: 1.5rem; } }
-  @media (min-width: 768px) { .semester-disc { width: clamp(220px, min(34vw, 50svh), 440px); } }
-  .semester-stage { transition: opacity 320ms var(--ease-standard), transform 480ms var(--ease-enter), visibility 480ms; }
-  .semester-stage[data-place="past"] { opacity: 0; visibility: hidden; transform: translateY(-48px); }
-  .semester-stage[data-place="next"] { opacity: 0; visibility: hidden; transform: translateY(48px); }
-  @media (min-height: 600px) and (max-height: 1800px) {
-    /* Keep in step with PINS in SemesterSlider.tsx. */
-    .semester-track { height: 310svh; }
-    .semester-pane { position: sticky; top: 0; height: 100svh; padding-block: 88px 20px; }
-  }
-  @media (min-height: 600px) and (max-height: 1800px) and (min-width: 1024px) { .semester-pane { padding-block: 112px 32px; } }
-
+  @media (min-width: 1024px) { .slab { padding-block: 96px; } .slab-lift { border-radius: 48px 48px 0 0; } }
   /* ----------------------------------------------------------- Buttons */
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -373,8 +349,6 @@ button:not(:disabled):active,
   .btn-light { background: var(--color-body); color: var(--color-oxblood); }
   .btn-light:hover { background: var(--color-oat); }
 
-  .btn-honey { background: var(--color-honey); color: var(--color-ink); }
-  .btn-honey:hover { background: #F0C368; }
   .site .btn:hover:not(:disabled) { transform: rotate(-1.5deg) scale(1.03); }
   .site .btn:active { transform: scale(0.96); }
 
@@ -387,9 +361,6 @@ button:not(:disabled):active,
   .pager[aria-current="page"] { background: var(--color-wine); color: #fff; }
   .pager:disabled { opacity: 0.4; cursor: default; }
 
-  .tilt-card { transition: transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-standard); }
-  li:nth-child(odd) > .tilt-card:hover { transform: translateY(-6px) rotate(-1.5deg); box-shadow: var(--shadow-card-hover); }
-  li:nth-child(even) > .tilt-card:hover { transform: translateY(-6px) rotate(1.5deg); box-shadow: var(--shadow-card-hover); }
   .sticky-note { border-radius: 6px 6px 28px 6px; box-shadow: 0 14px 24px -12px rgba(29, 25, 23, 0.3); transition: rotate 300ms var(--ease-spring), scale 300ms var(--ease-spring); }
   .sticky-note:hover { rotate: 0deg; scale: 1.03; }
 
@@ -427,16 +398,19 @@ button:not(:disabled):active,
 .reveal-stagger > :nth-child(n + 5) { transition-delay: 360ms; }
 @media print, (prefers-reduced-motion: reduce) { .reveal-rise, .reveal-stagger > * { opacity: 1; transform: none; } }
 
+@keyframes drawLine { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes seatIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.is-visible .draw-line { animation: drawLine 1000ms var(--ease-standard) both; transform-origin: left; }
+.is-visible .seat { animation: seatIn 400ms var(--ease-enter) both; }
+
 /* Study characters */
 @keyframes popIn { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: none; } }
-@keyframes dropIn { 0% { opacity: 0; transform: translateY(-160px) rotate(-14deg); } 60% { opacity: 1; transform: translateY(0) scale(1.08, 0.88); } 80% { transform: translateY(-14px) rotate(3deg); } 100% { opacity: 1; transform: none; } }
 @keyframes wobble { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg) translateY(-6px); } }
 @keyframes hop { 0%, 100% { transform: none; } 20% { transform: scale(1.1, 0.86); } 50% { transform: translateY(-26px) rotate(8deg) scale(0.96, 1.06); } 80% { transform: scale(1.06, 0.92); } }
 @keyframes shiver { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-7px) rotate(-6deg); } 40%, 80% { transform: translateX(7px) rotate(6deg); } }
 @keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.08); } }
 @keyframes confetti { from { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } to { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 260px)) rotate(calc(var(--turn) * 3)); } }
 .pop-in { animation: popIn 420ms var(--ease-spring) both; }
-.drop-in { animation: dropIn 760ms var(--ease-standard) both; }
 .wobble { animation: wobble 3.6s ease-in-out infinite; transform-origin: 50% 90%; }
 .hop { animation: hop 620ms var(--ease-standard) 2; transform-origin: 50% 100%; }
 .shiver { animation: shiver 440ms linear; }
@@ -447,15 +421,6 @@ button:not(:disabled):active,
 .buddy-drag { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; border-radius: 9999px; }
 .buddy-drag:active { cursor: grabbing; }
 
-.fun-range { appearance: none; height: 44px; background: transparent; cursor: grab; }
-.fun-range:active { cursor: grabbing; }
-.fun-range:focus-visible { outline: none; }
-.fun-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--color-honey); outline-offset: 3px; }
-.fun-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--color-honey); outline-offset: 3px; }
-.fun-range::-webkit-slider-runnable-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-honey) var(--fill), rgba(252, 249, 239, 0.22) var(--fill)); }
-.fun-range::-moz-range-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-honey) var(--fill), rgba(252, 249, 239, 0.22) var(--fill)); }
-.fun-range::-webkit-slider-thumb { appearance: none; width: 40px; height: 40px; margin-top: -13px; border-radius: 9999px; border: 10px solid var(--color-body); background: var(--color-honey); }
-.fun-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 9999px; border: 10px solid var(--color-body); background: var(--color-honey); }
 
 .flip-digit { animation: flipDown 240ms var(--ease-enter); transform-origin: top; }
 

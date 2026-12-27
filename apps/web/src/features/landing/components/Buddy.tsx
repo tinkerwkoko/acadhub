@@ -1,15 +1,15 @@
 export type BuddyKind = 'bag' | 'book' | 'puff' | 'clock' | 'calc' | 'paper' | 'jollof' | 'mug' | 'eraser';
 export type BuddyMood = 'happy' | 'smug' | 'shock' | 'worried' | 'sleepy';
 
-// Brand colours, plus the honey accent and the browns of the food itself.
+// Brand colours only: wine and its tints, ivory, and three steps of oat.
 const INK = '#1D1917';
 const CREAM = '#FCF9EF';
 const OAT = '#EFE4CB';
 const WINE = '#8E2D3E';
 const OXBLOOD = '#5A1020';
 const ROSE = '#DFBAC1';
-const HONEY = '#E9B44C';
-const CRUST = '#C98A3C';
+const SAND = '#DCCBA6';
+const CRUST = '#BFA97E';
 
 const MOUTHS: Record<BuddyMood, React.ReactNode> = {
   happy: <path d="M-6 5Q0 13 6 5" />,
@@ -57,7 +57,7 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
         <rect x="32" y="-2" width="14" height="38" rx="7" fill={OXBLOOD} />
         <path d="M-38 -8a28 28 0 0 1 28 -28h20a28 28 0 0 1 28 28v40a14 14 0 0 1 -14 14h-48a14 14 0 0 1 -14 -14z" fill={WINE} />
         <path d="M-24 -18h48" stroke={ROSE} strokeWidth="3.5" strokeLinecap="round" />
-        <path d="M18 -18v7" stroke={HONEY} strokeWidth="5" strokeLinecap="round" />
+        <path d="M18 -18v7" stroke={SAND} strokeWidth="5" strokeLinecap="round" />
         <rect x="-29" y="-6" width="58" height="43" rx="13" fill={CREAM} />
       </>
     ),
@@ -70,7 +70,7 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
         <rect x="-32" y="32" width="70" height="9" rx="4" fill={CREAM} />
         <rect x="-38" y="-44" width="74" height="78" rx="12" fill={WINE} />
         <rect x="-29" y="-24" width="56" height="42" rx="12" fill={CREAM} />
-        <path d="M15 -44h10v18l-5 -5l-5 5z" fill={HONEY} />
+        <path d="M15 -44h10v18l-5 -5l-5 5z" fill={SAND} />
       </>
     ),
     faceY: -4
@@ -79,7 +79,7 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
     art: (
       <>
         <path d="M-45 4C-47 -24 -26 -45 2 -45C30 -44 46 -24 45 2C44 30 25 45 -2 45C-28 44 -43 28 -45 4Z" fill={CRUST} />
-        <path d="M-41 1C-42 -23 -24 -41 1 -41C26 -40 40 -23 40 -1C39 24 22 37 -2 37C-26 36 -39 22 -41 1Z" fill="#E3AC62" />
+        <path d="M-41 1C-42 -23 -24 -41 1 -41C26 -40 40 -23 40 -1C39 24 22 37 -2 37C-26 36 -39 22 -41 1Z" fill={SAND} />
         <g fill="#fff" opacity="0.75">
           <circle cx="-15" cy="-29" r="2" />
           <circle cx="-4" cy="-34" r="1.6" />
@@ -94,12 +94,12 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
   clock: {
     art: (
       <>
-        <circle cx="-26" cy="-34" r="13" fill={HONEY} />
-        <circle cx="26" cy="-34" r="13" fill={HONEY} />
-        <path d="M-24 34L-32 46M24 34L32 46" stroke={HONEY} strokeWidth="9" strokeLinecap="round" />
+        <circle cx="-26" cy="-34" r="13" fill={SAND} />
+        <circle cx="26" cy="-34" r="13" fill={SAND} />
+        <path d="M-24 34L-32 46M24 34L32 46" stroke={SAND} strokeWidth="9" strokeLinecap="round" />
         <circle r="41" fill={WINE} />
         <circle r="32" fill={CREAM} />
-        <g stroke={HONEY} strokeWidth="3.5" strokeLinecap="round">
+        <g stroke={SAND} strokeWidth="3.5" strokeLinecap="round">
           <path d="M0 -28v4M0 28v-3M-28 0h2M28 0h-2" />
         </g>
       </>
@@ -117,7 +117,7 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
           <rect x="-27" y="30" width="14" height="10" rx="4" />
           <rect x="-7" y="30" width="14" height="10" rx="4" />
         </g>
-        <rect x="13" y="16" width="14" height="24" rx="5" fill={HONEY} />
+        <rect x="13" y="16" width="14" height="24" rx="5" fill={SAND} />
       </>
     ),
     faceY: -16
@@ -136,8 +136,8 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
   jollof: {
     art: (
       <>
-        <path d="M-40 -2Q-34 -40 0 -40Q34 -40 40 -2Z" fill="#C4552D" />
-        <g fill={HONEY}>
+        <path d="M-40 -2Q-34 -40 0 -40Q34 -40 40 -2Z" fill={SAND} />
+        <g fill={WINE}>
           <ellipse cx="-20" cy="-18" rx="5" ry="2.5" transform="rotate(-24 -20 -18)" />
           <ellipse cx="4" cy="-30" rx="5" ry="2.5" transform="rotate(12 4 -30)" />
           <ellipse cx="22" cy="-15" rx="5" ry="2.5" transform="rotate(34 22 -15)" />
@@ -153,9 +153,9 @@ const BODIES: Record<BuddyKind, { art: React.ReactNode; faceY?: number; faceScal
     art: (
       <>
         <path d="M30 -14h6a14 14 0 0 1 0 32h-8" stroke={CRUST} strokeWidth="9" fill="none" />
-        <rect x="-40" y="-32" width="72" height="74" rx="16" fill={HONEY} />
-        <ellipse cx="-4" cy="-31" rx="36" ry="9" fill="#F7E6BF" />
-        <ellipse cx="-4" cy="-30" rx="29" ry="6" fill="#5B3420" />
+        <rect x="-40" y="-32" width="72" height="74" rx="16" fill={SAND} />
+        <ellipse cx="-4" cy="-31" rx="36" ry="9" fill={CREAM} />
+        <ellipse cx="-4" cy="-30" rx="29" ry="6" fill={OXBLOOD} />
       </>
     ),
     faceY: 7

@@ -47,7 +47,7 @@ Fraunces for headings, Plus Jakarta Sans for everything else. Website headlines 
 
 ## Colour
 
-Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for the one main action and links, `wineSoft` for highlights, `oxblood` for a single dark section. Secondary text is `slateWarm`, then `stoneWarm`. Every text pair above meets WCAG AA. The `emerald` steps are retuned for success states.
+Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for the one main action and links, `wineSoft` for highlights. Secondary text is `slateWarm`, then `stoneWarm`. Every text pair above meets WCAG AA. The `emerald` steps are retuned for success states.
 
 ## Shape
 
@@ -55,7 +55,7 @@ Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for th
 
 ## Buttons
 
-`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark), plus `.btn-honey` on the website, on wine only. 48px tall, or 44px with `.btn-sm`. One primary button per view.
+`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark). 48px tall, or 44px with `.btn-sm`. One primary button per view.
 
 Inside the app, dense secondary controls (filters, chips, row actions) are still 32 to 40px tall. Give new ones 44px, and raise the old ones as each screen is next worked on.
 
@@ -67,19 +67,18 @@ Inside the app, dense secondary controls (filters, chips, row actions) are still
 | Drawer, toggle, accordion | 240ms | `--ease-standard` / `--ease-enter` |
 | Entrance | 400 to 600ms | `--ease-enter` |
 | Scroll reveal, once per block | 700ms, 90ms apart | `--ease-enter` |
-| Playful pop, tilt, sticky notes (website) | 240 to 420ms | `--ease-spring` |
+| Playful pop, sticky notes (website) | 240 to 420ms | `--ease-spring` |
 
 Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a list. Never on the first screen. `prefers-reduced-motion` turns all of it off.
 
 ## The website
 
-- **Colour:** ivory, oat and wine carry every page, with `oxblood` for one dark section. `honey` is the only extra colour: a button on wine, a highlight, a few details. Use `honeyLight` for text on wine and `honeySoft` for pale fills. Do not add another hue. The green `emerald` steps are for a right answer only.
-- **Header:** it has no background of its own at the top, so it sits on the hero. Once the page scrolls it becomes a floating ivory bar.
-- **Home hero:** fills the first screen, so the next section only shows its rounded edge.
+- **Colour:** ivory, white and oat carry every page. `wine` is for buttons, links, the logo and small highlights, never a full-width background. `oatDeep` is the footer. Do not add another hue. The green `emerald` steps are for a right answer only.
+- **Header:** a solid ivory bar with a hairline under it, the same on every page.
+- **Section height:** sections are as tall as their content. Nothing fills or pins the window.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top the characters stand on.
 - **Characters:** `Buddy` draws nine study characters in brand colours with five moods. The face is small and close-set and always sits on a light area. They react to what the visitor does; use them to show a feeling, not to fill a gap.
-- **Semester section:** `SemesterSlider` pins and moves one stage per scroll. A mouse or trackpad gesture is one step; touch, keyboard and the line follow the scroll position. Visitors who ask for reduced motion keep ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning. Pin at most one section per page.
-- **Play:** `BuddyPile` is decoration, so it is hidden from screen readers and stops using the processor once everything has settled. A sideways drag grabs a character; an up or down swipe scrolls the page.
+- **Play:** `BuddyPile` appears on the home page only, drops in once per visit, and is hidden from screen readers. A sideways drag grabs a character; an up or down swipe scrolls the page. On other pages the characters stand still.
 - **Courses:** `CourseCards` shows one page at a time and shortens the page list as the catalogue grows.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 

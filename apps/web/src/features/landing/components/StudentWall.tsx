@@ -4,7 +4,7 @@ import { TESTIMONIALS } from '../testimonials';
 import { Buddy } from './Buddy';
 
 const NOTES = [
-  { start: 'The course that nearly finished me was', color: 'bg-honeySoft', turn: '-rotate-3' },
+  { start: 'The course that nearly finished me was', color: 'bg-body', turn: '-rotate-3' },
   { start: 'My pod carried me through', color: 'bg-white', turn: 'rotate-2' },
   { start: 'At 1am I finally understood', color: 'bg-wineSoft', turn: '-rotate-1' }
 ];
