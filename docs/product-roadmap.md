@@ -227,7 +227,6 @@ Recheck each item in current code before fixing; do not spin up separate micro-P
 | Unsaved onboarding level-toggle (`300L -> 500L -> 300L`) clears local draft `selectedCourseIds` | `OnboardingPage.tsx` | Module 1 |
 | Dashboard Course Pod count reads local `threads` (`0 Course Pods`) instead of live pods | `DashboardPage.tsx` | Module 1 or Module 4 |
 | Course timer creation uses free-text code/title instead of enrolled-course selector | `StudyTimerPage.tsx` | Module 2 |
-| Simulated voice-note recorder creates fake messages without real audio storage | `MessagesPage.tsx` | Module 4 (disable until R2 voice notes land) |
 | Archived solo pods remain mixed into `My Pods` without Active/Archived filter | `PodsPartnersPage.tsx` | Module 4 |
 | `autoRenew` toggle appears interactive during free pilot without persisting | `SettingsPage.tsx` | Module 7 (or disabled during pilot) |
 
