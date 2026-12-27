@@ -10,10 +10,10 @@ import { CoursePicker } from './components/CoursePicker';
 import { MaterialsShelf } from './components/MaterialsShelf';
 import { PaperFan } from './components/Papers';
 import { PodTable } from './components/PodTable';
-import { SampleQuestion } from './components/SampleQuestion';
 import { SemesterSlider } from './components/SemesterSlider';
 import { StudentWall } from './components/StudentWall';
 import { StudyDays } from './components/StudyDays';
+import { TrueFalseDeck } from './components/TrueFalseDeck';
 
 const PLANS = [
   {
@@ -123,17 +123,16 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-oat">
-        <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-20 items-center">
-          <ScrollReveal className="lg:col-span-5">
-            <h2 className="t-title">Go on, test yourself</h2>
-            <p className="t-lead mt-4 max-w-[46ch]">
-              Past questions sorted by course and topic, plus quizzes made from your own course materials. Save them in the app and
-              keep going when your data finishes.
+      <section className="slab overflow-clip bg-oat">
+        <div className="page">
+          <ScrollReveal className="mx-auto max-w-2xl text-center">
+            <h2 className="t-title">True or false? Quick.</h2>
+            <p className="t-lead mx-auto mt-4">
+              Five cards to warm you up. In the app, the quizzes come from your own course materials.
             </p>
           </ScrollReveal>
-          <ScrollReveal delayMs={120} className="lg:col-span-6 lg:col-start-7">
-            <SampleQuestion />
+          <ScrollReveal delayMs={120} className="mt-10 lg:mt-12">
+            <TrueFalseDeck />
           </ScrollReveal>
         </div>
       </section>

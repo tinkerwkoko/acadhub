@@ -441,6 +441,35 @@ button:not(:disabled):active,
 @keyframes popIn { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: none; } }
 @keyframes confetti { from { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } to { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 260px)) rotate(calc(var(--turn) * 3)); } }
 .pop-in { animation: popIn 420ms var(--ease-spring) both; }
+/* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
+.deck { display: grid; grid-template: "pile pile" auto "no yes" auto "marks marks" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
+.deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
+.deck-false { grid-area: no; }
+.deck-true { grid-area: yes; }
+.deck-marks { grid-area: marks; display: flex; gap: 8px; }
+.deck-choice {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 64px;
+  border-radius: 24px; font-size: 1.25rem; font-weight: 600; box-shadow: var(--shadow-card);
+  transition: background-color 200ms, color 200ms, opacity 200ms, scale 240ms var(--ease-spring);
+}
+.deck-card { position: absolute; inset: 0; perspective: 1400px; touch-action: pan-y; user-select: none; transition: transform 520ms var(--ease-enter), opacity 420ms; }
+.deck-card:not([inert]) { cursor: grab; }
+.deck-card:active { cursor: grabbing; }
+.deck-flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 560ms var(--ease-standard); }
+.deck-flip[data-flipped="true"] { transform: rotateY(180deg); }
+.deck-face {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 28px;
+  border-radius: 28px; backface-visibility: hidden; box-shadow: 0 14px 32px -14px rgba(68, 2, 15, 0.22);
+}
+.deck-back { transform: rotateY(180deg); align-items: flex-start; }
+@media (min-width: 768px) {
+  .deck { grid-template: "no pile yes" auto "marks marks marks" auto / 1fr 380px 1fr; gap: 40px clamp(16px, 6vw, 88px); }
+  .deck-pile { width: 380px; }
+  .deck-choice { flex-direction: column; width: clamp(104px, 11vw, 136px); aspect-ratio: 1; border-radius: 999px; }
+  .deck-false { justify-self: end; }
+  .deck-true { justify-self: start; }
+}
+
 /* The pen line through "wahala", then the papers sliding up from behind the edge. */
 @keyframes strike { from { clip-path: inset(-50% 100% -50% -5%); } to { clip-path: inset(-50% -5%); } }
 .strike { animation: strike 420ms var(--ease-standard) 700ms both; }
