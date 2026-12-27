@@ -1,9 +1,97 @@
 @import "tailwindcss";
 
+/* Self-hosted so type works offline. The "nigerian" files hold only the naira sign and the Yoruba
+   letters missing from the latin files, so most pages never fetch the larger latin-ext files. */
+@font-face {
+  font-family: "Literata";
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("../assets/fonts/literata-latin-ext.woff2") format("woff2");
+  unicode-range: U+100-130, U+132-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1C4-1DC, U+1E6-1E7, U+1EA-1EB, U+1FC-21B, U+230-233, U+237, U+1E0C-1E0F, U+1E14-1E17, U+1E20-1E25, U+1E36-1E3B, U+1E42-1E49, U+1E5A-1E69, U+1E6C-1E6F, U+1E80-1E85, U+1E8E-1E93, U+1EF2-1EF9, U+20A1-20BD;
+}
+@font-face {
+  font-family: "Literata";
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("../assets/fonts/literata-latin.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1EA0-1EA1, U+1EB8-1EB9, U+1ECC-1ECD, U+2009, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+@font-face {
+  font-family: "Literata";
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("../assets/fonts/literata-nigerian.woff2") format("woff2");
+  unicode-range: U+20A6, U+1E62-1E63, U+143-144;
+}
+@font-face {
+  font-family: "Commissioner";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../assets/fonts/commissioner-latin-ext.woff2") format("woff2");
+  unicode-range: U+100-130, U+132-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1C4-1DC, U+1E6-1E7, U+1EA-1EB, U+1FC-21B, U+230-233, U+237, U+1E0C-1E0F, U+1E14-1E17, U+1E20-1E25, U+1E36-1E3B, U+1E42-1E49, U+1E5A-1E69, U+1E6C-1E6F, U+1E80-1E85, U+1E8E-1E93, U+1EF2-1EF9, U+20A1-20BD;
+}
+@font-face {
+  font-family: "Commissioner";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../assets/fonts/commissioner-latin.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1EA0-1EA1, U+1EB8-1EB9, U+1ECC-1ECD, U+2009, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+@font-face {
+  font-family: "Commissioner";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../assets/fonts/commissioner-nigerian.woff2") format("woff2");
+  unicode-range: U+20A6, U+1E62-1E63, U+143-144;
+}
+@font-face {
+  font-family: "Roboto";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/roboto-latin-500.woff2") format("woff2");
+  unicode-range: U+0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1EA0-1EA1, U+1EB8-1EB9, U+1ECC-1ECD, U+2009, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-serif: "Fraunces", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Commissioner", system-ui, -apple-system, sans-serif;
+  --font-serif: "Literata", Georgia, serif;
+  /* Course codes, scores and clocks: the text face with fixed-width figures (see .font-mono). */
+  --font-mono: "Commissioner", system-ui, sans-serif;
+  --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale. Nothing renders below 12px. Line heights sit on the 4px grid. */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+
+  /* Success, tuned to sit on ivory. */
+  --color-emerald-50: #EFF3E8;
+  --color-emerald-100: #E2EAD8;
+  --color-emerald-200: #C9D7BB;
+  --color-emerald-300: #AFC29E;
+  --color-emerald-600: #4A6B3C;
+  --color-emerald-700: #3F5C33;
+  --color-emerald-800: #344D2A;
+  --color-emerald-900: #2B4023;
+  --color-emerald-950: #1D2C17;
+
+  /* Radius: 8 controls, 12 inputs and rows, 16 surfaces, full for pills. */
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  /* Motion: quick for feedback, standard for state, slow for entrances. */
+  --ease-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-enter: cubic-bezier(0, 0, 0.3, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-standard);
 
   /* AcadHub v3.1 Restrained Warm Ivory & Editorial Wine Tokens */
   --color-body: #FCF9EF;
@@ -18,7 +106,7 @@
   --color-wineMuted: #DFBAC1;
   --color-ink: #1D1917;
   --color-slateWarm: #5E5650;
-  --color-stoneWarm: #877E77;
+  --color-stoneWarm: #6B625B;
   --color-divider: #E4DCCB;
 }
 
@@ -43,25 +131,25 @@ body {
 
 .card-float {
   background-color: #FFFFFF;
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow: var(--shadow-card);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 240ms var(--ease-standard), box-shadow 240ms var(--ease-standard);
 }
 
 .card-float-hover:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-card-hover);
 }
 
 .card-soft-wine {
   background-color: #F7E8EB;
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow: 0 4px 18px -4px rgba(142, 45, 62, 0.08);
 }
 
 .card-oxblood {
   background-color: #44020F;
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow: 0 14px 32px -10px rgba(68, 2, 15, 0.28);
 }
 
@@ -161,15 +249,98 @@ body {
 }
 
 @keyframes stepEnter {
-  from { opacity: 0; transform: translateY(12px) scale(0.99); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 .float-slow { animation: floatSlow 6.8s ease-in-out infinite; }
 .float-alt { animation: floatAlt 7.6s ease-in-out infinite; }
-.step-enter { animation: stepEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.step-enter { animation: stepEnter 400ms var(--ease-enter) both; }
 
 @media (prefers-reduced-motion: reduce) {
   .float-slow, .float-alt, .step-enter { animation: none !important; }
   .card-float, .card-float-hover:hover { transition: none !important; transform: none !important; }
+}
+
+/* ---------------------------------------------------------------- Base */
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
+.font-mono { font-variant-numeric: tabular-nums; }
+.font-serif { font-optical-sizing: auto; }
+
+:focus-visible {
+  outline: 2px solid var(--color-wine);
+  outline-offset: 2px;
+}
+.on-dark :focus-visible { outline-color: var(--color-body); }
+
+button:not(:disabled):active,
+.btn:active { transform: scale(0.98); }
+
+@layer components {
+  /* ------------------------------------------------------------ Layout */
+  .page { width: 100%; max-width: 1312px; margin-inline: auto; padding-inline: 16px; }
+  .band { padding-block: 64px; }
+  @media (min-width: 640px) { .page { padding-inline: 32px; } }
+  @media (min-width: 1024px) { .page { padding-inline: 48px; } .band { padding-block: 96px; } }
+
+  /* -------------------------------------------------------------- Type */
+  .t-display, .t-title, .t-heading, .t-subheading { font-family: var(--font-serif); font-weight: 600; color: inherit; }
+  .t-display { font-size: clamp(2.5rem, 1.55rem + 4.05vw, 4.75rem); line-height: 1.04; letter-spacing: -0.028em; }
+  .t-title { font-size: clamp(2.25rem, 1.7rem + 2.3vw, 3.5rem); line-height: 1.08; letter-spacing: -0.024em; }
+  .t-heading { font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); line-height: 1.14; letter-spacing: -0.018em; }
+  .t-subheading { font-size: 1.375rem; line-height: 1.75rem; letter-spacing: -0.01em; }
+  .t-lead { font-size: 1.125rem; line-height: 1.75rem; color: var(--color-slateWarm); max-width: 58ch; }
+  .t-body { font-size: 1rem; line-height: 1.625rem; color: var(--color-slateWarm); max-width: 62ch; }
+
+  /* ----------------------------------------------------------- Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 48px; padding: 12px 24px; border-radius: 9999px;
+    font-size: 1rem; line-height: 1.5rem; font-weight: 600; text-align: center; cursor: pointer;
+    transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard), transform 150ms var(--ease-standard);
+  }
+  .btn-sm { min-height: 44px; padding: 8px 20px; font-size: 0.875rem; line-height: 1.25rem; }
+  .btn-primary { background: var(--color-wine); color: #fff; }
+  .btn-primary:hover { background: var(--color-wineHover); }
+  .btn-quiet { background: transparent; color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+  .btn-quiet:hover { background: var(--color-ink); color: var(--color-body); }
+  .btn-light { background: var(--color-body); color: var(--color-oxblood); }
+  .btn-light:hover { background: var(--color-oat); }
+
+  /* Inline link whose arrow leans forward on hover. */
+  .link-arrow { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; color: var(--color-wine); }
+  .link-arrow svg, .row-link svg { transition: transform 240ms var(--ease-standard); }
+  .link-arrow:hover svg, .row-link:hover svg { transform: translateX(4px); }
+}
+
+/* -------------------------------------------------------------- Motion */
+@keyframes riseIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+@keyframes inkIn { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
+@keyframes drawLine { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes seatIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes flipDown { from { transform: rotateX(-80deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
+
+@keyframes drawerIn { from { transform: translateX(-100%); } to { transform: none; } }
+.drawer-in { animation: drawerIn 240ms var(--ease-enter) both; }
+.rise-in { animation: riseIn 600ms var(--ease-enter) both; }
+/* Wipes line art in from left to right, as if it were being drawn. */
+.ink-in {
+  mask-image: linear-gradient(90deg, #000 50%, transparent 65%);
+  mask-size: 300% 100%;
+  animation: inkIn 1400ms var(--ease-standard) both;
+}
+.is-visible .draw-line { animation: drawLine 1000ms var(--ease-standard) both; transform-origin: left; }
+.is-visible .seat { animation: seatIn 400ms var(--ease-enter) both; }
+.flip-digit { animation: flipDown 240ms var(--ease-enter); transform-origin: top; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
 }

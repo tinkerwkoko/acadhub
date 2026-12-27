@@ -4,62 +4,48 @@ interface ScrollRevealProps {
   children: React.ReactNode;
   className?: string;
   delayMs?: number;
-  direction?: 'up' | 'left' | 'right' | 'none';
+  /** Text is never hidden while it waits: 'rise' only shifts it. 'none' leaves the block in place and only starts the drawing animations inside it. */
+  effect?: 'rise' | 'none';
 }
 
-export function ScrollReveal({
-  children,
-  className = '',
-  delayMs = 0,
-  direction = 'up'
-}: ScrollRevealProps) {
+export function ScrollReveal({ children, className = '', delayMs = 0, effect = 'rise' }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (typeof IntersectionObserver === 'undefined') {
       setVisible(true);
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.unobserve(entry.target);
-          }
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+      { rootMargin: '0px 0px -10% 0px' }
     );
-
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
-  const hiddenTransform =
-    direction === 'up'
-      ? 'translateY(26px)'
-      : direction === 'left'
-      ? 'translateX(-24px)'
-      : direction === 'right'
-      ? 'translateX(24px)'
-      : 'none';
-
+  const hidden = effect === 'rise' && !visible;
   return (
     <div
       ref={ref}
-      className={className}
-      style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translate3d(0, 0, 0)' : hiddenTransform,
-        transition: `opacity 680ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms, transform 680ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms`,
-        willChange: 'opacity, transform'
-      }}
+      className={`${className} ${visible ? 'is-visible' : ''}`.trim()}
+      style={
+        effect === 'rise'
+          ? {
+              transform: hidden ? 'translateY(24px)' : 'none',
+              transition: `transform 600ms var(--ease-enter) ${delayMs}ms`
+            }
+          : undefined
+      }
     >
       {children}
     </div>

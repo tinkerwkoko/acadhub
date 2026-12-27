@@ -83,11 +83,11 @@ export function PodImageThumbnail({
         } ${isMine ? 'bg-white/14 text-white' : 'bg-body border border-divider/70 text-slateWarm'}`}
       >
         <ImageOff size={18} aria-hidden="true" />
-        <p className="text-[11px] font-medium">Unable to load image</p>
+        <p className="text-2xs font-medium">Unable to load image</p>
         <button
           type="button"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold underline cursor-pointer ${
+          className={`inline-flex items-center gap-1 text-2xs font-semibold underline cursor-pointer ${
             isMine ? 'text-white' : 'text-wine'
           }`}
         >
@@ -156,13 +156,13 @@ export function PodImageLightboxModal({ image, onClose }: PodImageLightboxModalP
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[90dvh] rounded-3xl bg-white border border-divider/60 shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[90dvh] rounded-2xl bg-white border border-divider/60 shadow-2xl flex flex-col overflow-hidden">
         <div className="px-4 sm:px-5 py-3 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-bold text-ink truncate">
               {image.attachment.originalFilename}
             </p>
-            <p className="text-[11px] text-stoneWarm">
+            <p className="text-2xs text-stoneWarm">
               {formatBytesReadable(image.attachment.fileSizeBytes)}
               {image.senderName ? ` · Shared by ${image.senderName}` : ''}
             </p>
@@ -177,7 +177,7 @@ export function PodImageLightboxModal({ image, onClose }: PodImageLightboxModalP
               >
                 <ZoomOut size={14} aria-hidden="true" />
               </button>
-              <span className="font-mono text-[11px] px-1">{Math.round(zoom * 100)}%</span>
+              <span className="font-mono text-2xs px-1">{Math.round(zoom * 100)}%</span>
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}

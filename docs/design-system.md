@@ -1,0 +1,75 @@
+# AcadHub web design system
+
+One spec for `apps/web`. Tokens and shared classes live in `apps/web/src/styles/tokens.css`; this page says how to use them. `apps/admin` has its own stylesheet and is not covered yet.
+
+## Where the rules come from
+
+| Rule | Source |
+| --- | --- |
+| Spacing steps, motion curves | IBM Carbon |
+| Small, medium and large spacing roles | Atlassian |
+| 44px touch targets | Microsoft Fluent 2, Apple HIG |
+| Breakpoint thinking, 40 to 60 characters per line | Material 3 |
+| 8px grid unit, fixed gutters | Ant Design |
+| Few typefaces, hierarchy by size, weight and colour | Apple HIG |
+
+## Spacing
+
+One scale, in px: **2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96**.
+
+- 2 to 8: inside a control, or between an icon and its label.
+- 12 to 24: padding inside a surface, and gaps between related items.
+- 32 to 96: between groups and page sections.
+- 6 and 20 are for control padding and list rows only. Do not use them for layout.
+- Do not use the Tailwind steps `2.5`, `3.5`, `4.5`, `7`, `9`, `11` or `14` for padding, margin or gaps.
+
+`.page` sets the content width (1312px) and gutters (16, 32, 48). `.band` sets section padding (64, then 96 from 1024px).
+
+## Type
+
+Literata for headings, Commissioner for everything else. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
+
+| Class | Size | Use |
+| --- | --- | --- |
+| `t-display` | 40 to 76 | Home page headline only |
+| `t-title` | 36 to 56 | Page title, prices |
+| `t-heading` | 28 to 40 | Section heading |
+| `t-subheading` | 22 | Item heading |
+| `t-lead` | 18 | Opening paragraph |
+| `t-body` | 16 | Public page copy |
+| `text-sm` / `text-xs` / `text-2xs` | 14 / 13 / 12 | App interface text |
+
+- Nothing renders below 12px.
+- Sentence case. No tracked capitals and no small label above a heading.
+- `font-mono` means fixed-width figures for course codes, scores and clocks. Real code uses `font-code`.
+
+## Colour
+
+Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for the one main action and links, `wineSoft` for highlights, `oxblood` for a single dark section. Secondary text is `slateWarm`, then `stoneWarm`. Every text pair above meets WCAG AA. The `emerald` steps are retuned for success states.
+
+## Shape
+
+8px small controls, 12px inputs and rows, 16px surfaces, full for buttons and chips. Avoid boxing content that a rule or space can separate.
+
+## Buttons
+
+`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark). 48px tall, or 44px with `.btn-sm`. One primary button per view.
+
+Inside the app, dense secondary controls (filters, chips, row actions) are still 32 to 40px tall. Give new ones 44px, and raise the old ones as each screen is next worked on.
+
+## Motion
+
+| Purpose | Duration | Curve |
+| --- | --- | --- |
+| Hover, press, colour | 150ms | `--ease-standard` |
+| Drawer, toggle, accordion | 240ms | `--ease-standard` / `--ease-enter` |
+| Entrance | 400 to 600ms | `--ease-enter` |
+| Ink drawing, once per page | 1400ms | `--ease-standard` |
+
+Text stays visible before its entrance runs. `prefers-reduced-motion` turns all of it off.
+
+## Checks before merging UI work
+
+1. No horizontal scroll at 390px and 1440px.
+2. Visible focus ring on every control.
+3. No sizes below 12px and no spacing outside the scale.

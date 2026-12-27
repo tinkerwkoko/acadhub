@@ -277,7 +277,7 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <div className="card-float p-8 sm:p-11 space-y-6">
+    <div className="card-float p-8 sm:p-12 space-y-6">
       {step === 1 ? (
         <>
           <div>
@@ -312,7 +312,7 @@ export function ResetPasswordPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+              className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
             >
               {submitting ? 'Sending code...' : 'Send reset code'}
             </button>
@@ -353,7 +353,7 @@ export function ResetPasswordPage() {
               Code expires in {ACADHUB_CONFIG.otpExpiryMinutes} minutes.
             </p>
           </div>
-          <div className="flex items-center justify-center gap-2.5 py-2">
+          <div className="flex items-center justify-center gap-3 py-2">
             {digits.map((d, idx) => (
               <input
                 key={idx}
@@ -412,7 +412,7 @@ export function ResetPasswordPage() {
             type="button"
             disabled={submitting}
             onClick={() => void handleVerifyResetCode()}
-            className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+            className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
           >
             {submitting ? 'Verifying code...' : 'Verify code'}
           </button>
@@ -467,7 +467,7 @@ export function ResetPasswordPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleRetryPostResetSignOut()}
-                className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
               >
                 {submitting ? 'Signing out...' : 'Retry sign out'}
               </button>
@@ -475,7 +475,7 @@ export function ResetPasswordPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
               >
                 {submitting ? 'Updating password...' : 'Update password & Log in'}
               </button>

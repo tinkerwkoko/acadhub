@@ -71,7 +71,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="card-float max-w-md w-full p-6 sm:p-7 space-y-4 step-enter max-h-[90vh] overflow-y-auto"
+        className="card-float max-w-md w-full p-6 sm:p-8 space-y-4 step-enter max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id={titleId} className="font-serif text-xl font-semibold text-ink leading-snug">
@@ -88,7 +88,7 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div id={descId} className="space-y-2.5 text-sm text-slateWarm leading-relaxed">
+        <div id={descId} className="space-y-3 text-sm text-slateWarm leading-relaxed">
           <div>{description}</div>
           {secondaryNote ? (
             <p className="text-xs text-stoneWarm leading-relaxed">{secondaryNote}</p>
@@ -104,13 +104,13 @@ export function ConfirmDialog({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+        <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button
             ref={cancelBtnRef}
             type="button"
             disabled={submitting}
             onClick={onCancel}
-            className="min-h-[40px] px-4 py-2 rounded-full bg-oat hover:bg-divider/80 disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer transition-colors"
+            className="min-h-11 px-4 py-2 rounded-full bg-oat hover:bg-divider/80 disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer transition-colors"
           >
             {cancelLabel}
           </button>
@@ -118,7 +118,7 @@ export function ConfirmDialog({
             type="button"
             disabled={submitting}
             onClick={onConfirm}
-            className={`min-h-[40px] px-5 py-2 rounded-full text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+            className={`min-h-11 px-5 py-2 rounded-full text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
               tone === 'destructive'
                 ? 'bg-wine hover:bg-wineHover'
                 : 'bg-wine hover:bg-wineHover'

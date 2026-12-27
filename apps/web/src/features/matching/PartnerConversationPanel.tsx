@@ -562,7 +562,7 @@ export function PartnerConversationPanel({
             ) : null}
           </div>
         ) : messages.length === 0 && pendingOutbound.length === 0 ? (
-          <div className="py-12 text-center space-y-2.5 max-w-sm mx-auto">
+          <div className="py-12 text-center space-y-3 max-w-sm mx-auto">
             <div className="w-11 h-11 rounded-full bg-oat text-wine inline-flex items-center justify-center mx-auto">
               <MessageSquare size={18} aria-hidden="true" />
             </div>
@@ -581,7 +581,7 @@ export function PartnerConversationPanel({
                   type="button"
                   disabled={loadingOlder}
                   onClick={() => void handleLoadOlder()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
                 >
                   {loadingOlder ? (
                     <Loader2 size={12} className="animate-spin" aria-hidden="true" />
@@ -595,7 +595,7 @@ export function PartnerConversationPanel({
               if (entry.kind === 'day') {
                 return (
                   <div key={entry.key} className="flex items-center justify-center py-1">
-                    <span className="px-3 py-0.5 rounded-full bg-oat/80 text-[11px] font-semibold text-slateWarm">
+                    <span className="px-3 py-0.5 rounded-full bg-oat/80 text-2xs font-semibold text-slateWarm">
                       {entry.label}
                     </span>
                   </div>
@@ -615,7 +615,7 @@ export function PartnerConversationPanel({
                   className={`flex flex-col ${msg.isMine ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[86%] sm:max-w-[75%] rounded-2xl px-3.5 py-2.5 transition-colors ${
+                    className={`max-w-[86%] sm:max-w-[75%] rounded-2xl px-4 py-3 transition-colors ${
                       msg.isMine
                         ? 'bg-wine text-white rounded-br-md'
                         : 'bg-white border border-divider/70 text-ink rounded-bl-md'
@@ -627,7 +627,7 @@ export function PartnerConversationPanel({
                         type="button"
                         disabled={jumpingQuoteId === msg.replyTo.id}
                         onClick={() => void handleJumpToQuotedMessage(msg.replyTo!.id)}
-                        className={`w-full text-left mb-2 px-2.5 py-1.5 rounded-xl border-l-2 text-[11px] cursor-pointer ${
+                        className={`w-full text-left mb-2 px-3 py-1.5 rounded-xl border-l-2 text-2xs cursor-pointer ${
                           msg.isMine
                             ? 'bg-white/15 border-white/60 text-white/95 hover:bg-white/20'
                             : 'bg-oatSoft border-wine text-slateWarm hover:bg-oat'
@@ -655,7 +655,7 @@ export function PartnerConversationPanel({
 
                     {/* Timestamp + Edited indicator */}
                     <div
-                      className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${
+                      className={`mt-1 flex items-center justify-end gap-1.5 text-2xs ${
                         msg.isMine ? 'text-white/75' : 'text-stoneWarm'
                       }`}
                     >
@@ -667,7 +667,7 @@ export function PartnerConversationPanel({
                   {/* Always-accessible inline touch & keyboard actions */}
                   {!msg.isDeleted && !accessRevoked ? (
                     <div
-                      className={`mt-1 flex flex-wrap items-center gap-1 text-[11px] ${
+                      className={`mt-1 flex flex-wrap items-center gap-1 text-2xs ${
                         msg.isMine ? 'justify-end' : 'justify-start'
                       }`}
                     >
@@ -724,9 +724,9 @@ export function PartnerConversationPanel({
             {/* Optimistic outbound / failed retry cards */}
             {pendingOutbound.map((item) => (
               <div key={item.clientMutationId} className="flex flex-col items-end">
-                <div className="max-w-[84%] sm:max-w-[72%] rounded-2xl rounded-br-md px-3.5 py-2.5 bg-wine/75 text-white">
+                <div className="max-w-[84%] sm:max-w-[72%] rounded-2xl rounded-br-md px-4 py-3 bg-wine/75 text-white">
                   <p className="text-sm whitespace-pre-wrap break-words">{item.body}</p>
-                  <div className="mt-1 flex items-center justify-end gap-2 text-[10px] text-white/85">
+                  <div className="mt-1 flex items-center justify-end gap-2 text-2xs text-white/85">
                     {item.status === 'sending' ? (
                       <span>Sending...</span>
                     ) : (
@@ -788,13 +788,13 @@ export function PartnerConversationPanel({
       {!accessRevoked ? (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="shrink-0 bg-white border-t border-divider/70 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2"
+          className="shrink-0 bg-white border-t border-divider/70 px-3 sm:px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2"
         >
           {editingMessage ? (
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-oatSoft text-xs text-ink">
               <div className="min-w-0">
                 <span className="font-semibold text-wine">Editing message</span>
-                <p className="text-[11px] text-slateWarm truncate">
+                <p className="text-2xs text-slateWarm truncate">
                   {formatPartnerReplySnippet(editingMessage)}
                 </p>
               </div>
@@ -816,7 +816,7 @@ export function PartnerConversationPanel({
                 <span className="font-semibold">
                   Replying to {replyTarget.isMine ? 'yourself' : replyTarget.senderFirstName}
                 </span>
-                <p className="text-[11px] text-slateWarm truncate">
+                <p className="text-2xs text-slateWarm truncate">
                   {formatPartnerReplySnippet(replyTarget)}
                 </p>
               </div>
@@ -851,13 +851,13 @@ export function PartnerConversationPanel({
               aria-label={`Message ${partner.firstName}`}
               maxLength={2000}
               disabled={!isOnline}
-              className="flex-1 min-h-[42px] max-h-[112px] px-3.5 py-2.5 rounded-2xl bg-body border border-divider/80 text-sm text-ink placeholder:text-stoneWarm focus:outline-none focus:border-wine resize-none"
+              className="flex-1 min-h-11 max-h-[112px] px-4 py-3 rounded-2xl bg-body border border-divider/80 text-sm text-ink placeholder:text-stoneWarm focus:outline-none focus:border-wine resize-none"
             />
             <button
               type="submit"
               disabled={!draft.trim() || sending || !isOnline}
               aria-label={editingMessage ? 'Save edited message' : 'Send message'}
-              className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] px-3.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-40 shrink-0"
+              className="inline-flex items-center justify-center min-h-11 min-w-[42px] px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-40 shrink-0"
             >
               {sending ? (
                 <Loader2 size={15} className="animate-spin" aria-hidden="true" />

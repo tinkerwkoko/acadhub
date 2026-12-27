@@ -207,7 +207,7 @@ export function VerifyOtpPage() {
   }
 
   return (
-    <div className="card-float p-8 sm:p-11 text-center space-y-6">
+    <div className="card-float p-8 sm:p-12 text-center space-y-6">
       <div>
         <h1 className="font-serif text-3xl font-semibold text-ink">Confirm it&apos;s you</h1>
         <p className="mt-2 text-sm text-slateWarm">
@@ -223,7 +223,7 @@ export function VerifyOtpPage() {
         ) : null}
       </div>
 
-      <div className="flex items-center justify-center gap-2.5 py-2">
+      <div className="flex items-center justify-center gap-3 py-2">
         {digits.map((digit, idx) => (
           <input
             key={idx}
@@ -275,7 +275,7 @@ export function VerifyOtpPage() {
           lastAttemptedCodeRef.current = null;
           void submitVerification(code);
         }}
-        className="w-full py-3.5 rounded-full bg-oxblood hover:bg-wine disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+        className="w-full py-4 rounded-full bg-oxblood hover:bg-wine disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
       >
         {submitting ? 'Verifying...' : 'Verify code'}
       </button>

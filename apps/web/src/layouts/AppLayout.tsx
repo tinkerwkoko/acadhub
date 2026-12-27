@@ -93,15 +93,15 @@ export function AppLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
       <header className="sticky top-0 z-40 w-full bg-body/95 border-b border-divider/60 shadow-[0_2px_14px_-4px_rgba(29,25,23,0.05)]">
-        <div className="w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 lg:gap-7 min-w-0">
+        <div className="w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 lg:gap-8 min-w-0">
             {/* Mobile Drawer Trigger */}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full bg-oat/70 hover:bg-oat text-ink transition-colors cursor-pointer shrink-0"
+              className="lg:hidden min-h-11 min-w-[40px] inline-flex items-center justify-center rounded-full bg-oat/70 hover:bg-oat text-ink transition-colors cursor-pointer shrink-0"
             >
               <Menu size={19} aria-hidden="true" />
             </button>
@@ -132,10 +132,10 @@ export function AppLayout() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-3 shrink-0">
             <Link
               to="/app/analytics"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-divider/60 text-xs font-semibold text-ink hover:bg-oatSoft transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white border border-divider/60 text-xs font-semibold text-ink hover:bg-oatSoft transition-colors"
             >
               <span className="text-stoneWarm font-normal">Tier:</span>
               <span className="text-wine font-bold">{profile.tier}</span>
@@ -155,7 +155,7 @@ export function AppLayout() {
                   <p className="text-xs font-bold text-ink leading-tight truncate">
                     {profile.fullName}
                   </p>
-                  <p className="text-[11px] text-stoneWarm truncate">{profile.programmeLabel}</p>
+                  <p className="text-2xs text-stoneWarm truncate">{profile.programmeLabel}</p>
                 </div>
                 <div className="w-9 h-9 rounded-full bg-wine text-white flex items-center justify-center text-xs font-bold shrink-0">
                   {profile.initials}
@@ -172,14 +172,14 @@ export function AppLayout() {
               {menuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-3 w-64 max-w-[calc(100vw-2rem)] card-float p-2.5 z-50 border border-divider/60 step-enter"
+                  className="absolute right-0 mt-3 w-64 max-w-[calc(100vw-2rem)] card-float p-3 z-50 border border-divider/60 step-enter"
                 >
-                  <div className="px-3 py-2.5 border-b border-divider/50">
+                  <div className="px-3 py-3 border-b border-divider/50">
                     <p className="text-sm font-bold text-ink truncate">{profile.fullName}</p>
                     <p className="text-xs text-slateWarm truncate">
                       {profile.email || profile.programmeLabel}
                     </p>
-                    <span className="mt-2 inline-block px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                    <span className="mt-2 inline-block px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                       {profile.tier} Tier · {profile.programmeLabel}
                     </span>
                   </div>
@@ -189,7 +189,7 @@ export function AppLayout() {
                       to="/app/settings"
                       role="menuitem"
                       onClick={() => setMenuOpen(false)}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-ink hover:bg-body flex items-center gap-2.5 transition-colors"
+                      className="w-full min-h-11 px-3 py-2 rounded-xl text-xs font-semibold text-ink hover:bg-body flex items-center gap-3 transition-colors"
                     >
                       <Settings size={15} className="text-wine" aria-hidden="true" />
                       <span>Account &amp; Settings</span>
@@ -202,7 +202,7 @@ export function AppLayout() {
                         setSignOutError(null);
                         setConfirmSignOutOpen(true);
                       }}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-wine hover:bg-wineSoft/70 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full min-h-11 px-3 py-2 rounded-xl text-xs font-semibold text-wine hover:bg-wineSoft/70 flex items-center gap-3 transition-colors cursor-pointer"
                     >
                       <LogOut size={15} aria-hidden="true" />
                       <span>Sign out</span>
@@ -226,7 +226,7 @@ export function AppLayout() {
             <Link
               to="/app/settings"
               onClick={closeDrawer}
-              className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-ink hover:bg-oat flex items-center gap-2.5 transition-colors"
+              className="w-full min-h-11 px-4 py-3 rounded-xl text-xs font-semibold text-ink hover:bg-oat flex items-center gap-3 transition-colors"
             >
               <Settings size={16} className="text-wine" aria-hidden="true" />
               <span>Account &amp; Settings</span>
@@ -238,7 +238,7 @@ export function AppLayout() {
                 setSignOutError(null);
                 setConfirmSignOutOpen(true);
               }}
-              className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-wine hover:bg-wineSoft/70 flex items-center gap-2.5 transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl text-xs font-semibold text-wine hover:bg-wineSoft/70 flex items-center gap-3 transition-colors cursor-pointer"
             >
               <LogOut size={16} aria-hidden="true" />
               <span>Sign out</span>
@@ -246,14 +246,14 @@ export function AppLayout() {
           </div>
         }
       >
-        <div className="mb-4 p-3.5 rounded-2xl bg-white border border-divider/50 flex items-center gap-3">
+        <div className="mb-4 p-4 rounded-2xl bg-white border border-divider/50 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-wine text-white flex items-center justify-center text-xs font-bold shrink-0">
             {profile.initials}
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold text-ink truncate">{profile.fullName}</p>
             <p className="text-xs text-slateWarm truncate">{profile.programmeLabel}</p>
-            <p className="text-[11px] font-semibold text-wine mt-0.5">{profile.tier} Tier</p>
+            <p className="text-2xs font-semibold text-wine mt-0.5">{profile.tier} Tier</p>
           </div>
         </div>
 
@@ -267,7 +267,7 @@ export function AppLayout() {
                 end={item.end}
                 onClick={closeDrawer}
                 className={({ isActive }) =>
-                  `w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm flex items-center gap-3 transition-colors ${
+                  `w-full min-h-11 px-4 py-3 rounded-xl text-sm flex items-center gap-3 transition-colors ${
                     isActive
                       ? 'font-semibold bg-wineSoft text-wineSoftInk'
                       : 'font-medium text-slateWarm hover:text-ink hover:bg-oat/70'
@@ -282,7 +282,7 @@ export function AppLayout() {
         </nav>
       </MobileDrawer>
 
-      <main className="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 pb-20">
+      <main className="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-20">
         <Outlet />
       </main>
 

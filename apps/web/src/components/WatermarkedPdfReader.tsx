@@ -432,8 +432,8 @@ export function WatermarkedPdfReader({
 
   if (!activePdfUrl) {
     return (
-      <div className="card-float p-6 sm:p-8 text-center space-y-2.5">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+      <div className="card-float p-6 sm:p-8 text-center space-y-3">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
           <ShieldCheck size={13} />
           Protected Study-Book Reader
         </div>
@@ -454,7 +454,7 @@ export function WatermarkedPdfReader({
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Top Reading Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-divider/60">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-divider/60">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -489,7 +489,7 @@ export function WatermarkedPdfReader({
               <span>{isCurrentPageBookmarked ? 'Page Bookmarked' : 'Bookmark Page'}</span>
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slateWarm mt-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-2xs text-slateWarm mt-1.5">
             <ShieldCheck size={12} className="text-wine shrink-0" />
             <span className="truncate">
               {courseCode} · {documentTitle}
@@ -507,7 +507,7 @@ export function WatermarkedPdfReader({
           <button
             type="button"
             onClick={() => setZoomMode('fit')}
-            className={`px-2 py-0.5 rounded-full text-[11px] cursor-pointer ${
+            className={`px-2 py-0.5 rounded-full text-2xs cursor-pointer ${
               zoomMode === 'fit' ? 'bg-wine text-white' : 'hover:text-wine'
             }`}
           >
@@ -524,7 +524,7 @@ export function WatermarkedPdfReader({
           >
             <ZoomOut size={14} />
           </button>
-          <span className="font-mono px-1 text-[11px]">
+          <span className="font-mono px-1 text-2xs">
             {zoomMode === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`}
           </span>
           <button
@@ -543,7 +543,7 @@ export function WatermarkedPdfReader({
 
       {/* Reading Progress Strip */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-[11px] text-stoneWarm">
+        <div className="flex items-center justify-between text-2xs text-stoneWarm">
           <span className="inline-flex items-center gap-1 font-medium text-ink">
             <BookOpen size={12} className="text-wine" aria-hidden="true" />
             <span>
@@ -565,14 +565,14 @@ export function WatermarkedPdfReader({
         {drawerOpen ? (
           <aside
             aria-label="Document contents and bookmarks"
-            className="w-full lg:w-64 shrink-0 rounded-2xl bg-body border border-divider/70 p-3.5 space-y-3 max-h-[340px] lg:max-h-[calc(100dvh-260px)] overflow-y-auto"
+            className="w-full lg:w-64 shrink-0 rounded-2xl bg-body border border-divider/70 p-4 space-y-3 max-h-[340px] lg:max-h-[calc(100dvh-260px)] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex bg-oat p-0.5 rounded-full text-[11px] font-semibold">
+              <div className="inline-flex bg-oat p-0.5 rounded-full text-2xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setDrawerTab('contents')}
-                  className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
                     drawerTab === 'contents' ? 'bg-wine text-white' : 'text-slateWarm'
                   }`}
                 >
@@ -581,7 +581,7 @@ export function WatermarkedPdfReader({
                 <button
                   type="button"
                   onClick={() => setDrawerTab('bookmarks')}
-                  className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
                     drawerTab === 'bookmarks' ? 'bg-wine text-white' : 'text-slateWarm'
                   }`}
                 >
@@ -614,7 +614,7 @@ export function WatermarkedPdfReader({
                         }`}
                       >
                         <span className="truncate">{item.title}</span>
-                        <span className="font-mono text-[10px] text-stoneWarm shrink-0">
+                        <span className="font-mono text-2xs text-stoneWarm shrink-0">
                           p.{item.pageNumber}
                         </span>
                       </button>
@@ -641,7 +641,7 @@ export function WatermarkedPdfReader({
                       className="text-left min-w-0 flex-1 cursor-pointer"
                     >
                       <p className="font-semibold text-ink truncate">{bm.label}</p>
-                      <p className="text-[10px] font-mono text-wine">Page {bm.page}</p>
+                      <p className="text-2xs font-mono text-wine">Page {bm.page}</p>
                     </button>
                     <button
                       type="button"
@@ -674,7 +674,7 @@ export function WatermarkedPdfReader({
         {/* Warm Editorial Book-Page Stage */}
         <div
           ref={stageRef}
-          className={`flex-1 min-w-0 relative rounded-2xl bg-[#F5EFE6] border border-divider/70 p-2.5 sm:p-5 overflow-auto flex justify-center items-start ${
+          className={`flex-1 min-w-0 relative rounded-2xl bg-[#F5EFE6] border border-divider/70 p-3 sm:p-5 overflow-auto flex justify-center items-start ${
             fullScreen ? 'min-h-[calc(100dvh-275px)]' : 'min-h-[380px]'
           }`}
         >
@@ -704,7 +704,7 @@ export function WatermarkedPdfReader({
             type="button"
             disabled={pageNumber <= 1}
             onClick={() => goToPage(pageNumber - 1)}
-            className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider disabled:opacity-40 font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-oat hover:bg-divider disabled:opacity-40 font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
           >
             <ChevronLeft size={14} />
             <span>Previous</span>
@@ -746,14 +746,14 @@ export function WatermarkedPdfReader({
             type="button"
             disabled={pageNumber >= numPages}
             onClick={() => goToPage(pageNumber + 1)}
-            className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider disabled:opacity-40 font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-oat hover:bg-divider disabled:opacity-40 font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
           >
             <span>Next</span>
             <ChevronRight size={14} />
           </button>
         </div>
 
-        <span className="font-mono text-[11px] text-stoneWarm">
+        <span className="font-mono text-2xs text-stoneWarm">
           Watermarked for {watermarkOwner} · Offline copy valid {offlineDaysLeft}d
         </span>
       </div>

@@ -206,7 +206,7 @@ export function AnalyticsPage() {
         <div
           role="tablist"
           aria-label="Analytics time range"
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-oat text-xs font-semibold"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-oat text-xs font-semibold"
         >
           {(
             [
@@ -225,7 +225,7 @@ export function AnalyticsPage() {
                 setRangeError(null);
                 setPreset(item.key);
               }}
-              className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+              className={`px-4 py-1.5 rounded-full cursor-pointer transition-colors ${
                 preset === item.key ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
               }`}
             >
@@ -244,7 +244,7 @@ export function AnalyticsPage() {
               <span>Select WAT Date Range</span>
             </div>
             <div>
-              <label htmlFor="analytics-from-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
+              <label htmlFor="analytics-from-date" className="block text-2xs font-semibold text-slateWarm mb-1">
                 From
               </label>
               <input
@@ -257,7 +257,7 @@ export function AnalyticsPage() {
               />
             </div>
             <div>
-              <label htmlFor="analytics-to-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
+              <label htmlFor="analytics-to-date" className="block text-2xs font-semibold text-slateWarm mb-1">
                 To
               </label>
               <input
@@ -309,7 +309,7 @@ export function AnalyticsPage() {
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div className="card-float p-6">
             <div className="flex items-center justify-between text-stoneWarm">
-              <p className="text-xs font-semibold uppercase tracking-wider">Study Time</p>
+              <p className="text-xs font-semibold ">Study Time</p>
               <Clock size={15} aria-hidden="true" />
             </div>
             <p className="font-serif text-3xl font-semibold text-ink mt-2">
@@ -322,7 +322,7 @@ export function AnalyticsPage() {
 
           <div className="card-float p-6">
             <div className="flex items-center justify-between text-stoneWarm">
-              <p className="text-xs font-semibold uppercase tracking-wider">Active Study Days</p>
+              <p className="text-xs font-semibold ">Active Study Days</p>
               <Calendar size={15} aria-hidden="true" />
             </div>
             <p className="font-serif text-3xl font-semibold text-ink mt-2">
@@ -336,7 +336,7 @@ export function AnalyticsPage() {
 
           <div className="card-float p-6">
             <div className="flex items-center justify-between text-stoneWarm">
-              <p className="text-xs font-semibold uppercase tracking-wider">Study Streak</p>
+              <p className="text-xs font-semibold ">Study Streak</p>
               <Flame size={15} aria-hidden="true" />
             </div>
             <p className="font-serif text-3xl font-semibold text-ink mt-2">
@@ -349,7 +349,7 @@ export function AnalyticsPage() {
 
           <div className="rounded-2xl bg-wineSoft p-6">
             <div className="flex items-center justify-between text-wine">
-              <p className="text-xs font-semibold uppercase tracking-wider">Study Tier</p>
+              <p className="text-xs font-semibold ">Study Tier</p>
               <Award size={15} aria-hidden="true" />
             </div>
             <p className="font-serif text-3xl font-semibold text-wineSoftInk mt-2">
@@ -369,7 +369,7 @@ export function AnalyticsPage() {
 
       {/* 12-Col Study Hours Chart + Course Breakdown */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 card-float p-6 sm:p-7 flex flex-col justify-between">
+        <div className="lg:col-span-8 card-float p-6 sm:p-8 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="font-serif text-xl font-semibold text-ink">Study Hours Over Time</h2>
@@ -413,7 +413,7 @@ export function AnalyticsPage() {
                     x="36"
                     y={tick.y + 4}
                     textAnchor="end"
-                    className="fill-stoneWarm text-[10px] font-mono"
+                    className="fill-stoneWarm text-2xs font-mono"
                   >
                     {tick.label}
                   </text>
@@ -441,7 +441,7 @@ export function AnalyticsPage() {
                       x={pt.x}
                       y={pt.y - 11}
                       textAnchor="middle"
-                      className="fill-ink text-[10px] font-semibold font-mono"
+                      className="fill-ink text-2xs font-semibold font-mono"
                     >
                       {pt.hours}h
                     </text>
@@ -450,7 +450,7 @@ export function AnalyticsPage() {
                     x={pt.x}
                     y={chartGeom.baselineY + 20}
                     textAnchor="middle"
-                    className="fill-slateWarm text-[11px] font-medium"
+                    className="fill-slateWarm text-2xs font-medium"
                   >
                     {pt.label}
                   </text>
@@ -460,7 +460,7 @@ export function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-4 card-float p-6 sm:p-7 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-4 card-float p-6 sm:p-8 flex flex-col justify-between space-y-5">
           <div>
             <h2 className="font-serif text-xl font-semibold text-ink">Time by Course</h2>
             <p className="text-xs text-slateWarm mt-0.5">
@@ -495,7 +495,7 @@ export function AnalyticsPage() {
               })}
             </div>
           ) : (
-            <div className="p-5 rounded-2xl bg-body text-center space-y-2.5">
+            <div className="p-5 rounded-2xl bg-body text-center space-y-3">
               <p className="text-xs text-slateWarm leading-relaxed">
                 Complete a study block in the Study Timer to see your real time breakdown by course here.
               </p>
@@ -547,7 +547,7 @@ export function AnalyticsPage() {
       </section>
 
       {/* Paginated Recent Study Sessions History */}
-      <section className="card-float p-6 sm:p-7 space-y-4">
+      <section className="card-float p-6 sm:p-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-xl font-semibold text-ink">Recent Study Sessions</h2>
@@ -572,7 +572,7 @@ export function AnalyticsPage() {
               {historyItems.map((session) => (
                 <div
                   key={session.id}
-                  className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                  className="py-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
@@ -587,7 +587,7 @@ export function AnalyticsPage() {
                           {session.courseTitle}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slateWarm mt-0.5">
+                      <p className="text-2xs text-slateWarm mt-0.5">
                         {session.studyDateWat} ·{' '}
                         {session.mode === 'course_timer' ? 'Course Timer' : 'Open Stopwatch'}
                       </p>

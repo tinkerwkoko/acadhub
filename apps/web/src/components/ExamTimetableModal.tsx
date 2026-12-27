@@ -316,7 +316,7 @@ export function ExamTimetableModal({
         </div>
 
         {loadError ? (
-          <div role="alert" className="p-3.5 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3">
+          <div role="alert" className="p-4 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink flex items-center justify-between gap-3">
             <span>{loadError}</span>
             <button
               type="button"
@@ -337,7 +337,7 @@ export function ExamTimetableModal({
         {loading && items.length === 0 ? (
           <ExamTimetableSkeleton variant="rows" />
         ) : items.length > 0 ? (
-          <div className="space-y-2.5 max-h-64 overflow-y-auto">
+          <div className="space-y-3 max-h-64 overflow-y-auto">
             {items.map((ex, idx) => {
               const isEditing = editingId === ex.id;
               const isConfirmingDelete = confirmDeleteId === ex.id;
@@ -347,7 +347,7 @@ export function ExamTimetableModal({
                 return (
                   <div key={ex.id} className="p-4 rounded-xl bg-body border border-wine/30 space-y-3 text-xs">
                     <p className="font-bold text-ink">Edit {ex.courseCode} Exam</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input
                         type="text"
                         aria-label="Edit course code"
@@ -405,7 +405,7 @@ export function ExamTimetableModal({
               return (
                 <div
                   key={ex.id}
-                  className="p-3.5 rounded-xl bg-body space-y-2.5 text-xs"
+                  className="p-4 rounded-xl bg-body space-y-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -436,7 +436,7 @@ export function ExamTimetableModal({
                         disabled={isBusy}
                         onClick={() => startEditing(ex)}
                         aria-label={`Edit ${ex.courseCode} exam`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider/70 hover:bg-oat text-ink font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-divider/70 hover:bg-oat text-ink font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <Pencil size={12} />
                         Edit
@@ -449,7 +449,7 @@ export function ExamTimetableModal({
                           setConfirmDeleteId(isConfirmingDelete ? null : ex.id);
                         }}
                         aria-label={`Delete ${ex.courseCode} exam`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-divider/70 hover:bg-wineSoft hover:text-wine text-slateWarm font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 size={12} />
                         Delete
@@ -460,7 +460,7 @@ export function ExamTimetableModal({
                   {isConfirmingDelete ? (
                     <div
                       role="alert"
-                      className="p-2.5 rounded-xl bg-wineSoft/70 border border-wine/30 flex flex-wrap items-center justify-between gap-2"
+                      className="p-3 rounded-xl bg-wineSoft/70 border border-wine/30 flex flex-wrap items-center justify-between gap-2"
                     >
                       <span className="text-ink font-medium">
                         Delete <strong>{ex.courseCode}</strong> ({ex.examDate})?
@@ -498,7 +498,7 @@ export function ExamTimetableModal({
           </div>
         )}
 
-        <form onSubmit={(e) => void handleAdd(e)} className="pt-4 border-t border-divider/60 space-y-3.5">
+        <form onSubmit={(e) => void handleAdd(e)} className="pt-4 border-t border-divider/60 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold text-ink">Add Exam Date</p>
             {hasCatalogueChoices ? (
@@ -511,7 +511,7 @@ export function ExamTimetableModal({
                     handleEnterCustomCourse();
                   }
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-wine hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-2xs font-semibold text-wine hover:underline cursor-pointer"
               >
                 {customCourseMode ? (
                   <>
@@ -530,7 +530,7 @@ export function ExamTimetableModal({
             <div className="relative">
               <label
                 htmlFor="exam-course-picker"
-                className="block text-[11px] font-semibold text-slateWarm mb-1"
+                className="block text-2xs font-semibold text-slateWarm mb-1"
               >
                 Course (selecting a catalogue course will not enrol you)
               </label>
@@ -540,7 +540,7 @@ export function ExamTimetableModal({
                 aria-haspopup="listbox"
                 aria-expanded={dropdownOpen}
                 onClick={() => setDropdownOpen((v) => !v)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-left text-xs flex items-center justify-between gap-2 cursor-pointer hover:border-wine/60"
+                className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-left text-xs flex items-center justify-between gap-2 cursor-pointer hover:border-wine/60"
               >
                 <span className={courseCode ? 'text-ink font-semibold truncate' : 'text-stoneWarm'}>
                   {courseCode
@@ -575,7 +575,7 @@ export function ExamTimetableModal({
                   <div role="listbox" aria-label="Available courses" className="max-h-52 overflow-y-auto space-y-2">
                     {groupedOptions.enrolled.length > 0 ? (
                       <div>
-                        <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-wine">
+                        <p className="px-2 py-1 text-2xs font-bold text-wine">
                           Your Enrolled Courses
                         </p>
                         <div className="space-y-0.5">
@@ -588,7 +588,7 @@ export function ExamTimetableModal({
                                 role="option"
                                 aria-selected={selected}
                                 onClick={() => handleSelectOption(opt)}
-                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
                                   selected
                                     ? 'bg-wineSoft text-wineSoftInk font-semibold'
                                     : 'hover:bg-body text-ink'
@@ -599,7 +599,7 @@ export function ExamTimetableModal({
                                   — {opt.title}
                                 </span>
                                 <span className="flex items-center gap-1.5 shrink-0">
-                                  <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                                     Enrolled
                                   </span>
                                   {selected ? <Check size={13} className="text-wine" /> : null}
@@ -613,7 +613,7 @@ export function ExamTimetableModal({
 
                     {groupedOptions.catalogue.length > 0 ? (
                       <div>
-                        <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-stoneWarm">
+                        <p className="px-2 py-1 text-2xs font-bold text-stoneWarm">
                           Other Programme Courses
                         </p>
                         <div className="space-y-0.5">
@@ -626,7 +626,7 @@ export function ExamTimetableModal({
                                 role="option"
                                 aria-selected={selected}
                                 onClick={() => handleSelectOption(opt)}
-                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
                                   selected
                                     ? 'bg-wineSoft text-wineSoftInk font-semibold'
                                     : 'hover:bg-body text-ink'
@@ -637,7 +637,7 @@ export function ExamTimetableModal({
                                   — {opt.title}
                                 </span>
                                 <span className="flex items-center gap-1.5 shrink-0">
-                                  <span className="px-1.5 py-0.5 rounded-full bg-oat text-slateWarm text-[10px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-oat text-slateWarm text-2xs font-semibold">
                                     {opt.academicLevel} · Catalogue
                                   </span>
                                   {selected ? <Check size={13} className="text-wine" /> : null}
@@ -648,7 +648,7 @@ export function ExamTimetableModal({
                         </div>
                       </div>
                     ) : catalogueLoading ? (
-                      <p className="px-2.5 py-2 text-xs text-slateWarm">
+                      <p className="px-3 py-2 text-xs text-slateWarm">
                         Loading programme catalogue...
                       </p>
                     ) : null}
@@ -678,9 +678,9 @@ export function ExamTimetableModal({
 
           {/* Manual custom course fallback (or shown automatically when catalogue unavailable) */}
           {customCourseMode || !hasCatalogueChoices ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="exam-course-code" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                <label htmlFor="exam-course-code" className="block text-2xs font-semibold text-slateWarm mb-1">
                   Course Code (Custom)
                 </label>
                 <input
@@ -694,7 +694,7 @@ export function ExamTimetableModal({
                 />
               </div>
               <div>
-                <label htmlFor="exam-course-title" className="block text-[11px] font-semibold text-slateWarm mb-1">
+                <label htmlFor="exam-course-title" className="block text-2xs font-semibold text-slateWarm mb-1">
                   Course Title (Custom)
                 </label>
                 <input
@@ -710,9 +710,9 @@ export function ExamTimetableModal({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="exam-date" className="block text-[11px] font-semibold text-slateWarm mb-1">
+              <label htmlFor="exam-date" className="block text-2xs font-semibold text-slateWarm mb-1">
                 Exam Date
               </label>
               <input
@@ -725,7 +725,7 @@ export function ExamTimetableModal({
               />
             </div>
             <div>
-              <label htmlFor="exam-time" className="block text-[11px] font-semibold text-slateWarm mb-1">
+              <label htmlFor="exam-time" className="block text-2xs font-semibold text-slateWarm mb-1">
                 Exam Time
               </label>
               <input

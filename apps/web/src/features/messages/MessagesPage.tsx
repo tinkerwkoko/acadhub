@@ -384,7 +384,7 @@ export function MessagesPage() {
             <button
               type="button"
               onClick={() => switchFilter('pods')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full transition-colors cursor-pointer ${
                 filter === 'pods' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
               }`}
             >
@@ -400,7 +400,7 @@ export function MessagesPage() {
             <button
               type="button"
               onClick={() => switchFilter('partner')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full transition-colors cursor-pointer ${
                 filter === 'partner' ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
               }`}
             >
@@ -448,7 +448,7 @@ export function MessagesPage() {
           <button
             type="button"
             onClick={() => setPodReloadTick((v) => v + 1)}
-            className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer shrink-0"
+            className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer shrink-0"
           >
             Retry
           </button>
@@ -464,7 +464,7 @@ export function MessagesPage() {
           <button
             type="button"
             onClick={() => setPartnerReloadTick((v) => v + 1)}
-            className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer shrink-0"
+            className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer shrink-0"
           >
             Retry
           </button>
@@ -488,10 +488,10 @@ export function MessagesPage() {
             <p className="text-xs sm:text-sm text-slateWarm max-w-md mx-auto leading-relaxed">
               Private 1-to-1 conversations unlock automatically once a study partner request is accepted. Discover compatible partners or review your incoming requests to get started.
             </p>
-            <div className="pt-1 flex flex-wrap justify-center gap-2.5">
+            <div className="pt-1 flex flex-wrap justify-center gap-3">
               <Link
                 to="/app/pods-partners#study-partners"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
                 <UserRound size={14} aria-hidden="true" />
                 <span>Find Study Partners</span>
@@ -499,7 +499,7 @@ export function MessagesPage() {
               <button
                 type="button"
                 onClick={() => switchFilter('pods')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
               >
                 <Users size={14} aria-hidden="true" />
                 <span>View Pod Chats</span>
@@ -511,7 +511,7 @@ export function MessagesPage() {
             {/* 1-to-1 Partner Thread Directory */}
             <aside
               aria-label="1-to-1 Study Partner conversations"
-              className="lg:col-span-4 card-float p-2.5 sm:p-3 space-y-1.5 max-h-[240px] lg:max-h-[640px] overflow-y-auto"
+              className="lg:col-span-4 card-float p-3 sm:p-3 space-y-1.5 max-h-[240px] lg:max-h-[640px] overflow-y-auto"
             >
               {sortedPartnerThreads.map((thread) => {
                 const isActive = activePartnerThread?.threadId === thread.threadId;
@@ -528,12 +528,12 @@ export function MessagesPage() {
                     key={thread.threadId}
                     type="button"
                     onClick={() => selectPartnerThread(thread.threadId)}
-                    className={`w-full text-left p-3 sm:p-3.5 rounded-2xl transition-colors cursor-pointer ${
+                    className={`w-full text-left p-3 sm:p-4 rounded-2xl transition-colors cursor-pointer ${
                       isActive ? 'bg-wineSoft' : 'hover:bg-body'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wine">
+                      <span className="inline-flex items-center gap-1.5 text-2xs font-semibold text-wine">
                         <UserRound size={12} aria-hidden="true" />
                         <span>{thread.courseCode ? `1-to-1 · ${thread.courseCode}` : '1-to-1 Partner'}</span>
                       </span>
@@ -544,7 +544,7 @@ export function MessagesPage() {
                             className="w-2 h-2 rounded-full bg-wine shrink-0"
                           />
                         ) : null}
-                        <span className="text-[11px] text-stoneWarm">{timestamp}</span>
+                        <span className="text-2xs text-stoneWarm">{timestamp}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 mt-1">
@@ -555,7 +555,7 @@ export function MessagesPage() {
                       >
                         {thread.partner.displayName}
                       </p>
-                      <span className="px-2 py-0.5 rounded-full bg-oat text-ink text-[10px] font-semibold shrink-0">
+                      <span className="px-2 py-0.5 rounded-full bg-oat text-ink text-2xs font-semibold shrink-0">
                         {thread.partner.studyTier}
                       </span>
                     </div>
@@ -577,7 +577,7 @@ export function MessagesPage() {
             <section className="lg:col-span-8 space-y-3 min-w-0">
               {activePartnerThread ? (
                 <>
-                  <div className="card-float px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="card-float px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold shrink-0">
                         {activePartnerThread.partner.initials}
@@ -587,11 +587,11 @@ export function MessagesPage() {
                           <h2 className="font-serif text-base sm:text-lg font-semibold text-ink truncate">
                             {activePartnerThread.partner.displayName}
                           </h2>
-                          <span className="px-2 py-0.5 rounded-full bg-oat text-slateWarm text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-full bg-oat text-slateWarm text-2xs font-semibold">
                             1-to-1 Partner
                           </span>
                         </div>
-                        <p className="text-[11px] text-slateWarm truncate">
+                        <p className="text-2xs text-slateWarm truncate">
                           {formatAcademicLine(activePartnerThread.partner)}
                           {activePartnerThread.partner.contactHandle
                             ? ` · ${activePartnerThread.partner.contactHandle}`
@@ -601,7 +601,7 @@ export function MessagesPage() {
                     </div>
                     <Link
                       to="/app/pods-partners#study-partners"
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold shrink-0"
+                      className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold shrink-0"
                     >
                       <span>Manage Partner</span>
                       <ArrowUpRight size={13} aria-hidden="true" />
@@ -638,7 +638,7 @@ export function MessagesPage() {
           <div className="pt-1">
             <Link
               to="/app/pods-partners"
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
             >
               <Users size={14} aria-hidden="true" />
               <span>Browse Course Pods</span>
@@ -650,7 +650,7 @@ export function MessagesPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <aside
             aria-label="Course Pod conversations"
-            className="lg:col-span-4 card-float p-2.5 sm:p-3 space-y-1.5 max-h-[240px] lg:max-h-[640px] overflow-y-auto"
+            className="lg:col-span-4 card-float p-3 sm:p-3 space-y-1.5 max-h-[240px] lg:max-h-[640px] overflow-y-auto"
           >
             {sortedPods.map((pod) => {
               const isActive = activePod?.id === pod.id;
@@ -667,12 +667,12 @@ export function MessagesPage() {
                   key={pod.id}
                   type="button"
                   onClick={() => selectPod(pod.id)}
-                  className={`w-full text-left p-3 sm:p-3.5 rounded-2xl transition-colors cursor-pointer ${
+                  className={`w-full text-left p-3 sm:p-4 rounded-2xl transition-colors cursor-pointer ${
                     isActive ? 'bg-wineSoft' : 'hover:bg-body'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-wine">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-2xs font-bold text-wine">
                       <Users size={12} aria-hidden="true" />
                       <span>{pod.course.courseCode}</span>
                     </span>
@@ -683,7 +683,7 @@ export function MessagesPage() {
                           className="w-2 h-2 rounded-full bg-wine shrink-0"
                         />
                       ) : null}
-                      <span className="text-[11px] text-stoneWarm">{timestamp}</span>
+                      <span className="text-2xs text-stoneWarm">{timestamp}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 mt-1">
@@ -695,7 +695,7 @@ export function MessagesPage() {
                       {pod.name}
                     </p>
                     {pod.status === 'inactive' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-oat text-stoneWarm text-[10px] font-semibold shrink-0">
+                      <span className="px-2 py-0.5 rounded-full bg-oat text-stoneWarm text-2xs font-semibold shrink-0">
                         Archived
                       </span>
                     ) : null}
@@ -717,10 +717,10 @@ export function MessagesPage() {
           <section className="lg:col-span-8 space-y-3 min-w-0">
             {activePod ? (
               <>
-                <div className="card-float px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="card-float px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-mono text-[11px] font-bold">
+                      <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-mono text-2xs font-bold">
                         {activePod.course.courseCode}
                       </span>
                       <h2 className="font-serif text-base sm:text-lg font-semibold text-ink truncate">
@@ -730,7 +730,7 @@ export function MessagesPage() {
                   </div>
                   <Link
                     to={`/app/pods/${activePod.id}?tab=messages`}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold shrink-0"
+                    className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold shrink-0"
                   >
                     <span>Open Pod Workspace</span>
                     <ArrowUpRight size={13} aria-hidden="true" />

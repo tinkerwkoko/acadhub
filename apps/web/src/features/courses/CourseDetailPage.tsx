@@ -612,7 +612,7 @@ export function CourseDetailPage() {
           </p>
           <Link
             to="/app/courses"
-            className="inline-flex px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+            className="inline-flex px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
           >
             Browse My Courses
           </Link>
@@ -694,13 +694,13 @@ export function CourseDetailPage() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           {!course.isEnrolled ? (
             <button
               type="button"
               disabled={enrolling}
               onClick={() => void handleEnrollHere()}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               <Plus size={14} aria-hidden="true" />
               <span>{enrolling ? 'Enrolling...' : 'Enrol in Course'}</span>
@@ -708,14 +708,14 @@ export function CourseDetailPage() {
           ) : null}
           <Link
             to="/app/library"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-oat hover:bg-divider text-xs font-semibold text-ink"
+            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-oat hover:bg-divider text-xs font-semibold text-ink"
           >
             <BookOpen size={14} aria-hidden="true" />
             <span>My Library</span>
           </Link>
           <Link
             to="/app/pods-partners"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white card-float text-xs font-semibold text-ink hover:bg-oatSoft"
+            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-white card-float text-xs font-semibold text-ink hover:bg-oatSoft"
           >
             <Users size={14} aria-hidden="true" />
             <span>Course Pods</span>
@@ -726,7 +726,7 @@ export function CourseDetailPage() {
               setFlagError(null);
               setFlagFormOpen((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-divider/80 hover:bg-oatSoft text-xs font-semibold text-slateWarm hover:text-ink cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-white border border-divider/80 hover:bg-oatSoft text-xs font-semibold text-slateWarm hover:text-ink cursor-pointer"
           >
             <Flag size={13} aria-hidden="true" />
             <span>Report incorrect course info</span>
@@ -764,7 +764,7 @@ export function CourseDetailPage() {
           ) : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="course-flag-type" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="course-flag-type" className="block text-2xs font-semibold text-ink mb-1">
                 Issue type
               </label>
               <select
@@ -781,7 +781,7 @@ export function CourseDetailPage() {
               </select>
             </div>
             <div>
-              <label htmlFor="course-flag-note" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="course-flag-note" className="block text-2xs font-semibold text-ink mb-1">
                 Short explanation (min 5 chars)
               </label>
               <input
@@ -819,7 +819,7 @@ export function CourseDetailPage() {
       {actionError ? (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink leading-relaxed"
+          className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink leading-relaxed"
         >
           {actionError}
         </div>
@@ -932,7 +932,7 @@ export function CourseDetailPage() {
                               : 'border-transparent bg-body'
                         }`}
                       >
-                        <div className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="p-4 flex flex-wrap items-center justify-between gap-3">
                           <label
                             className={`flex items-center gap-3 font-medium text-ink min-w-0 flex-1 ${
                               course.isEnrolled ? 'cursor-pointer' : 'opacity-75 cursor-not-allowed'
@@ -948,7 +948,7 @@ export function CourseDetailPage() {
                               className="accent-wine h-4 w-4 shrink-0"
                             />
                             <span className="leading-snug">
-                              <span className="font-mono text-[11px] text-stoneWarm mr-2">
+                              <span className="font-mono text-2xs text-stoneWarm mr-2">
                                 {String(topic.sortOrder).padStart(2, '0')}
                               </span>
                               {topic.title}
@@ -956,7 +956,7 @@ export function CourseDetailPage() {
                           </label>
 
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            <span className="text-[11px] font-semibold text-wine mr-1">
+                            <span className="text-2xs font-semibold text-wine mr-1">
                               {isBusy ? 'Saving...' : topic.completed ? 'Completed' : 'Remaining'}
                             </span>
 
@@ -970,7 +970,7 @@ export function CourseDetailPage() {
                                   ? `Remove bookmark for ${topic.title}`
                                   : `Bookmark ${topic.title}`
                               }
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-2xs font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
                                 isBookmarked
                                   ? 'bg-wine text-white'
                                   : 'bg-white border border-divider/70 text-ink hover:bg-oatSoft'
@@ -989,7 +989,7 @@ export function CourseDetailPage() {
                               onClick={() => handleToggleNotesPanel(topic.id)}
                               aria-expanded={isNotesOpen}
                               aria-label={`Personal notes for ${topic.title}`}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-2xs font-semibold cursor-pointer transition-colors ${
                                 isNotesOpen
                                   ? 'bg-ink text-body'
                                   : 'bg-white border border-divider/70 text-ink hover:bg-oatSoft'
@@ -1009,26 +1009,26 @@ export function CourseDetailPage() {
                               <p className="text-xs font-bold text-ink">
                                 Personal Notes · {topic.title}
                               </p>
-                              <span className="inline-flex items-center gap-1 text-[11px] text-stoneWarm">
+                              <span className="inline-flex items-center gap-1 text-2xs text-stoneWarm">
                                 <Lock size={11} aria-hidden="true" />
                                 <span>Private to your account · synced to My Library</span>
                               </span>
                             </div>
 
                             {notesForTopic.length > 0 ? (
-                              <div className="space-y-2.5">
+                              <div className="space-y-3">
                                 {notesForTopic.map((note) => {
                                   const isEditing = editingNoteId === note.id;
                                   const isDeleting = deletingNoteId === note.id;
                                   return (
-                                    <div key={note.id} className="p-3.5 rounded-xl bg-white border border-divider/70 space-y-2">
+                                    <div key={note.id} className="p-4 rounded-xl bg-white border border-divider/70 space-y-2">
                                       {isEditing ? (
                                         <form
                                           onSubmit={(e) => void handleSaveEditNote(e, note.id)}
-                                          className="space-y-2.5"
+                                          className="space-y-3"
                                         >
                                           <div className="flex items-center justify-between">
-                                            <span className="text-[11px] font-semibold text-wine">
+                                            <span className="text-2xs font-semibold text-wine">
                                               Editing personal note
                                             </span>
                                             <button
@@ -1053,7 +1053,7 @@ export function CourseDetailPage() {
                                           <div>
                                             <label
                                               htmlFor={`edit-topic-note-topic-${note.id}`}
-                                              className="block text-[11px] font-semibold text-slateWarm mb-1"
+                                              className="block text-2xs font-semibold text-slateWarm mb-1"
                                             >
                                               Linked topic
                                             </label>
@@ -1083,14 +1083,14 @@ export function CourseDetailPage() {
                                             <button
                                               type="button"
                                               onClick={() => setEditingNoteId(null)}
-                                              className="px-3 py-1 rounded-full bg-oat text-ink text-[11px] font-semibold cursor-pointer"
+                                              className="px-3 py-1 rounded-full bg-oat text-ink text-2xs font-semibold cursor-pointer"
                                             >
                                               Cancel
                                             </button>
                                             <button
                                               type="submit"
                                               disabled={savingNote}
-                                              className="px-3.5 py-1 rounded-full bg-wine text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                              className="px-4 py-1 rounded-full bg-wine text-white text-2xs font-semibold cursor-pointer disabled:opacity-50"
                                             >
                                               {savingNote ? 'Saving...' : 'Save'}
                                             </button>
@@ -1101,7 +1101,7 @@ export function CourseDetailPage() {
                                           <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
                                               <p className="text-xs font-bold text-ink">{note.title}</p>
-                                              <p className="text-[11px] text-stoneWarm">
+                                              <p className="text-2xs text-stoneWarm">
                                                 Updated {formatShortDate(note.updatedAt)}
                                               </p>
                                             </div>
@@ -1110,7 +1110,7 @@ export function CourseDetailPage() {
                                                 type="button"
                                                 onClick={() => handleStartEditNote(note)}
                                                 aria-label={`Edit note ${note.title}`}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-oat hover:bg-divider text-ink text-[11px] font-semibold cursor-pointer"
+                                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-oat hover:bg-divider text-ink text-2xs font-semibold cursor-pointer"
                                               >
                                                 <Pencil size={11} aria-hidden="true" />
                                                 <span>Edit</span>
@@ -1120,7 +1120,7 @@ export function CourseDetailPage() {
                                                 disabled={isDeleting}
                                                 onClick={() => void handleDeleteNote(note)}
                                                 aria-label={`Delete note ${note.title}`}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-slateWarm text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-slateWarm text-2xs font-semibold cursor-pointer disabled:opacity-50"
                                               >
                                                 <Trash2 size={11} aria-hidden="true" />
                                                 <span>{isDeleting ? 'Deleting...' : 'Delete'}</span>
@@ -1138,13 +1138,13 @@ export function CourseDetailPage() {
 
                             <form
                               onSubmit={(e) => void handleCreateNote(e, topic)}
-                              className="p-3.5 rounded-xl bg-white border border-divider/70 space-y-2.5"
+                              className="p-4 rounded-xl bg-white border border-divider/70 space-y-3"
                             >
                               <p className="text-xs font-semibold text-ink">Add a personal note</p>
                               <div>
                                 <label
                                   htmlFor={`new-topic-note-title-${topic.id}`}
-                                  className="block text-[11px] font-semibold text-slateWarm mb-1"
+                                  className="block text-2xs font-semibold text-slateWarm mb-1"
                                 >
                                   Title
                                 </label>
@@ -1162,7 +1162,7 @@ export function CourseDetailPage() {
                               <div>
                                 <label
                                   htmlFor={`new-topic-note-content-${topic.id}`}
-                                  className="block text-[11px] font-semibold text-slateWarm mb-1"
+                                  className="block text-2xs font-semibold text-slateWarm mb-1"
                                 >
                                   Notes
                                 </label>
@@ -1222,7 +1222,7 @@ export function CourseDetailPage() {
                     setGeneralNoteError(null);
                     setGeneralNoteOpen((prev) => !prev);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                 >
                   {generalNoteOpen ? <X size={13} /> : <Plus size={13} />}
                   <span>{generalNoteOpen ? 'Close' : 'Add Course Note'}</span>
@@ -1237,7 +1237,7 @@ export function CourseDetailPage() {
                   <div>
                     <label
                       htmlFor="general-course-note-title"
-                      className="block text-[11px] font-semibold text-slateWarm mb-1"
+                      className="block text-2xs font-semibold text-slateWarm mb-1"
                     >
                       Title
                     </label>
@@ -1276,7 +1276,7 @@ export function CourseDetailPage() {
               ) : null}
 
               {generalCourseNotes.length > 0 ? (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {generalCourseNotes.map((note) => {
                     const isEditing = editingNoteId === note.id;
                     const isDeleting = deletingNoteId === note.id;
@@ -1285,7 +1285,7 @@ export function CourseDetailPage() {
                         {isEditing ? (
                           <form
                             onSubmit={(e) => void handleSaveEditNote(e, note.id)}
-                            className="space-y-2.5"
+                            className="space-y-3"
                           >
                             <input
                               type="text"
@@ -1297,7 +1297,7 @@ export function CourseDetailPage() {
                             <div>
                               <label
                                 htmlFor={`edit-general-note-topic-${note.id}`}
-                                className="block text-[11px] font-semibold text-slateWarm mb-1"
+                                className="block text-2xs font-semibold text-slateWarm mb-1"
                               >
                                 Assign to syllabus topic
                               </label>
@@ -1332,7 +1332,7 @@ export function CourseDetailPage() {
                               <button
                                 type="submit"
                                 disabled={savingNote}
-                                className="px-3.5 py-1 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                className="px-4 py-1 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                               >
                                 {savingNote ? 'Saving...' : 'Save'}
                               </button>
@@ -1343,7 +1343,7 @@ export function CourseDetailPage() {
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <p className="text-xs font-bold text-ink">{note.title}</p>
-                                <p className="text-[11px] text-stoneWarm">
+                                <p className="text-2xs text-stoneWarm">
                                   General course note · Updated {formatShortDate(note.updatedAt)}
                                 </p>
                               </div>
@@ -1351,7 +1351,7 @@ export function CourseDetailPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditNote(note)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider text-ink text-[11px] font-semibold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-divider text-ink text-2xs font-semibold cursor-pointer"
                                 >
                                   <Pencil size={11} />
                                   Edit
@@ -1360,7 +1360,7 @@ export function CourseDetailPage() {
                                   type="button"
                                   disabled={isDeleting}
                                   onClick={() => void handleDeleteNote(note)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-divider text-slateWarm hover:text-wine text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-divider text-slateWarm hover:text-wine text-2xs font-semibold cursor-pointer disabled:opacity-50"
                                 >
                                   <Trash2 size={11} />
                                   {isDeleting ? 'Deleting...' : 'Delete'}
@@ -1385,7 +1385,7 @@ export function CourseDetailPage() {
           <div className="lg:col-span-4 space-y-6">
             <div className="card-float p-6 space-y-3">
               <h2 className="text-sm font-bold text-ink">Course Summary</h2>
-              <dl className="space-y-2.5 text-xs">
+              <dl className="space-y-3 text-xs">
                 <div className="flex justify-between gap-2">
                   <dt className="text-slateWarm">Course Code</dt>
                   <dd className="font-mono font-bold text-ink">{course.courseCode}</dd>
@@ -1410,7 +1410,7 @@ export function CourseDetailPage() {
                   <dt className="text-slateWarm">Catalogue Status</dt>
                   <dd>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${
                         VERIFICATION_LABELS[course.verificationStatus ?? 'curated'].className
                       }`}
                     >
@@ -1438,7 +1438,7 @@ export function CourseDetailPage() {
                 <h2 className="text-sm font-bold text-ink">Academic Session History</h2>
               </div>
               {courseHistory.length > 0 ? (
-                <ul className="space-y-2.5 text-xs">
+                <ul className="space-y-3 text-xs">
                   {courseHistory.map((entry) => {
                     const badge = VERIFICATION_LABELS[entry.verificationStatus];
                     return (
@@ -1451,7 +1451,7 @@ export function CourseDetailPage() {
                             {entry.academicSession}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge.className}`}
+                            className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${badge.className}`}
                           >
                             {badge.label}
                           </span>
@@ -1459,7 +1459,7 @@ export function CourseDetailPage() {
                         <p className="font-semibold text-ink break-words">
                           {entry.courseCode} · {entry.title}
                         </p>
-                        <p className="text-[11px] text-stoneWarm">
+                        <p className="text-2xs text-stoneWarm">
                           {entry.academicLevel} ·{' '}
                           {entry.semester === 'second' ? 'Second' : 'First'} Sem · {entry.units}{' '}
                           {entry.units === 1 ? 'unit' : 'units'}
@@ -1477,7 +1477,7 @@ export function CourseDetailPage() {
               )}
             </div>
 
-            <div className="card-float p-6 space-y-2.5">
+            <div className="card-float p-6 space-y-3">
               <h2 className="text-sm font-bold text-ink">Quick Access in My Library</h2>
               <p className="text-xs text-slateWarm leading-relaxed">
                 Every topic you bookmark and every personal note you write here stays private to your account and appears automatically in My Library.
@@ -1507,7 +1507,7 @@ export function CourseDetailPage() {
               </div>
               <Link
                 to="/app/library"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
               >
                 <HardDrive size={13} aria-hidden="true" />
                 <span>My Offline Library</span>
@@ -1586,7 +1586,7 @@ export function CourseDetailPage() {
                         <button
                           type="button"
                           onClick={() => setActiveOfflineCopy(copy)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
                         >
                           <BookOpen size={13} aria-hidden="true" />
                           <span>{readState && readState.lastPage > 1 ? 'Continue Offline' : 'Read Offline'}</span>
@@ -1644,7 +1644,7 @@ export function CourseDetailPage() {
                           </div>
                           <p className="text-sm font-bold text-ink break-words">{material.title}</p>
                           {material.uploaderDisplayName ? (
-                            <p className="text-[11px] text-stoneWarm">
+                            <p className="text-2xs text-stoneWarm">
                               Shared by {material.uploaderDisplayName}
                             </p>
                           ) : null}
@@ -1654,7 +1654,7 @@ export function CourseDetailPage() {
                             <button
                               type="button"
                               onClick={() => setViewingMaterial(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                             >
                               <Eye size={13} aria-hidden="true" />
                               <span>{readState && readState.lastPage > 1 ? 'Continue Reading' : 'Read'}</span>
@@ -1665,7 +1665,7 @@ export function CourseDetailPage() {
                               type="button"
                               disabled={Boolean(savingOfflineId)}
                               onClick={() => void handleSaveMaterialOffline(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <HardDrive size={13} aria-hidden="true" />
                               <span>
@@ -1680,7 +1680,7 @@ export function CourseDetailPage() {
                               type="button"
                               disabled={downloadingOriginalId === material.id}
                               onClick={() => void handleDownloadOriginalMaterial(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Download size={13} aria-hidden="true" />
                               <span>
@@ -1765,7 +1765,7 @@ export function CourseDetailPage() {
             <div className="space-y-1.5 max-w-xl">
               <div className="flex items-center gap-2">
                 <Lock size={14} className="text-wine" aria-hidden="true" />
-                <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
+                <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-bold">
                   Coming Soon
                 </span>
               </div>

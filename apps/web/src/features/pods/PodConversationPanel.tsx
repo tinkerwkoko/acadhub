@@ -659,7 +659,7 @@ export function PodConversationPanel({
       <div className="px-4 sm:px-5 py-3 border-b border-divider/60 bg-white flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold text-ink truncate">Pod Conversation</h2>
-          <p className="text-[11px] sm:text-xs text-slateWarm truncate">
+          <p className="text-2xs sm:text-xs text-slateWarm truncate">
             Private to current members of {podName}
           </p>
         </div>
@@ -694,7 +694,7 @@ export function PodConversationPanel({
       {error ? (
         <div
           role="alert"
-          className="mx-3 sm:mx-4 mt-3 px-3.5 py-2.5 rounded-2xl bg-wineSoft/75 border border-wine/20 text-xs text-ink flex items-center justify-between gap-3 shrink-0"
+          className="mx-3 sm:mx-4 mt-3 px-4 py-3 rounded-2xl bg-wineSoft/75 border border-wine/20 text-xs text-ink flex items-center justify-between gap-3 shrink-0"
         >
           <span>{error}</span>
           <button
@@ -720,7 +720,7 @@ export function PodConversationPanel({
                 type="button"
                 disabled={loadingOlder}
                 onClick={() => void handleLoadOlderMessages()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
               >
                 {loadingOlder ? (
                   <Loader2 size={12} className="animate-spin motion-reduce:animate-none" />
@@ -739,11 +739,11 @@ export function PodConversationPanel({
                   return (
                     <div
                       key={entry.key}
-                      className="flex items-center justify-center py-2.5"
+                      className="flex items-center justify-center py-3"
                       role="separator"
                       aria-label={entry.label}
                     >
-                      <span className="px-3 py-1 rounded-full bg-oat/90 text-[11px] font-semibold text-slateWarm">
+                      <span className="px-3 py-1 rounded-full bg-oat/90 text-2xs font-semibold text-slateWarm">
                         {entry.label}
                       </span>
                     </div>
@@ -772,7 +772,7 @@ export function PodConversationPanel({
                     }`}
                   >
                     <div
-                      className={`relative max-w-[92%] sm:max-w-[78%] min-w-0 rounded-2xl px-3.5 py-2.5 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
+                      className={`relative max-w-[92%] sm:max-w-[78%] min-w-0 rounded-2xl px-4 py-3 space-y-1.5 transition-all duration-300 motion-reduce:transition-none ${
                         msg.isDeleted
                           ? 'bg-oatSoft/90 border border-divider/60 text-stoneWarm italic'
                           : msg.isMine
@@ -786,7 +786,7 @@ export function PodConversationPanel({
                     >
                       {/* Sender + Timestamp Header */}
                       {showSenderHeader || msg.isDeleted ? (
-                        <div className="flex items-center justify-between gap-3 text-[11px]">
+                        <div className="flex items-center justify-between gap-3 text-2xs">
                           <span
                             className={`font-bold truncate ${
                               msg.isDeleted
@@ -801,7 +801,7 @@ export function PodConversationPanel({
                           <div className="flex items-center gap-1.5 shrink-0">
                             {msg.editedAt && !msg.isDeleted ? (
                               <span
-                                className={`text-[10px] ${
+                                className={`text-2xs ${
                                   msg.isMine ? 'text-white/75' : 'text-stoneWarm'
                                 }`}
                               >
@@ -834,7 +834,7 @@ export function PodConversationPanel({
                               ? 'Original message is no longer available'
                               : `Jump to quoted message from ${msg.replyTo.senderName}`
                           }
-                          className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[11px] border-l-2 transition-colors cursor-pointer disabled:opacity-70 ${
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-2xs border-l-2 transition-colors cursor-pointer disabled:opacity-70 ${
                             msg.isMine
                               ? 'bg-white/14 hover:bg-white/22 border-white/65 text-white/95'
                               : 'bg-body hover:bg-oatSoft border-wine/55 text-slateWarm'
@@ -843,7 +843,7 @@ export function PodConversationPanel({
                           <p className="font-semibold flex items-center justify-between gap-2">
                             <span className="truncate">{msg.replyTo.senderName}</span>
                             {jumpingQuoteId === msg.replyTo.id ? (
-                              <span className="text-[10px] opacity-80 shrink-0">Locating...</span>
+                              <span className="text-2xs opacity-80 shrink-0">Locating...</span>
                             ) : null}
                           </p>
                           <p className="truncate opacity-90">{msg.replyTo.bodyPreview}</p>
@@ -904,11 +904,11 @@ export function PodConversationPanel({
                             <div
                               role="group"
                               aria-label={`Actions for ${msg.isMine ? 'your message' : msg.sender.firstName}'s message`}
-                              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-[11px] ${
+                              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-2xs ${
                                 msg.isMine ? 'text-white/80' : 'text-stoneWarm'
                               }`}
                             >
-                              <div className="flex flex-wrap items-center gap-2.5">
+                              <div className="flex flex-wrap items-center gap-3">
                                 {canPostToPod ? (
                                   <button
                                     type="button"
@@ -970,7 +970,7 @@ export function PodConversationPanel({
                               </div>
 
                               {!showSenderHeader ? (
-                                <div className="flex items-center gap-1.5 text-[10px] shrink-0">
+                                <div className="flex items-center gap-1.5 text-2xs shrink-0">
                                   {msg.editedAt ? <span>Edited</span> : null}
                                   <span>{formatMessageTimestamp(msg.createdAt)}</span>
                                 </div>
@@ -987,12 +987,12 @@ export function PodConversationPanel({
               {/* Optimistic Sending / Failed Outbound Bubbles */}
               {pendingOutbound.map((item) => (
                 <div key={item.clientMutationId} className="flex flex-col items-end pt-1">
-                  <div className="max-w-[92%] sm:max-w-[78%] rounded-2xl rounded-br-md px-3.5 py-2.5 bg-wine/85 text-white space-y-1.5">
+                  <div className="max-w-[92%] sm:max-w-[78%] rounded-2xl rounded-br-md px-4 py-3 bg-wine/85 text-white space-y-1.5">
                     <p className="text-xs sm:text-sm whitespace-pre-wrap break-words leading-relaxed">
                       {item.body ||
                         (item.attachmentIds.length > 0 ? 'Sending attachment...' : 'Sending...')}
                     </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-white/90">
                       {item.status === 'sending' ? (
                         <span className="inline-flex items-center gap-1">
                           <Loader2 size={11} className="animate-spin motion-reduce:animate-none" />
@@ -1053,7 +1053,7 @@ export function PodConversationPanel({
                   scrollListToBottom(true);
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold shadow-md cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold shadow-md cursor-pointer"
             >
               <ArrowDown size={13} aria-hidden="true" />
               <span>

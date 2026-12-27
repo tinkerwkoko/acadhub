@@ -22,7 +22,7 @@ export default defineConfig({
         'icon-192.png',
         'icon-512.png',
         'icon-512-maskable.png',
-        'illustrations/*.jpg'
+        'illustrations/*.webp'
       ],
       manifest: {
         name: 'acadhub: Study Platform for University Students',
@@ -57,7 +57,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,jpg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,webp,png,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//]
       }

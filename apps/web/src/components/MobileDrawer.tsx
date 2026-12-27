@@ -71,7 +71,7 @@ export function MobileDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex flex-col w-[288px] max-w-[85vw] h-full bg-body shadow-xl border-r border-divider/60 step-enter"
+        className="relative z-10 flex flex-col w-[288px] max-w-[85vw] h-full bg-body shadow-xl border-r border-divider/60 drawer-in"
       >
         <div className="px-5 py-4 border-b border-divider/60 flex items-center justify-between gap-3">
           <div id={titleId} className="min-w-0 flex-1">
@@ -82,7 +82,7 @@ export function MobileDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close navigation menu"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full text-slateWarm hover:bg-oat hover:text-ink transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-full text-slateWarm hover:bg-oat hover:text-ink transition-colors cursor-pointer"
           >
             <X size={18} aria-hidden="true" />
           </button>

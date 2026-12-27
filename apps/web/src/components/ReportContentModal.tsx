@@ -99,7 +99,7 @@ export function ReportContentModal({
         {submitted ? (
           <div className="space-y-4 text-sm text-slateWarm">
             <p>Thank you. Your report has been received for moderator review.</p>
-            <button type="button" onClick={onClose} className="w-full py-2.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer">
+            <button type="button" onClick={onClose} className="w-full py-3 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer">
               Done
             </button>
           </div>

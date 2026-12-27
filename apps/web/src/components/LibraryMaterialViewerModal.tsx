@@ -145,20 +145,20 @@ export function LibraryMaterialViewerModal({
         className={`bg-white shadow-2xl flex flex-col overflow-hidden motion-reduce:transition-none ${
           isFullScreen
             ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0'
-            : 'w-full max-w-4xl max-h-[90vh] rounded-3xl border border-divider/60'
+            : 'w-full max-w-4xl max-h-[90vh] rounded-2xl border border-divider/60'
         }`}
       >
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-4 sm:py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
+              <span className="font-mono px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-bold">
                 {material.courseCode}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stoneWarm">
+              <span className="inline-flex items-center gap-1 text-2xs font-semibold text-stoneWarm">
                 <Lock size={11} aria-hidden="true" />
                 <span>Protected In-App Reader</span>
               </span>
-              <span className="text-[11px] text-stoneWarm">
+              <span className="text-2xs text-stoneWarm">
                 · {formatBytesReadable(material.fileSizeBytes)}
               </span>
             </div>
@@ -176,7 +176,7 @@ export function LibraryMaterialViewerModal({
               aria-pressed={isFullScreen}
               aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
               onClick={() => setIsFullScreen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
             >
               {isFullScreen ? (
                 <>
@@ -196,7 +196,7 @@ export function LibraryMaterialViewerModal({
                 type="button"
                 disabled={isSavingOffline || isSavedOffline}
                 onClick={() => onSaveOffline(material)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 <HardDrive size={12} aria-hidden="true" />
                 <span>
@@ -214,7 +214,7 @@ export function LibraryMaterialViewerModal({
                 type="button"
                 disabled={downloadingOriginal}
                 onClick={() => onDownloadOriginal(material)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Download size={12} aria-hidden="true" />
                 <span>{downloadingOriginal ? 'Downloading...' : 'Download Original'}</span>

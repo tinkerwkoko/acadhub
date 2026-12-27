@@ -717,7 +717,7 @@ export function LibraryPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="card-soft-wine p-6 space-y-1.5">
           <div className="flex items-center justify-between text-wineSoftInk">
-            <p className="text-xs font-bold uppercase tracking-wider">Saved Offline</p>
+            <p className="text-xs font-bold ">Saved Offline</p>
             <HardDrive size={16} aria-hidden="true" />
           </div>
           <p className="font-serif text-3xl font-semibold text-wineSoftInk">
@@ -732,7 +732,7 @@ export function LibraryPage() {
 
         <div className="card-float p-6 space-y-1.5">
           <div className="flex items-center justify-between text-stoneWarm">
-            <p className="text-xs font-bold uppercase tracking-wider">Personal Topic Notes</p>
+            <p className="text-xs font-bold ">Personal Topic Notes</p>
             <StickyNote size={16} aria-hidden="true" />
           </div>
           <p className="font-serif text-3xl font-semibold text-ink">
@@ -745,7 +745,7 @@ export function LibraryPage() {
 
         <div className="card-float p-6 space-y-1.5">
           <div className="flex items-center justify-between text-stoneWarm">
-            <p className="text-xs font-bold uppercase tracking-wider">Bookmarked Topics</p>
+            <p className="text-xs font-bold ">Bookmarked Topics</p>
             <Bookmark size={16} aria-hidden="true" />
           </div>
           <p className="font-serif text-3xl font-semibold text-ink">
@@ -787,7 +787,7 @@ export function LibraryPage() {
 
         {/* Search, Course Filter & New Private Note Bar */}
         {filter !== 'practice_quizzes' ? (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[200px]">
               <Search
                 size={14}
@@ -800,7 +800,7 @@ export function LibraryPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Course Bank materials, notes, topics..."
                 aria-label="Search library materials and notes"
-                className="w-full pl-9 pr-3.5 py-2 rounded-full bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                className="w-full pl-8 pr-4 py-2 rounded-full bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
               />
             </div>
 
@@ -808,7 +808,7 @@ export function LibraryPage() {
               value={semesterFilter}
               onChange={(e) => setSemesterFilter(e.target.value as 'all' | AcademicSemester)}
               aria-label="Filter library by semester"
-              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+              className="w-full sm:w-auto max-w-full px-4 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
             >
               <option value="all">All semesters</option>
               <option value="first">First Semester</option>
@@ -823,7 +823,7 @@ export function LibraryPage() {
                   setTopicFilterId('all');
                 }}
                 aria-label="Filter library by course"
-                className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+                className="w-full sm:w-auto max-w-full px-4 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
               >
                 <option value="all">All courses</option>
                 {availableCourseFilters.map((c) => (
@@ -838,7 +838,7 @@ export function LibraryPage() {
               value={topicFilterId}
               onChange={(e) => setTopicFilterId(e.target.value)}
               aria-label="Filter library by topic"
-              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+              className="w-full sm:w-auto max-w-full px-4 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
             >
               <option value="all">All topics</option>
               <option value="unassigned">General course items (no topic)</option>
@@ -853,7 +853,7 @@ export function LibraryPage() {
               value={semesterFilter}
               onChange={(e) => setSemesterFilter(e.target.value as 'all' | AcademicSemester)}
               aria-label="Filter library by semester"
-              className="w-full sm:w-auto max-w-full px-3.5 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+              className="w-full sm:w-auto max-w-full px-4 py-2 rounded-full bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
             >
               <option value="all">All semesters</option>
               <option value="first">First Semester</option>
@@ -886,14 +886,14 @@ export function LibraryPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-ink">New Private Course Note</p>
-              <span className="inline-flex items-center gap-1 text-[11px] text-stoneWarm">
+              <span className="inline-flex items-center gap-1 text-2xs text-stoneWarm">
                 <Lock size={11} aria-hidden="true" />
                 <span>Private to your account · never shared automatically</span>
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="lib-new-note-course" className="block text-[11px] font-semibold text-ink mb-1">
+                <label htmlFor="lib-new-note-course" className="block text-2xs font-semibold text-ink mb-1">
                   Course
                 </label>
                 <select
@@ -913,7 +913,7 @@ export function LibraryPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="lib-new-note-topic" className="block text-[11px] font-semibold text-ink mb-1">
+                <label htmlFor="lib-new-note-topic" className="block text-2xs font-semibold text-ink mb-1">
                   Topic (optional)
                 </label>
                 <select
@@ -931,7 +931,7 @@ export function LibraryPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="lib-new-note-title" className="block text-[11px] font-semibold text-ink mb-1">
+                <label htmlFor="lib-new-note-title" className="block text-2xs font-semibold text-ink mb-1">
                   Title
                 </label>
                 <input
@@ -1013,7 +1013,7 @@ export function LibraryPage() {
         {!isOnline ? (
           <div
             role="status"
-            className="p-4 rounded-xl bg-oatSoft border border-divider text-xs text-ink flex items-center gap-2.5"
+            className="p-4 rounded-xl bg-oatSoft border border-divider text-xs text-ink flex items-center gap-3"
           >
             <WifiOff size={15} className="text-wine shrink-0" aria-hidden="true" />
             <span>
@@ -1030,8 +1030,8 @@ export function LibraryPage() {
           <div className="space-y-6">
             {/* Offline Files Section */}
             {shelf.offlineItems.length > 0 ? (
-              <section className="space-y-2.5" aria-label="Saved offline materials">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+              <section className="space-y-3" aria-label="Saved offline materials">
+                <h3 className="text-xs font-bold text-stoneWarm flex items-center gap-1.5">
                   <HardDrive size={13} aria-hidden="true" />
                   <span>Saved Offline ({shelf.offlineItems.length})</span>
                 </h3>
@@ -1049,12 +1049,12 @@ export function LibraryPage() {
                           <span className="font-mono text-xs font-bold text-wine">
                             {item.courseCode}
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                             <CheckCircle2 size={11} aria-hidden="true" />
                             <span>Offline Ready</span>
                           </span>
                           {readState && readState.totalPages > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-2xs font-semibold">
                               Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
                             </span>
                           ) : null}
@@ -1064,11 +1064,11 @@ export function LibraryPage() {
                           {item.sizeMb} MB · Valid {daysLeft} {daysLeft === 1 ? 'day' : 'days'} · Private device copy
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <button
                           type="button"
                           onClick={() => setActiveRecord(item)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                         >
                           <BookOpen size={13} aria-hidden="true" />
                           <span>{readState && readState.lastPage > 1 ? 'Continue Offline' : 'Read Offline'}</span>
@@ -1099,8 +1099,8 @@ export function LibraryPage() {
 
             {/* Past Papers & Published Course Materials */}
             {shelf.pastPapers.length > 0 || shelf.otherMaterials.length > 0 ? (
-              <section className="space-y-2.5" aria-label="Course materials">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+              <section className="space-y-3" aria-label="Course materials">
+                <h3 className="text-xs font-bold text-stoneWarm flex items-center gap-1.5">
                   <FileText size={13} aria-hidden="true" />
                   <span>
                     Course Materials ({shelf.pastPapers.length + shelf.otherMaterials.length})
@@ -1112,14 +1112,14 @@ export function LibraryPage() {
                   const rowError =
                     offlineSaveError?.materialId === material.id ? offlineSaveError.message : null;
                   return (
-                    <div key={material.id} className="p-4 rounded-xl bg-body space-y-2.5">
+                    <div key={material.id} className="p-4 rounded-xl bg-body space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-bold text-wine">
                               {material.courseCode}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-[11px] font-semibold text-slateWarm">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-2xs font-semibold text-slateWarm">
                               {material.kind === 'past_question'
                                 ? 'Past Paper'
                                 : material.kind === 'lecture_note'
@@ -1127,22 +1127,22 @@ export function LibraryPage() {
                                   : 'Handout'}
                             </span>
                             {material.semester ? (
-                              <span className="px-2 py-0.5 rounded-full bg-oatSoft text-[11px] font-semibold text-ink">
+                              <span className="px-2 py-0.5 rounded-full bg-oatSoft text-2xs font-semibold text-ink">
                                 {material.semester === 'second' ? '2nd Sem' : '1st Sem'}
                               </span>
                             ) : null}
                             {readState && readState.totalPages > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-2xs font-semibold">
                                 Continue · Page {readState.lastPage} of {readState.totalPages} ({readState.percentComplete}%)
                               </span>
                             ) : null}
                             {material.academicSession ? (
-                              <span className="text-[11px] text-stoneWarm">
+                              <span className="text-2xs text-stoneWarm">
                                 {material.academicSession}
                               </span>
                             ) : null}
                             {material.topicTitle ? (
-                              <span className="px-2 py-0.5 rounded-full bg-oat text-[11px] font-medium text-ink">
+                              <span className="px-2 py-0.5 rounded-full bg-oat text-2xs font-medium text-ink">
                                 {material.topicTitle}
                               </span>
                             ) : null}
@@ -1155,13 +1155,13 @@ export function LibraryPage() {
                               : ''}
                           </p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                           {material.canView !== false && offlineStorageConfigured ? (
                             <button
                               type="button"
                               disabled={!isOnline}
                               onClick={() => setViewingMaterial(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Eye size={12} aria-hidden="true" />
                               <span>{readState && readState.lastPage > 1 ? 'Continue Reading' : 'Read'}</span>
@@ -1172,7 +1172,7 @@ export function LibraryPage() {
                               type="button"
                               disabled={Boolean(savingOfflineId) || !isOnline}
                               onClick={() => void handleSaveMaterialOffline(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <HardDrive size={12} aria-hidden="true" />
                               <span>
@@ -1196,7 +1196,7 @@ export function LibraryPage() {
                               type="button"
                               disabled={downloadingOriginalId === material.id || !isOnline}
                               onClick={() => void handleDownloadOriginalMaterial(material)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white border border-divider hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Download size={12} aria-hidden="true" />
                               <span>
@@ -1230,7 +1230,7 @@ export function LibraryPage() {
                       {rowError ? (
                         <div
                           role="alert"
-                          className="p-2.5 rounded-lg bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-2"
+                          className="p-3 rounded-lg bg-oatSoft border border-wine/25 text-xs text-ink flex items-center justify-between gap-2"
                         >
                           <span>{rowError}</span>
                           <button
@@ -1251,7 +1251,7 @@ export function LibraryPage() {
             {/* Personal Topic Notes */}
             {shelf.notes.length > 0 ? (
               <section className="space-y-3" aria-label="Personal topic notes">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-stoneWarm flex items-center gap-1.5">
                   <StickyNote size={13} aria-hidden="true" />
                   <span>Personal Topic Notes ({shelf.notes.length})</span>
                 </h3>
@@ -1292,7 +1292,7 @@ export function LibraryPage() {
                               value={editTitle}
                               onChange={(e) => setEditTitle(e.target.value)}
                               maxLength={140}
-                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                              className="w-full px-4 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                             />
                           </div>
                           <div>
@@ -1306,7 +1306,7 @@ export function LibraryPage() {
                               id={`library-note-topic-${note.id}`}
                               value={editTopicId}
                               onChange={(e) => setEditTopicId(e.target.value)}
-                              className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                              className="w-full px-4 py-2 rounded-xl bg-white border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                             >
                               <option value="">General course note (no topic)</option>
                               {(topicsByCourseSlug[note.courseSlug] ?? []).map((t) => (
@@ -1340,7 +1340,7 @@ export function LibraryPage() {
                             <button
                               type="button"
                               onClick={() => setEditingNoteId(null)}
-                              className="px-3.5 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                              className="px-4 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1369,11 +1369,11 @@ export function LibraryPage() {
                               </div>
                               <p className="text-sm font-bold text-ink">{note.title}</p>
                               <MarkdownNotePreview content={note.content} />
-                              <p className="text-[11px] text-stoneWarm">
+                              <p className="text-2xs text-stoneWarm">
                                 Private note · Updated {formatShortDate(note.updatedAt)}
                               </p>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                               <Link
                                 to={
                                   note.topicId
@@ -1416,8 +1416,8 @@ export function LibraryPage() {
 
             {/* Bookmarked Topics */}
             {shelf.bookmarks.length > 0 ? (
-              <section className="space-y-2.5" aria-label="Bookmarked topics">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stoneWarm flex items-center gap-1.5">
+              <section className="space-y-3" aria-label="Bookmarked topics">
+                <h3 className="text-xs font-bold text-stoneWarm flex items-center gap-1.5">
                   <Bookmark size={13} aria-hidden="true" />
                   <span>Bookmarked Topics ({shelf.bookmarks.length})</span>
                 </h3>
@@ -1438,14 +1438,14 @@ export function LibraryPage() {
                           </span>
                         </div>
                         <p className="text-sm font-bold text-ink truncate">{bookmark.topicTitle}</p>
-                        <p className="text-[11px] text-stoneWarm">
+                        <p className="text-2xs text-stoneWarm">
                           Bookmarked {formatShortDate(bookmark.createdAt)}
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <Link
                           to={`/app/courses/${bookmark.courseSlug}?topic=${encodeURIComponent(bookmark.topicId)}`}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                          className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
                         >
                           <span>Open Topic</span>
                           <ArrowUpRight size={12} aria-hidden="true" />
@@ -1547,7 +1547,7 @@ export function LibraryPage() {
         <div className="space-y-1.5 max-w-xl">
           <div className="flex items-center gap-2">
             <Lock size={14} className="text-wine" aria-hidden="true" />
-            <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
+            <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-bold">
               Coming Soon
             </span>
           </div>

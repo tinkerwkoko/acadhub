@@ -880,7 +880,7 @@ export function PodWorkspacePage() {
           </p>
           <Link
             to={backPath}
-            className="inline-flex px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+            className="inline-flex px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
           >
             Return to Course Pods
           </Link>
@@ -919,7 +919,7 @@ export function PodWorkspacePage() {
   const canPostToPod = pod.isMember && pod.status === 'active';
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-8">
       {/* Back navigation & Header */}
       <div className="space-y-4">
         <Link
@@ -930,7 +930,7 @@ export function PodWorkspacePage() {
           <span>Back to Course Pods</span>
         </Link>
 
-        <div className="card-float p-6 sm:p-7 space-y-4">
+        <div className="card-float p-6 sm:p-8 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -975,7 +975,7 @@ export function PodWorkspacePage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
               {pod.isCreator ? (
                 <button
                   type="button"
@@ -991,7 +991,7 @@ export function PodWorkspacePage() {
                   type="button"
                   disabled={membershipBusy !== null}
                   onClick={handleRequestLeaveHere}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   <LogOut size={13} aria-hidden="true" />
                   <span>{membershipBusy === 'leave' ? 'Leaving...' : 'Leave Pod'}</span>
@@ -1002,7 +1002,7 @@ export function PodWorkspacePage() {
                   type="button"
                   disabled={membershipBusy !== null}
                   onClick={() => void handleJoinHere()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <Plus size={14} aria-hidden="true" />
                   <span>{membershipBusy === 'join' ? 'Joining...' : 'Join Pod'}</span>
@@ -1063,7 +1063,7 @@ export function PodWorkspacePage() {
               <span>{label}</span>
               {badge !== null ? (
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-1.5 py-0.5 rounded-full text-2xs font-bold ${
                     activeTab === key ? 'bg-white/20 text-white' : 'bg-white text-ink'
                   }`}
                 >
@@ -1090,7 +1090,7 @@ export function PodWorkspacePage() {
               type="button"
               disabled={membershipBusy !== null}
               onClick={() => void handleJoinHere()}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               <Plus size={14} aria-hidden="true" />
               <span>{membershipBusy === 'join' ? 'Joining...' : 'Join Pod to Unlock'}</span>
@@ -1128,7 +1128,7 @@ export function PodWorkspacePage() {
                     value={editPodForm.name}
                     onChange={(e) => setEditPodForm((p) => ({ ...p, name: e.target.value }))}
                     maxLength={80}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
 
@@ -1143,7 +1143,7 @@ export function PodWorkspacePage() {
                     value={editPodForm.description}
                     onChange={(e) => setEditPodForm((p) => ({ ...p, description: e.target.value }))}
                     maxLength={280}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
 
@@ -1279,7 +1279,7 @@ export function PodWorkspacePage() {
           <div className="lg:col-span-4 space-y-6">
             <div className="card-float p-6 space-y-3">
               <h2 className="text-sm font-bold text-ink">Course &amp; Schedule</h2>
-              <dl className="space-y-2.5 text-xs">
+              <dl className="space-y-3 text-xs">
                 <div className="flex justify-between gap-2">
                   <dt className="text-slateWarm">Course</dt>
                   <dd className="font-mono font-bold text-ink">{pod.course.courseCode}</dd>
@@ -1340,7 +1340,7 @@ export function PodWorkspacePage() {
                     Files uploaded here are private to current members of {pod.name}. Supports PDF, PNG, JPEG, WebP, and plain text (.txt) up to {formatBytesReadable(maxUploadBytes)}.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-oat text-stoneWarm text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-oat text-stoneWarm text-2xs font-semibold">
                   <Lock size={11} aria-hidden="true" />
                   <span>Pod members only</span>
                 </span>
@@ -1378,23 +1378,23 @@ export function PodWorkspacePage() {
                         <p className="text-xs font-semibold text-ink">
                           Choose a study file from your device
                         </p>
-                        <p className="text-[11px] text-stoneWarm">
+                        <p className="text-2xs text-stoneWarm">
                           PDF, PNG, JPEG, WebP, or TXT · Max {formatBytesReadable(maxUploadBytes)}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer transition-colors shrink-0"
                       >
                         <Upload size={14} aria-hidden="true" />
                         <span>Share File</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="p-4 rounded-2xl bg-body space-y-3.5">
+                    <div className="p-4 rounded-2xl bg-body space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0 flex items-center gap-2.5">
+                        <div className="min-w-0 flex items-center gap-3">
                           <div className="w-9 h-9 rounded-xl bg-wineSoft text-wine flex items-center justify-center shrink-0">
                             <FileText size={16} aria-hidden="true" />
                           </div>
@@ -1402,7 +1402,7 @@ export function PodWorkspacePage() {
                             <p className="text-xs font-bold text-ink truncate">
                               {selectedFile.name}
                             </p>
-                            <p className="text-[11px] text-stoneWarm">
+                            <p className="text-2xs text-stoneWarm">
                               {formatBytesReadable(selectedFile.size)}
                             </p>
                           </div>
@@ -1434,7 +1434,7 @@ export function PodWorkspacePage() {
                             onChange={(e) => setFileTitle(e.target.value)}
                             maxLength={140}
                             placeholder="e.g. Week 5 Worked Solutions"
-                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
+                            className="w-full px-4 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
                           />
                         </div>
                         <div>
@@ -1452,14 +1452,14 @@ export function PodWorkspacePage() {
                             onChange={(e) => setFileDescription(e.target.value)}
                             maxLength={400}
                             placeholder="What should members focus on?"
-                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
+                            className="w-full px-4 py-2 rounded-xl bg-white border border-divider/80 text-xs text-ink focus:outline-none focus:border-wine"
                           />
                         </div>
                       </div>
 
                       {fileUploadProgress !== null ? (
                         <div className="space-y-1.5" role="status" aria-live="polite">
-                          <div className="flex items-center justify-between text-[11px] text-slateWarm">
+                          <div className="flex items-center justify-between text-2xs text-slateWarm">
                             <span>Uploading privately to {pod.name}...</span>
                             <span className="font-mono font-semibold text-wine">
                               {fileUploadProgress}%
@@ -1479,14 +1479,14 @@ export function PodWorkspacePage() {
                           type="button"
                           disabled={uploadingFile}
                           onClick={handleCancelSelectedFile}
-                          className="min-h-[40px] px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          className="min-h-11 px-4 py-2 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           Cancel
                         </button>
                         <button
                           type="submit"
                           disabled={uploadingFile}
-                          className="inline-flex items-center gap-1.5 min-h-[40px] px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 min-h-11 px-5 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           <Upload size={13} aria-hidden="true" />
                           <span>{uploadingFile ? 'Uploading...' : 'Upload to Pod'}</span>
@@ -1541,7 +1541,7 @@ export function PodWorkspacePage() {
             </div>
 
             {resourcesLoading ? (
-              <div role="status" className="space-y-2.5">
+              <div role="status" className="space-y-3">
                 {[1, 2].map((i) => (
                   <div
                     key={i}
@@ -1581,21 +1581,21 @@ export function PodWorkspacePage() {
                       >
                         <div className="min-w-0 space-y-1 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider/60 text-[11px] font-semibold text-slateWarm">
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-divider/60 text-2xs font-semibold text-slateWarm">
                               {typeLabel}
                             </span>
-                            <span className="text-[11px] text-stoneWarm">
+                            <span className="text-2xs text-stoneWarm">
                               {formatBytesReadable(file.fileSizeBytes)}
                             </span>
                             {isSavedOffline ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                                 <HardDrive size={10} aria-hidden="true" />
                                 <span>Saved Offline</span>
                               </span>
                             ) : null}
                           </div>
                           <p className="text-sm font-bold text-ink break-words">{file.title}</p>
-                          <p className="text-[11px] font-mono text-stoneWarm truncate">
+                          <p className="text-2xs font-mono text-stoneWarm truncate">
                             {file.originalFilename}
                           </p>
                           {file.description ? (
@@ -1603,7 +1603,7 @@ export function PodWorkspacePage() {
                               {file.description}
                             </p>
                           ) : null}
-                          <p className="text-[11px] text-stoneWarm">
+                          <p className="text-2xs text-stoneWarm">
                             Shared by {file.uploadedBy.fullName} · {formatShortDate(file.createdAt)}
                           </p>
                         </div>
@@ -1611,7 +1611,7 @@ export function PodWorkspacePage() {
                           <button
                             type="button"
                             onClick={() => setViewingFile(file)}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
                           >
                             <Eye size={12} aria-hidden="true" />
                             <span>View</span>
@@ -1621,7 +1621,7 @@ export function PodWorkspacePage() {
                               type="button"
                               disabled={isDownloading}
                               onClick={() => void handleDownloadPodFile(file)}
-                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Download size={12} aria-hidden="true" />
                               <span>{isDownloading ? 'Downloading...' : 'Download Original'}</span>
@@ -1632,7 +1632,7 @@ export function PodWorkspacePage() {
                               type="button"
                               disabled={Boolean(savingOfflinePodFileId) || isSavedOffline}
                               onClick={() => void handleSavePodFileOffline(file)}
-                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
+                              className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
                             >
                               <HardDrive size={12} aria-hidden="true" />
                               <span>
@@ -1650,7 +1650,7 @@ export function PodWorkspacePage() {
                               disabled={busyResourceId === file.id}
                               onClick={() => setDeleteFileTarget(file)}
                               aria-label={`Delete uploaded file ${file.title}`}
-                              className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white border border-divider/60 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full bg-white border border-divider/60 hover:bg-wineSoft hover:text-wine text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Trash2 size={12} aria-hidden="true" />
                               <span>Remove</span>
@@ -1687,7 +1687,7 @@ export function PodWorkspacePage() {
                     name="materialId"
                     value={selectedMaterialId}
                     onChange={(e) => setSelectedMaterialId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink"
                   >
                     <option value="">Select a verified {pod.course.courseCode} material...</option>
                     {shareableMaterials.map((mat) => (
@@ -1709,7 +1709,7 @@ export function PodWorkspacePage() {
                     onChange={(e) => setMaterialShareNote(e.target.value)}
                     placeholder="e.g. Focus on Section B questions 3 and 4"
                     maxLength={400}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
               </div>
@@ -1735,7 +1735,7 @@ export function PodWorkspacePage() {
             </div>
 
             {resourcesLoading ? (
-              <div role="status" className="space-y-2.5">
+              <div role="status" className="space-y-3">
                 {[1, 2].map((i) => (
                   <div
                     key={i}
@@ -1752,7 +1752,7 @@ export function PodWorkspacePage() {
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-[11px] font-semibold text-slateWarm">
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-divider text-2xs font-semibold text-slateWarm">
                           {mat.kind === 'past_question'
                             ? 'Past Paper'
                             : mat.kind === 'lecture_note'
@@ -1760,10 +1760,10 @@ export function PodWorkspacePage() {
                               : 'Handout'}
                         </span>
                         {mat.academicSession ? (
-                          <span className="text-[11px] text-stoneWarm">{mat.academicSession}</span>
+                          <span className="text-2xs text-stoneWarm">{mat.academicSession}</span>
                         ) : null}
                         {mat.topicTitle ? (
-                          <span className="text-[11px] font-semibold text-wine">
+                          <span className="text-2xs font-semibold text-wine">
                             Topic: {mat.topicTitle}
                           </span>
                         ) : null}
@@ -1772,7 +1772,7 @@ export function PodWorkspacePage() {
                       {mat.note ? (
                         <p className="text-xs text-slateWarm leading-relaxed">{mat.note}</p>
                       ) : null}
-                      <p className="text-[11px] text-stoneWarm">
+                      <p className="text-2xs text-stoneWarm">
                         {formatBytesReadable(mat.fileSizeBytes)} · Shared by {mat.sharedBy.fullName} on{' '}
                         {formatShortDate(mat.createdAt)}
                       </p>
@@ -1802,7 +1802,7 @@ export function PodWorkspacePage() {
                 ))}
               </div>
             ) : (
-              <div className="p-7 rounded-2xl bg-body text-center space-y-2">
+              <div className="p-8 rounded-2xl bg-body text-center space-y-2">
                 <p className="text-sm font-bold text-ink">No shared materials yet</p>
                 <p className="text-xs text-slateWarm max-w-md mx-auto leading-relaxed">
                   {availableMaterials.length > 0
@@ -1837,7 +1837,7 @@ export function PodWorkspacePage() {
                     onChange={(e) => setLinkTitle(e.target.value)}
                     placeholder="e.g. Visualgo Tree Rotation Walkthrough"
                     maxLength={140}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
                 <div>
@@ -1852,7 +1852,7 @@ export function PodWorkspacePage() {
                     onChange={(e) => setLinkUrl(e.target.value)}
                     placeholder="https://visualgo.net/en/bst"
                     maxLength={2048}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
               </div>
@@ -1868,7 +1868,7 @@ export function PodWorkspacePage() {
                   onChange={(e) => setLinkDesc(e.target.value)}
                   placeholder="Why this link helps for this week's topic..."
                   maxLength={400}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                 />
               </div>
               {linkFormError ? (
@@ -1892,7 +1892,7 @@ export function PodWorkspacePage() {
           <div className="card-float p-6 space-y-4">
             <h2 className="text-base font-bold text-ink">Shared Links ({links.length})</h2>
             {resourcesLoading ? (
-              <div role="status" className="space-y-2.5">
+              <div role="status" className="space-y-3">
                 {[1, 2].map((i) => (
                   <div
                     key={i}
@@ -1905,7 +1905,7 @@ export function PodWorkspacePage() {
                 {links.map((item) => {
                   const isEditing = editingLinkId === item.id;
                   return (
-                    <div key={item.id} className="p-4 rounded-xl bg-body space-y-2.5">
+                    <div key={item.id} className="p-4 rounded-xl bg-body space-y-3">
                       {isEditing ? (
                         <form
                           onSubmit={(e) => void handleSaveEditLink(e, item.id)}
@@ -1945,7 +1945,7 @@ export function PodWorkspacePage() {
                             <button
                               type="button"
                               onClick={() => setEditingLinkId(null)}
-                              className="px-3.5 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                              className="px-4 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1976,7 +1976,7 @@ export function PodWorkspacePage() {
                                 {item.description}
                               </p>
                             ) : null}
-                            <p className="text-[11px] text-stoneWarm">
+                            <p className="text-2xs text-stoneWarm">
                               Shared by {item.sharedBy.fullName} · {formatShortDate(item.createdAt)}
                             </p>
                           </div>
@@ -2021,7 +2021,7 @@ export function PodWorkspacePage() {
                 })}
               </div>
             ) : (
-              <div className="p-7 rounded-2xl bg-body text-center space-y-1.5">
+              <div className="p-8 rounded-2xl bg-body text-center space-y-1.5">
                 <p className="text-sm font-bold text-ink">No links shared yet</p>
                 <p className="text-xs text-slateWarm max-w-md mx-auto">
                   Share lecture recordings, visualizers, or reference articles above so everyone in the pod can revisit them.
@@ -2042,7 +2042,7 @@ export function PodWorkspacePage() {
                   <StickyNote size={15} className="text-wine" aria-hidden="true" />
                   <h2 className="text-sm font-bold text-ink">Write a Shared Pod Note</h2>
                 </div>
-                <span className="text-[11px] text-stoneWarm">
+                <span className="text-2xs text-stoneWarm">
                   Visible to members of {pod.name} (separate from your private Library notes)
                 </span>
               </div>
@@ -2058,7 +2058,7 @@ export function PodWorkspacePage() {
                   onChange={(e) => setNoteTitle(e.target.value)}
                   placeholder="e.g. Week 4 Check-in Summary & Worked Examples"
                   maxLength={140}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
                 />
               </div>
               <div>
@@ -2073,7 +2073,7 @@ export function PodWorkspacePage() {
                   onChange={(e) => setNoteContent(e.target.value)}
                   placeholder="Share study summaries, check-in takeaways, or problem breakdowns..."
                   maxLength={8000}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-xs text-ink leading-relaxed focus:outline-none focus:border-wine"
                 />
               </div>
               {noteFormError ? (
@@ -2097,7 +2097,7 @@ export function PodWorkspacePage() {
           <div className="card-float p-6 space-y-4">
             <h2 className="text-base font-bold text-ink">Pod Notes ({notes.length})</h2>
             {resourcesLoading ? (
-              <div role="status" className="space-y-2.5">
+              <div role="status" className="space-y-3">
                 {[1, 2].map((i) => (
                   <div
                     key={i}
@@ -2138,7 +2138,7 @@ export function PodWorkspacePage() {
                             <button
                               type="button"
                               onClick={() => setEditingNoteId(null)}
-                              className="px-3.5 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                              className="px-4 py-1.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -2156,7 +2156,7 @@ export function PodWorkspacePage() {
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0 space-y-1">
                               <h3 className="text-sm font-bold text-ink">{item.title}</h3>
-                              <p className="text-[11px] text-stoneWarm">
+                              <p className="text-2xs text-stoneWarm">
                                 By {item.author.fullName} · Updated {formatShortDate(item.updatedAt)}
                               </p>
                             </div>
@@ -2196,7 +2196,7 @@ export function PodWorkspacePage() {
                 })}
               </div>
             ) : (
-              <div className="p-7 rounded-2xl bg-body text-center space-y-1.5">
+              <div className="p-8 rounded-2xl bg-body text-center space-y-1.5">
                 <p className="text-sm font-bold text-ink">No shared pod notes yet</p>
                 <p className="text-xs text-slateWarm max-w-md mx-auto">
                   Post a summary or worked solution above to build a shared revision shelf for your pod.
@@ -2236,7 +2236,7 @@ export function PodWorkspacePage() {
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {pod.members.map((member) => (
               <div
                 key={member.userId}
@@ -2250,7 +2250,7 @@ export function PodWorkspacePage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-bold text-ink truncate">{member.fullName}</p>
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold ${
                           member.role === 'leader'
                             ? 'bg-wineSoft text-wineSoftInk'
                             : 'bg-white border border-divider text-slateWarm'

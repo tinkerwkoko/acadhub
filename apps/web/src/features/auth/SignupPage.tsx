@@ -147,7 +147,7 @@ export function SignupPage() {
   };
 
   return (
-    <div className="card-float p-8 sm:p-11 space-y-6">
+    <div className="card-float p-8 sm:p-12 space-y-6">
       <div className="text-center">
         <h1 className="font-serif text-3xl font-semibold text-ink">Create your account</h1>
         <p className="mt-1.5 text-sm text-slateWarm">
@@ -212,7 +212,7 @@ export function SignupPage() {
           showStrength
         />
 
-        <label className="flex items-start gap-2.5 text-xs text-slateWarm cursor-pointer">
+        <label className="flex items-start gap-3 text-xs text-slateWarm cursor-pointer">
           <input
             type="checkbox"
             checked={accepted}
@@ -233,7 +233,7 @@ export function SignupPage() {
         </label>
 
         {unverifiedNotice ? (
-          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-2.5">
+          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-3">
             <p className="font-semibold">
               This email is already registered, just waiting for verification. Verify your email to activate your account.
             </p>
@@ -252,7 +252,7 @@ export function SignupPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-3.5 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+          className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
         >
           {submitting ? 'Creating account...' : 'Create account'}
         </button>

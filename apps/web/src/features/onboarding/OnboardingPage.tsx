@@ -526,7 +526,7 @@ export function OnboardingPage() {
         />
       </div>
 
-      <div className="card-float p-8 sm:p-11">
+      <div className="card-float p-8 sm:p-12">
         {step === 1 ? (
           <div className="space-y-6">
             <div>
@@ -544,7 +544,7 @@ export function OnboardingPage() {
                 <button
                   type="button"
                   onClick={() => setInstitutionsReloadKey((k) => k + 1)}
-                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
                 >
                   Retry
                 </button>
@@ -565,7 +565,7 @@ export function OnboardingPage() {
                     dirtyRef.current.courses = true;
                     setSelection((prev) => clearOnInstitutionChange(prev, e.target.value));
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
                 >
                   {institutionsLoading ? (
                     <option value="">Loading institutions...</option>
@@ -597,7 +597,7 @@ export function OnboardingPage() {
                     dirtyRef.current.courses = true;
                     setSelection((prev) => clearOnDepartmentChange(prev, e.target.value));
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm disabled:opacity-60"
                 >
                   {!selection.institutionId ? (
                     <option value="">Select an institution first</option>
@@ -672,7 +672,7 @@ export function OnboardingPage() {
                       >
                         <span className="block">{prog.name}</span>
                         <span
-                          className={`text-[11px] font-medium ${
+                          className={`text-2xs font-medium ${
                             active ? 'text-white/80' : 'text-stoneWarm'
                           }`}
                         >
@@ -748,7 +748,7 @@ export function OnboardingPage() {
                   trackAnalyticsEvent('onboarding_step_completed', { step: 1 });
                   setStep(2);
                 }}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
+                className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
                 Continue to {selection.academicLevel} courses →
               </button>
@@ -777,7 +777,7 @@ export function OnboardingPage() {
                   setProposalError(null);
                   setProposalOpen((prev) => !prev);
                 }}
-                className="px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer shrink-0"
+                className="px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer shrink-0"
               >
                 {proposalOpen ? 'Close form' : '+ Add missing course'}
               </button>
@@ -803,7 +803,7 @@ export function OnboardingPage() {
                 ) : null}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label htmlFor="onb-prop-code" className="block text-[11px] font-semibold text-ink mb-1">
+                    <label htmlFor="onb-prop-code" className="block text-2xs font-semibold text-ink mb-1">
                       Course code
                     </label>
                     <input
@@ -818,7 +818,7 @@ export function OnboardingPage() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="onb-prop-title" className="block text-[11px] font-semibold text-ink mb-1">
+                    <label htmlFor="onb-prop-title" className="block text-2xs font-semibold text-ink mb-1">
                       Course title
                     </label>
                     <input
@@ -833,7 +833,7 @@ export function OnboardingPage() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="onb-prop-units" className="block text-[11px] font-semibold text-ink mb-1">
+                    <label htmlFor="onb-prop-units" className="block text-2xs font-semibold text-ink mb-1">
                       Units
                     </label>
                     <select
@@ -925,7 +925,7 @@ export function OnboardingPage() {
                 <button
                   type="button"
                   onClick={() => setOfferingsReloadKey((k) => k + 1)}
-                  className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold shrink-0 cursor-pointer"
                 >
                   Retry
                 </button>
@@ -977,12 +977,12 @@ export function OnboardingPage() {
                     );
                     const selectedUnits = selectedInGroup.reduce((sum, o) => sum + o.units, 0);
                     return (
-                      <div key={group.key} className="space-y-2.5">
+                      <div key={group.key} className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-stoneWarm/15">
-                          <h2 className="text-xs font-bold uppercase tracking-wider text-ink">
+                          <h2 className="text-xs font-bold text-ink">
                             {group.label}
                           </h2>
-                          <span className="text-[11px] text-slateWarm font-semibold">
+                          <span className="text-2xs text-slateWarm font-semibold">
                             {selectedInGroup.length} of {group.items.length} selected
                             {selectedUnits > 0 ? ` · ${selectedUnits} units` : ''}
                           </span>
@@ -1007,7 +1007,7 @@ export function OnboardingPage() {
                                       {offering.courseCode}
                                     </span>
                                     <span
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                      className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${
                                         picked
                                           ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                                           : 'bg-white text-slateWarm border border-stoneWarm/20'
@@ -1016,20 +1016,20 @@ export function OnboardingPage() {
                                       {picked ? 'Confirmed' : 'Likely'}
                                     </span>
                                     {isActiveSemester ? (
-                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                                         Active Semester
                                       </span>
                                     ) : null}
                                     {suggestionMeta?.verificationStatus === 'student_proposed' ? (
-                                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-2xs font-semibold">
                                         Student Proposed
                                       </span>
                                     ) : suggestionMeta?.verificationStatus === 'official' ? (
-                                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-2xs font-semibold">
                                         Official
                                       </span>
                                     ) : (
-                                      <span className="px-2 py-0.5 rounded-full bg-oat text-ink border border-stoneWarm/20 text-[10px] font-semibold">
+                                      <span className="px-2 py-0.5 rounded-full bg-oat text-ink border border-stoneWarm/20 text-2xs font-semibold">
                                         Curated
                                       </span>
                                     )}
@@ -1045,7 +1045,7 @@ export function OnboardingPage() {
                                     </span>
                                     {suggestionMeta?.isMostStudentsTaking &&
                                     suggestionMeta.mostStudentsLabel ? (
-                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                      <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                                         {suggestionMeta.mostStudentsLabel}
                                       </span>
                                     ) : null}
@@ -1074,7 +1074,7 @@ export function OnboardingPage() {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
+                className="px-5 py-3 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer"
               >
                 ← Back
               </button>
@@ -1088,7 +1088,7 @@ export function OnboardingPage() {
                   setSubmitErrors([]);
                   setStep(3);
                 }}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+                className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
               >
                 {selection.selectedOfferingIds.length > 0
                   ? `Continue with ${selection.selectedOfferingIds.length} ${
@@ -1150,7 +1150,7 @@ export function OnboardingPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-3">
               {(
                 [
                   ['quiet', 'Quiet'],
@@ -1165,7 +1165,7 @@ export function OnboardingPage() {
                     dirtyRef.current.preferences = true;
                     setSelection((prev) => ({ ...prev, studyStyle: val }));
                   }}
-                  className={`py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                  className={`py-3 rounded-xl text-xs font-semibold cursor-pointer ${
                     selection.studyStyle === val
                       ? 'bg-wine text-white'
                       : 'bg-body text-slateWarm'
@@ -1181,7 +1181,7 @@ export function OnboardingPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => setStep(2)}
-                className="px-5 py-2.5 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-3 rounded-full bg-oat text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 ← Back
               </button>
@@ -1189,7 +1189,7 @@ export function OnboardingPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleFinishSetup()}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
+                className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer"
               >
                 {submitting
                   ? 'Saving setup...'
@@ -1228,7 +1228,7 @@ export function OnboardingPage() {
                 Setting up your {selection.academicLevel} {programmeLabel} courses and study shelf.
               </p>
             </div>
-            <div className="max-w-sm mx-auto space-y-2.5 text-left text-xs">
+            <div className="max-w-sm mx-auto space-y-3 text-left text-xs">
               <div className="p-3 rounded-xl bg-wineSoft text-wineSoftInk font-semibold">
                 ✓ Organizing your {selection.academicLevel} courses ({selection.selectedOfferingIds.length} added)
               </div>

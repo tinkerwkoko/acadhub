@@ -554,7 +554,7 @@ export function PodMessageComposer({
   }
 
   return (
-    <div className="px-2.5 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-divider/60 bg-white space-y-2 shrink-0 min-w-0">
+    <div className="px-3 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-divider/60 bg-white space-y-2 shrink-0 min-w-0">
       {/* Edit Mode Banner */}
       {editingMessage ? (
         <div className="px-3 py-2 rounded-2xl bg-oatSoft border border-divider/60 flex items-center justify-between gap-2 text-xs min-w-0">
@@ -631,7 +631,7 @@ export function PodMessageComposer({
                 }`}
               />
               {img.status === 'uploading' ? (
-                <div className="absolute inset-0 bg-ink/35 flex flex-col items-center justify-center text-white text-[10px] font-mono">
+                <div className="absolute inset-0 bg-ink/35 flex flex-col items-center justify-center text-white text-2xs font-mono">
                   <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />
                   <span>{img.progress}%</span>
                 </div>
@@ -640,7 +640,7 @@ export function PodMessageComposer({
                   type="button"
                   onClick={() => void uploadSingleImage(img)}
                   title={img.error ?? 'Upload failed. Tap to retry.'}
-                  className="absolute inset-0 bg-ink/60 text-white flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer"
+                  className="absolute inset-0 bg-ink/60 text-white flex flex-col items-center justify-center gap-0.5 text-2xs font-semibold cursor-pointer"
                 >
                   <RefreshCw size={12} aria-hidden="true" />
                   <span>Retry</span>
@@ -664,7 +664,7 @@ export function PodMessageComposer({
         <div
           role="status"
           aria-live="polite"
-          className="px-3 py-2 rounded-[22px] bg-wineSoft/75 border border-wine/20 flex flex-wrap items-center justify-between gap-2"
+          className="px-3 py-2 rounded-2xl bg-wineSoft/75 border border-wine/20 flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-wine animate-pulse motion-reduce:animate-none shrink-0" />
@@ -677,7 +677,7 @@ export function PodMessageComposer({
             <button
               type="button"
               onClick={handleCancelRecording}
-              className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white hover:bg-oat text-slateWarm text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full bg-white hover:bg-oat text-slateWarm text-xs font-semibold cursor-pointer"
             >
               <Trash2 size={13} aria-hidden="true" />
               <span>Discard</span>
@@ -685,7 +685,7 @@ export function PodMessageComposer({
             <button
               type="button"
               onClick={handleStopRecording}
-              className="inline-flex items-center gap-1 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
             >
               <Square size={12} aria-hidden="true" />
               <span>Stop</span>
@@ -693,14 +693,14 @@ export function PodMessageComposer({
           </div>
         </div>
       ) : voiceDraft ? (
-        <div className="px-3 py-2.5 rounded-[22px] bg-oatSoft border border-divider/70 space-y-2">
+        <div className="px-3 py-3 rounded-2xl bg-oatSoft border border-divider/70 space-y-2">
           <audio
             ref={previewAudioRef}
             src={voiceDraft.previewUrl}
             onEnded={() => setPreviewPlaying(false)}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => {
@@ -724,7 +724,7 @@ export function PodMessageComposer({
               </button>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-ink">Voice note ready</p>
-                <p className="text-[11px] font-mono text-stoneWarm">
+                <p className="text-2xs font-mono text-stoneWarm">
                   {voiceDraft.status === 'uploading'
                     ? `Uploading ${voiceDraft.progress}%...`
                     : formatVoiceDuration(voiceDraft.durationSec)}
@@ -736,7 +736,7 @@ export function PodMessageComposer({
                 type="button"
                 disabled={voiceDraft.status === 'uploading' || sending}
                 onClick={handleDiscardVoiceDraft}
-                className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-white hover:bg-oat text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full bg-white hover:bg-oat text-slateWarm text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Trash2 size={13} aria-hidden="true" />
                 <span>Discard</span>
@@ -745,7 +745,7 @@ export function PodMessageComposer({
                 type="button"
                 disabled={!isOnline || voiceDraft.status === 'uploading' || sending}
                 onClick={() => void handleSendVoiceDraft()}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {voiceDraft.status === 'uploading' || sending ? (
                   <Loader2 size={13} className="animate-spin motion-reduce:animate-none" />
@@ -757,7 +757,7 @@ export function PodMessageComposer({
             </div>
           </div>
           {voiceDraft.error ? (
-            <p role="alert" className="text-[11px] font-medium text-wine">
+            <p role="alert" className="text-2xs font-medium text-wine">
               {voiceDraft.error}
             </p>
           ) : null}
@@ -766,7 +766,7 @@ export function PodMessageComposer({
         /* Main Compact AcadHub Message Composer — Image & Voice Controls Always Accessible */
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="flex items-end gap-1 sm:gap-1.5 rounded-[24px] bg-body border border-divider/80 focus-within:border-wine/50 focus-within:bg-white px-1.5 sm:px-2 py-1.5 transition-colors min-w-0"
+          className="flex items-end gap-1 sm:gap-1.5 rounded-2xl bg-body border border-divider/80 focus-within:border-wine/50 focus-within:bg-white px-1.5 sm:px-2 py-1.5 transition-colors min-w-0"
         >
           {!editingMessage ? (
             <>
@@ -839,7 +839,7 @@ export function PodMessageComposer({
             type="submit"
             disabled={!canSubmit}
             aria-label={editingMessage ? 'Save edited message' : 'Send message'}
-            className="min-h-[36px] min-w-[36px] px-3 sm:px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+            className="min-h-9 min-w-[36px] px-3 sm:px-4 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
           >
             {sending ? (
               <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
