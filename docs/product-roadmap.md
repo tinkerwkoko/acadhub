@@ -233,6 +233,21 @@ Recheck each item in current code before fixing; do not spin up separate micro-P
 
 ---
 
+### App gaps found while rebuilding the public website
+
+Noted for the app phase. None of these is started. The website must not promise them until they work.
+
+- **Semester breaks (product decision):** once a semester is over, inactivity must not lower a student's Study Tier. Today `calculateStudyTier` always counts the last four weeks, so a holiday drops everyone. `academic_calendar_events` already has `semester_start` and `semester_end` to build on.
+- **AI notes and quizzes:** the `ai-generate` function exists, but no student screen calls it. The home page, pricing, FAQ and terms still mention it.
+- **Student Plus:** no checkout, and the Free limit on offline past questions (`freePastQuestionCourseAllowance`) is not enforced. The plan is inactive during the pilot.
+- **Exam Mode:** never built, so its mentions were removed from the website. Quizzes do save as you go and resume.
+- **Idle pods:** `podInactivityArchiveDays` is set to 30, but nothing uses it.
+- **Swipe to reply:** not built. Replies work from a button.
+- **New material alerts:** students are not told when a material is published for their course.
+- **Public course list:** the website reads a fixed list in `seedData.ts`, not the live catalogue.
+
+---
+
 ## 7. Standard 10-Step Engineering Workflow (Every Module)
 
 1. **Existing implementation review:** Inspect existing frontend screens, API modules, DB tables, SQL migrations, RLS policies, triggers, Edge Functions, and tests first.

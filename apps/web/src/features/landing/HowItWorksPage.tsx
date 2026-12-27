@@ -47,12 +47,10 @@ export function HowItWorksPage() {
           <div className="order-first lg:order-none lg:col-span-5 lg:col-start-8">
             <h2 className="t-title">Showing up is the whole score</h2>
             <p className="t-lead mt-4">
-              Start the study timer when you read. Twenty minutes and the day counts, and your days in the last four weeks set your
-              Study Tier.
+              Put the timer on and read. Twenty minutes, and that day is in the bag. Eight days in four weeks makes you Silver, twelve
+              makes you Gold.
             </p>
-            <p className="t-lead mt-4">
-              Your first 14 days are marked New, so nobody rushes you. It is never about grades, and there is no public leaderboard.
-            </p>
+            <p className="t-lead mt-4">Just joined? Take two weeks to settle in first. And relax, your CGPA is not invited.</p>
           </div>
         </ScrollReveal>
       </section>

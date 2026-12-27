@@ -46,7 +46,7 @@ const WEEKS: { name: string; mark: string; mood: string; quote: string; title: s
     mood: 'Ready',
     quote: '“Bring it on.”',
     title: 'Walk in prepared.',
-    body: 'Test yourself in Study Mode or Humane Exam Mode until the questions start to feel familiar.',
+    body: 'Take the practice quizzes again and again until the questions start to feel familiar.',
     to: '/auth/signup',
     cta: 'Start free',
     scene: 'practice',

@@ -22,7 +22,7 @@ const FAQ_GROUPS = [
       { q: 'Can I read past questions when I have no mobile data?', a: 'Yes. Tap "Save offline" on any course material or past question to keep a protected copy inside the app for up to 60 days so revision keeps working in lecture halls or on transit.' },
       { q: 'How do 1-to-1 Partner Matching and 5-Person Pods protect my privacy?', a: 'Before mutual acceptance, match cards show only first name, level, shared courses, study style, and Study Tier. Phone numbers, photos, and emails stay hidden, and you can unmatch, block, or report in one tap.' },
       { q: 'What is a Study Tier, and will other students rank me?', a: 'There are zero public leaderboards. Your Study Tier (New, Bronze, Silver, or Gold) reflects your recent 4-week study consistency, never your grades, and every new student starts with a 14-day grace period.' },
-      { q: 'What happens if a phone call or dropped network interrupts Exam Mode or my Timer?', a: 'Humane Exam Mode never auto-fails or disqualifies you for answering a call or briefly switching tabs. Both quiz answers and Study Timer sessions save locally on your phone and sync once your signal returns.' }
+      { q: 'What happens if a phone call interrupts my quiz or my timer?', a: 'Your quiz answers save as you pick them, so you can leave and resume later. The study timer keeps counting until you pause it, even if you leave the app.' }
     ]
   },
   {

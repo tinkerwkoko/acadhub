@@ -640,6 +640,15 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 @media (min-width: 640px) { .away-quiz { margin: 32px; padding: 28px; } }
 @media (prefers-reduced-motion: reduce) { .path::after, .path-dot, .away-quiz { transition: none; } }
 
+/* Pricing: a receipt that prints, and the answer to "do you need Plus?". */
+.printer-slot { position: relative; z-index: 1; height: 18px; border-radius: 999px; background: var(--color-oatDeep); box-shadow: inset 0 3px 5px rgb(68 2 15 / 0.16); }
+.printer-window { margin: -9px 18px 0; padding: 0 12px 28px; overflow: hidden; min-height: 500px; position: relative; z-index: 2; }
+.receipt { padding: 32px 20px 40px; background: #fff; filter: drop-shadow(0 6px 10px rgb(68 2 15 / 0.08)); --z: 14px; -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--z) 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--z) 100%; animation: print 900ms steps(14, end) both; }
+@keyframes print { from { transform: translateY(-100%); } }
+.verdict { display: grid; align-content: center; min-height: 260px; padding: 32px; border-radius: 28px; text-align: center; transition: background-color 320ms var(--ease-standard); }
+@media (min-width: 640px) { .receipt { padding-inline: 28px; } }
+@media (prefers-reduced-motion: reduce) { .receipt { animation: none; } }
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
