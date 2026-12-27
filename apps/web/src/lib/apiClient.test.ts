@@ -415,4 +415,24 @@ describe('frontend apiClient', () => {
       }
     ]);
   });
+
+  it('sends contact messages without sign-in and surfaces a refusal', async () => {
+    const message = { requestId: INST_ID, name: 'Test Sender', email: 'sender@example.com', message: 'Hello' };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ reference: 'ACH-0123456789' }, 201))
+      .mockResolvedValueOnce(jsonResponse({ error: 'Too Many Requests', message: 'Try later.' }, 429));
+    const getToken = vi.fn(async () => 'should-not-be-called');
+    const client = createApiClient({
+      baseUrl: 'https://api-staging.acadhub.study',
+      getAccessToken: getToken,
+      fetchImpl: fetchMock
+    });
+
+    await expect(client.submitContactMessage(message)).resolves.toEqual({ reference: 'ACH-0123456789' });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api-staging.acadhub.study/api/v1/support/contact');
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual(message);
+    expect(getToken).not.toHaveBeenCalled();
+    await expect(client.submitContactMessage(message)).rejects.toMatchObject({ statusCode: 429, message: 'Try later.' });
+  });
 });

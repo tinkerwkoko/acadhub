@@ -683,7 +683,8 @@ export class AdminPlatformService {
   async listSupportTickets(user: AuthenticatedUser) {
     return this.databaseService.withUserContext(user, async (tx) => {
       const res = await tx.execute(sql`
-        select t.id, t.ticket_number, t.user_id, p.full_name as student_name, t.category,
+        select t.id, t.ticket_number, t.user_id, p.full_name as student_name,
+               t.contact_name, t.contact_email, t.category,
                t.subject, t.priority, t.status, t.sla_due_at, t.resolved_at, t.created_at, t.updated_at,
                (select count(*)::int from public.support_ticket_messages m where m.ticket_id = t.id) as message_count
         from public.support_tickets t
@@ -739,7 +740,8 @@ export class AdminPlatformService {
   async getSupportTicketDetail(user: AuthenticatedUser, ticketId: string) {
     return this.databaseService.withUserContext(user, async (tx) => {
       const ticketRes = await tx.execute(sql`
-        select t.id, t.ticket_number, t.user_id, p.full_name as student_name, t.category,
+        select t.id, t.ticket_number, t.user_id, p.full_name as student_name,
+               t.contact_name, t.contact_email, t.category,
                t.subject, t.priority, t.status, t.sla_due_at, t.resolved_at, t.created_at, t.updated_at
         from public.support_tickets t
         left join public.profiles p on p.id = t.user_id

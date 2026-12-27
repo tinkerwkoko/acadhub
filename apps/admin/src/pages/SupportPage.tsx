@@ -3,6 +3,11 @@ import { LifeBuoy, Plus } from 'lucide-react';
 import { adminApi } from '../lib/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
 
+function contactReplyHref(ticket: Record<string, unknown>): string {
+  const subject = encodeURIComponent(`Re: your message to AcadHub (${String(ticket.ticket_number)})`);
+  return `mailto:${encodeURIComponent(String(ticket.contact_email))}?subject=${subject}`;
+}
+
 export function SupportPage() {
   const { can } = useAdminAuth();
   const [tab, setTab] = useState<'tickets' | 'announcements' | 'notifications'>('tickets');
@@ -48,7 +53,7 @@ export function SupportPage() {
     e.preventDefault();
     if (!selectedTicket || !replyBody.trim()) return;
     const tid = String(selectedTicket.ticket.id);
-    await adminApi.addTicketMessage(tid, replyBody.trim(), replyInternal);
+    await adminApi.addTicketMessage(tid, replyBody.trim(), replyInternal || Boolean(selectedTicket.ticket.contact_email));
     setReplyBody('');
     setReplyInternal(false);
     await openTicket(tid);
@@ -170,25 +175,42 @@ export function SupportPage() {
                   <button type="button" onClick={() => setSelectedTicket(null)} className="text-[#57534E] font-semibold cursor-pointer">Close</button>
                 </div>
               </div>
+              {selectedTicket.ticket.contact_email ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FAF7F2] text-xs">
+                  <span className="break-all">
+                    From {String(selectedTicket.ticket.contact_name)} ({String(selectedTicket.ticket.contact_email)}). Address not verified.
+                  </span>
+                  <a
+                    href={contactReplyHref(selectedTicket.ticket)}
+                    className="px-4 py-1.5 rounded-xl bg-[#7A1E2C] text-white font-semibold"
+                  >
+                    Reply by email
+                  </a>
+                </div>
+              ) : null}
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {selectedTicket.messages.map((m) => (
                   <div key={String(m.id)} className={`p-3 rounded-xl text-xs ${m.is_internal ? 'bg-amber-50 border border-amber-200' : 'bg-[#FAF7F2]'}`}>
                     <p className="font-semibold text-[10px] uppercase text-[#78716C]">
                       {String(m.author_role)} {m.is_internal ? '· Internal Note' : ''} · {new Date(String(m.created_at)).toLocaleString()}
                     </p>
-                    <p className="mt-1 text-[#1C1917]">{String(m.body)}</p>
+                    <p className="mt-1 text-[#1C1917] whitespace-pre-wrap break-words">{String(m.body)}</p>
                   </div>
                 ))}
               </div>
               {can('support.manage') ? (
                 <form onSubmit={handleSendReply} className="space-y-2 pt-2 border-t border-[#E4DDD2]">
-                  <textarea value={replyBody} onChange={(e) => setReplyBody(e.target.value)} rows={2} placeholder="Write a reply or internal note..." className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
+                  <textarea value={replyBody} onChange={(e) => setReplyBody(e.target.value)} rows={2} placeholder={selectedTicket.ticket.contact_email ? 'Write an internal note...' : 'Write a reply or internal note...'} className="w-full px-3 py-2 text-xs border border-[#E4DDD2] rounded-xl" />
                   <div className="flex items-center justify-between">
-                    <label className="inline-flex items-center gap-1.5 text-xs text-[#57534E]">
-                      <input type="checkbox" checked={replyInternal} onChange={(e) => setReplyInternal(e.target.checked)} className="accent-[#7A1E2C]" />
-                      Internal note (hidden from student)
-                    </label>
-                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-[#7A1E2C] text-white text-xs font-semibold cursor-pointer">Send</button>
+                    {selectedTicket.ticket.contact_email ? (
+                      <span className="text-xs text-[#57534E]">Notes stay internal. Use Reply by email to answer.</span>
+                    ) : (
+                      <label className="inline-flex items-center gap-1.5 text-xs text-[#57534E]">
+                        <input type="checkbox" checked={replyInternal} onChange={(e) => setReplyInternal(e.target.checked)} className="accent-[#7A1E2C]" />
+                        Internal note (hidden from student)
+                      </label>
+                    )}
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-[#7A1E2C] text-white text-xs font-semibold cursor-pointer">{selectedTicket.ticket.contact_email ? 'Save note' : 'Send'}</button>
                   </div>
                 </form>
               ) : null}
