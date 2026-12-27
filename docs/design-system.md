@@ -81,6 +81,8 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
 - **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
 - **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. The progress bars above it are the week buttons; sideways swipes and tapping a side card work too. `StepScene` draws what the app does that week and plays when its card arrives. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **Hero papers:** point at a paper in `PaperFan`, or tap it, and it rises, straightens and plays what is on it while its neighbours make room.
+- **Hero drift:** `HeroDrift` floats six drawn study things beside the headline, three small ones above it on a phone. Oxblood outlines, brand fills, no faces, nothing falling. They stay clear of the text and stand still under reduced motion.
 - **True or false:** `TrueFalseDeck` is a pile of five cards. Drag a card left or right, or use the buttons; it flips to say why. Keep the statements short and the reasons to one or two lines.
 - **Study days:** `StudyDays` uses the app's own `calculateStudyTier`, so the tiers on the website always match the real rule.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.

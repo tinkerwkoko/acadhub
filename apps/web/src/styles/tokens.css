@@ -346,8 +346,6 @@ button:not(:disabled):active,
   .slab-lift { position: relative; margin-top: -48px; border-radius: 40px 40px 0 0; }
   @media (min-width: 1024px) { .slab { padding-block: 96px; } .slab-lift { border-radius: 48px 48px 0 0; } }
   .paper { padding: 1.4em; border-radius: 1em; background: #fff; box-shadow: 0 14px 30px -12px rgba(68, 2, 15, 0.22), 0 2px 6px rgba(29, 25, 23, 0.05); }
-  .paper-lift { transition: translate 300ms var(--ease-enter); }
-  @media (hover: hover) { .paper-lift:hover { translate: 0 -14px; } }
 
   /* From week one to exam week: the panel holds still while the track scrolls past, one step per 55% of a screen. */
   .semester-track { overflow-x: clip; }
@@ -441,6 +439,62 @@ button:not(:disabled):active,
 @keyframes popIn { from { opacity: 0; transform: translateY(16px) scale(0.9); } to { opacity: 1; transform: none; } }
 @keyframes confetti { from { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } to { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 260px)) rotate(calc(var(--turn) * 3)); } }
 .pop-in { animation: popIn 420ms var(--ease-spring) both; }
+/* A paper in the hero fan: it rises, straightens and comes to the front, then what is on it plays. */
+.paper-slot { transition: translate 420ms var(--ease-enter); }
+.paper-slot[data-up] { z-index: 20; }
+.paper-lift { transition: translate 420ms var(--ease-spring), rotate 420ms var(--ease-spring), box-shadow 300ms; }
+.paper-slot[data-up] .paper-lift { translate: 0 -26px; rotate: 0deg; box-shadow: 0 24px 44px -14px rgba(68, 2, 15, 0.34); }
+.paper > :nth-child(3) { --i: 1; }
+.paper > :nth-child(4) { --i: 2; }
+.play-pop:nth-child(2), .play-draw:nth-child(2), .play-talk:nth-child(3n + 2) { --i: 1; }
+.play-pop:nth-child(3), .play-draw:nth-child(3), .play-talk:nth-child(3n) { --i: 2; }
+.play-pop:nth-child(4), .play-draw:nth-child(4) { --i: 3; }
+.play-pop:nth-child(5) { --i: 4; }
+.paper-slot[data-up] .play-pop { animation: popIn 420ms var(--ease-spring) calc(140ms + var(--i, 0) * 110ms) both; }
+.paper-slot[data-up] .play-draw { animation: draw 460ms var(--ease-enter) calc(120ms + var(--i, 0) * 110ms) both; }
+.paper-slot[data-up] .play-talk { animation: talk 700ms var(--ease-standard) calc(var(--i, 0) * 120ms) infinite; }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* Study things drifting beside the hero headline. Each side is exactly the room the headline leaves
+   (its half width is about 5 times its own font size), and every piece is a share of that room. */
+.hero-drift { position: absolute; inset: 0; z-index: 10; pointer-events: none; --lean-x: 0; --lean-y: 0; }
+.drift-side { position: absolute; top: 0; width: 50%; height: 104px; }
+.drift-left { right: 50%; }
+.drift-right { left: 50%; }
+.drift {
+  position: absolute; left: var(--x); top: var(--y); width: var(--w); rotate: var(--r, 0deg); pointer-events: auto;
+  translate: calc(var(--lean-x) * var(--depth, 0px)) calc(var(--lean-y) * var(--depth, 0px));
+  transition: translate 700ms var(--ease-enter); animation: popIn 520ms var(--ease-spring) var(--in, 0ms) both;
+}
+.drift-bob { display: block; animation: bob var(--t, 7s) ease-in-out var(--in, 0ms) infinite; }
+.drift svg { display: block; width: 100%; height: auto; overflow: visible; transition: scale 320ms var(--ease-spring), rotate 320ms var(--ease-spring); }
+.drift:hover svg { scale: 1.12; rotate: -8deg; }
+@keyframes bob { 50% { transform: translateY(-12px) rotate(4deg); } }
+.drift[data-name="plane"] { --x: 10%; --y: 30px; --w: 44%; --t: 8s; --in: 300ms; }
+.drift[data-name="headphones"] { --x: 12%; --y: 32px; --w: 27%; --r: -10deg; --t: 7s; --in: 420ms; }
+.drift[data-name="calculator"] { --x: 62%; --y: 26px; --w: 23%; --r: 10deg; --t: 9s; --in: 540ms; }
+.drift:is([data-name="book"], [data-name="pencil"], [data-name="mug"]) { display: none; }
+@media (min-width: 640px) {
+  .drift-side { width: calc(50% - 5 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); max-width: 400px; height: 440px; }
+  .drift-left { right: auto; left: max(0px, 50% - 5 * 4.5rem - 400px); }
+  .drift-right { left: auto; right: max(0px, 50% - 5 * 4.5rem - 400px); }
+  .drift[data-name="plane"] { --x: 38%; --y: 8%; --w: 50%; }
+  .drift[data-name="book"] { display: block; --x: 8%; --y: 42%; --w: 40%; --r: -8deg; --t: 9s; --in: 460ms; }
+  .drift[data-name="pencil"] { display: block; --x: 52%; --y: 76%; --w: 42%; --r: -32deg; --t: 6.5s; --in: 620ms; }
+  .drift[data-name="headphones"] { --x: 16%; --y: 9%; --w: 32%; }
+  .drift[data-name="calculator"] { --x: 60%; --y: 32%; --w: 27%; }
+  .drift[data-name="mug"] { display: block; --x: 20%; --y: 66%; --w: 30%; --r: 6deg; --t: 7.5s; --in: 700ms; }
+}
+/* Only wide screens have room to lean. */
+@media (min-width: 1024px) {
+  .drift[data-name="plane"] { --depth: 44px; }
+  .drift[data-name="book"] { --depth: 20px; }
+  .drift[data-name="pencil"] { --depth: 32px; }
+  .drift[data-name="headphones"] { --depth: 28px; }
+  .drift[data-name="calculator"] { --depth: 44px; }
+  .drift[data-name="mug"] { --depth: 20px; }
+}
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto "marks marks" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }

@@ -7,6 +7,7 @@ import { INITIAL_COURSES } from '../../lib/seedData';
 import { TrackToggle } from './components/CourseCards';
 import { CourseFinder } from './components/CourseFinder';
 import { CoursePicker } from './components/CoursePicker';
+import { HeroDrift } from './components/HeroDrift';
 import { MaterialsShelf } from './components/MaterialsShelf';
 import { PaperFan } from './components/Papers';
 import { PodTable } from './components/PodTable';
@@ -58,7 +59,8 @@ export function HomePage() {
   return (
     <>
       <section className="relative isolate overflow-hidden bg-oat">
-        <div className="page pt-10 sm:pt-14 lg:pt-16 pb-8 lg:pb-10 text-center">
+        <HeroDrift />
+        <div className="page pt-28 sm:pt-14 lg:pt-16 pb-8 lg:pb-10 text-center">
           <h1 className="t-mega text-oxblood rise-in">
             Your whole semester, <br className="hidden sm:block" />
             minus the{' '}
