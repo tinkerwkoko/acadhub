@@ -4,8 +4,8 @@ interface ScrollRevealProps {
   children: React.ReactNode;
   as?: 'div' | 'ol' | 'ul' | 'dl';
   className?: string;
-  /** 'rise' fades the block up. 'stagger' does the same to each child in turn. 'none' only starts the drawing animations inside. */
-  effect?: 'rise' | 'stagger' | 'none';
+  /** 'rise' fades the block up. 'stagger' does the same to each child in turn. */
+  effect?: 'rise' | 'stagger';
   delayMs?: number;
 }
 
@@ -37,11 +37,10 @@ export function ScrollReveal({
     return () => observer.disconnect();
   }, []);
 
-  const effectClass = effect === 'none' ? '' : `reveal-${effect}`;
   return (
     <Tag
       ref={ref as React.RefObject<never>}
-      className={[className, effectClass, visible && 'is-visible'].filter(Boolean).join(' ')}
+      className={[className, `reveal-${effect}`, visible && 'is-visible'].filter(Boolean).join(' ')}
       style={delayMs ? { transitionDelay: `${delayMs}ms` } : undefined}
       // Keyboard focus must never land on something still hidden.
       onFocus={() => setVisible(true)}

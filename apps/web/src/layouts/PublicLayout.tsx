@@ -52,8 +52,8 @@ export function PublicLayout() {
   }, [pathname]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
-      <header className="sticky top-0 z-40 w-full bg-body border-b border-divider">
+    <div className="site min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
+      <header className="sticky top-0 z-40 w-full bg-body">
         <div className="page py-3 lg:py-4 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
@@ -69,7 +69,7 @@ export function PublicLayout() {
           </div>
 
           <nav
-            className="hidden lg:flex items-center gap-6 xl:gap-8 text-base font-medium"
+            className="hidden lg:flex items-center gap-1 xl:gap-2 text-base font-semibold"
             aria-label="Public site pages"
           >
             {PUBLIC_NAV.map((item) => (
@@ -78,8 +78,8 @@ export function PublicLayout() {
                 to={item.to}
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-ink underline decoration-wine decoration-2 underline-offset-8 whitespace-nowrap'
-                    : 'text-slateWarm hover:text-ink transition-colors whitespace-nowrap'
+                    ? 'rounded-full bg-sun px-3 py-2 text-ink whitespace-nowrap'
+                    : 'rounded-full px-3 py-2 text-slateWarm hover:bg-oat hover:text-ink transition-colors whitespace-nowrap'
                 }
               >
                 {item.label}
@@ -177,29 +177,39 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      <footer className="mt-auto">
-        <div className="page py-8 lg:py-10 flex flex-col lg:flex-row justify-between gap-8">
-          <div>
-            <BrandLink size="sm" />
-            <p className="mt-3 text-sm text-slateWarm">A calm study platform built for university students.</p>
-            <p className="mt-1 text-sm text-stoneWarm">&copy; {new Date().getFullYear()} AcadHub</p>
+      {/* Overlaps the page above with the same rounded edge as the sections. */}
+      <footer className="slab !pb-8 bg-wine text-body on-dark">
+        <div className="page">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-10 lg:pb-14">
+            <p className="t-title max-w-[16ch]">Exam week is coming. Be ready.</p>
+            <Link to={isAuthenticated ? '/app' : '/auth/signup'} className="btn btn-sun self-start sm:self-auto shrink-0">
+              {isAuthenticated ? 'Go to Dashboard' : 'Get started free'}
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
           </div>
-          <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
-            {FOOTER_SECTIONS.map((section) => (
-              <div key={section.heading} className="first:row-span-2">
-                <h2 className="text-sm font-semibold text-ink">{section.heading}</h2>
-                <ul className="mt-1 text-sm text-slateWarm">
-                  {section.links.map((item) => (
-                    <li key={item.to}>
-                      <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-wine transition-colors">
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
+          <div className="flex flex-col lg:flex-row justify-between gap-8 border-t border-white/20 pt-8">
+            <div>
+              <BrandLink size="sm" onDark />
+              <p className="mt-3 text-sm text-body/85">Built for university students.</p>
+              <p className="mt-1 text-sm text-body/85">&copy; {new Date().getFullYear()} AcadHub</p>
+            </div>
+            <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
+              {FOOTER_SECTIONS.map((section) => (
+                <div key={section.heading} className="first:row-span-2">
+                  <h2 className="text-sm font-bold">{section.heading}</h2>
+                  <ul className="mt-1 text-sm text-body/85">
+                    {section.links.map((item) => (
+                      <li key={item.to}>
+                        <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-sun transition-colors">
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          </div>
         </div>
       </footer>
     </div>

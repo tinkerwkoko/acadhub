@@ -1,5 +1,7 @@
 # AcadHub web design system
 
+The public website and the signed-in app share type, spacing, buttons and accessibility rules, but not a mood. The **website** is loud and playful (see "The website" below). The **app** stays ivory and wine so students can concentrate.
+
 One spec for `apps/web`. Tokens and shared classes live in `apps/web/src/styles/tokens.css`; this page says how to use them. `apps/admin` has its own stylesheet and is not covered yet.
 
 ## Where the rules come from
@@ -23,17 +25,17 @@ One scale, in px: **2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96**.
 - 6 and 20 are for control padding and list rows only. Do not use them for layout.
 - Do not use the Tailwind steps `2.5`, `3.5`, `4.5`, `7`, `9`, `11` or `14` for padding, margin or gaps.
 
-`.page` sets the content width (1312px) and gutters (16, 32, 48). `.band` sets section padding (64, then 96 from 1024px).
+`.page` sets the content width (1312px) and gutters (16, 32, 48).
 
 ## Type
 
-Literata for headings, Commissioner for everything else. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
+Fraunces for headings, Plus Jakarta Sans for everything else. Website headlines use "Fraunces Soft", one heavy rounded cut of the same face. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
 
 | Class | Size | Use |
 | --- | --- | --- |
-| `t-display` | 40 to 76 | Home page headline only |
-| `t-title` | 36 to 56 | Page title, prices |
-| `t-heading` | 28 to 40 | Section heading |
+| `t-mega` | 46 to 96 | Home page headline and prices |
+| `t-title` | 36 to 64 | Page title, website section heading |
+| `t-heading` | 28 to 40 | Smaller section heading |
 | `t-subheading` | 22 | Item heading |
 | `t-lead` | 18 | Opening paragraph |
 | `t-body` | 16 | Public page copy |
@@ -49,11 +51,11 @@ Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for th
 
 ## Shape
 
-10px small controls, 14px inputs and rows, 20px surfaces, 28 to 40px for the large home page panels, full for buttons and chips. No dark outlines: fields and quiet buttons use a soft fill and a faint edge, and a wine glow when focused. Avoid boxing content that a rule or space can separate.
+10px small controls, 14px inputs and rows, 20px surfaces, 28 to 48px for website cards and sections, full for buttons and chips. No dark outlines: fields and quiet buttons use a soft fill and a faint edge, and a wine glow when focused. Avoid boxing content that a rule or space can separate.
 
 ## Buttons
 
-`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark). 48px tall, or 44px with `.btn-sm`. One primary button per view.
+`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark), plus `.btn-ink` and `.btn-sun` on the website. 48px tall, or 44px with `.btn-sm`. One primary button per view.
 
 Inside the app, dense secondary controls (filters, chips, row actions) are still 32 to 40px tall. Give new ones 44px, and raise the old ones as each screen is next worked on.
 
@@ -65,9 +67,17 @@ Inside the app, dense secondary controls (filters, chips, row actions) are still
 | Drawer, toggle, accordion | 240ms | `--ease-standard` / `--ease-enter` |
 | Entrance | 400 to 600ms | `--ease-enter` |
 | Scroll reveal, once per block | 700ms, 90ms apart | `--ease-enter` |
-| Ink drawing, once per page | 1400ms | `--ease-standard` |
+| Playful pop, tilt, sticky notes (website) | 240 to 420ms | `--ease-spring` |
 
 Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a list. Never on the first screen. `prefers-reduced-motion` turns all of it off.
+
+## The website
+
+- **Colour:** each section is a `.slab` in one flat colour (`sun`, `bubble`, `sky`, `mint`, `tango`, or `oat`, `body`, `oxblood`), its rounded top sliding over the section before. Neighbours never share a colour. The footer is always `wine`. Text on the bright colours is `ink`. `wine` text passes AA on all of them except `tango`; `slateWarm` belongs on ivory and white only.
+- **Characters:** `Buddy` draws eight study characters with five moods. They react to what the visitor does (hop for a right answer, shiver for a wrong one, sleep until the timer starts). Use them to show a feeling, not to fill a gap.
+- **Play:** every home page section gives the visitor something to do. `BuddyPile` is decoration, so it is hidden from screen readers and stops using the processor once everything has settled. A sideways drag grabs a character; an up or down swipe scrolls the page.
+- **Courses:** `CourseCards` shows one page at a time and shortens the page list as the catalogue grows.
+- **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
 ## Checks before merging UI work
 
