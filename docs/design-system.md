@@ -78,7 +78,7 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Section height:** sections are as tall as their content. Only the steps section holds still while scrolling; pin at most one section per page.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
 - **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
-- **Steps section:** `SemesterSlider` moves one step per scroll: Week 1, Week 4, Week 8, Exam week. Touch, keyboard and the week buttons follow the scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. Arrows, sideways swipes and tapping a side card move the same scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.

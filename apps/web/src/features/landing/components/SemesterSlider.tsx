@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Paper, type PaperKind } from './Papers';
 import { LAST_STAGE, wheelTarget } from './semesterScroll';
 
@@ -47,12 +47,13 @@ const STAGES: { when: string; feeling: string; title: string; body: string; to: 
 const PINS = '(min-height: 600px) and (max-height: 1800px)';
 
 /**
- * The four steps, one scroll at a time. The panel holds still while the page scrolls behind it, and each
- * turn of the wheel moves on one step. Touch, keyboard and the line follow the same scroll position.
+ * The four steps as a carousel. The cards hold still while the page scrolls behind them, and each turn of
+ * the wheel brings in the next one. Arrows, sideways swipes and tapping a card move the same scroll position.
  */
 export function SemesterSlider() {
   const trackRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(0);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const at = Math.round(value);
 
   const measure = useCallback(() => {
@@ -151,58 +152,64 @@ export function SemesterSlider() {
   return (
     <div ref={trackRef} className="semester-track">
       <div className="semester-pane page">
-        <h2 id="semester-heading" className="t-title">
-          From week one to exam week
-        </h2>
-
-        <div className="relative mt-6 lg:mt-8">
-          <span aria-hidden="true" className="absolute inset-x-0 top-[9px] h-0.5 rounded-full bg-wineMuted" />
-          <span
-            aria-hidden="true"
-            className="absolute left-0 top-[9px] h-0.5 rounded-full bg-wine"
-            style={{ width: `${Math.min(100, (value / (LAST_STAGE + 1)) * 100)}%` }}
-          />
-          <ol className="relative grid grid-cols-4">
-            {STAGES.map((s, i) => (
-              <li key={s.when}>
-                <button
-                  type="button"
-                  aria-current={i === at ? 'step' : undefined}
-                  onClick={() => go(i)}
-                  className="group flex min-h-11 w-full flex-col items-start gap-2 text-left cursor-pointer"
-                >
-                  <span className={`size-5 rounded-full border-4 transition-colors ${i <= at ? 'border-wine' : 'border-wineMuted'} ${i === at ? 'bg-wine' : 'bg-white'}`} />
-                  <span className={`text-sm sm:text-base font-bold transition-colors ${i === at ? 'text-wine' : 'text-slateWarm group-hover:text-ink'}`}>{s.when}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
+        <div className="flex items-end justify-between gap-6">
+          <h2 id="semester-heading" className="t-title">
+            From week one to exam week
+          </h2>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" aria-label="Previous step" disabled={at === 0} onClick={() => go(at - 1)} className="pager !bg-oat">
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Next step" disabled={at === LAST_STAGE} onClick={() => go(at + 1)} className="pager !bg-oat">
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <div className="mt-4 lg:mt-5 grid overflow-hidden rounded-[28px] bg-oat">
+        <ol
+          className="semester-cards mt-6 lg:mt-8"
+          style={{ '--at': value } as React.CSSProperties}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            swipe.current = t ? { x: t.clientX, y: t.clientY } : null;
+          }}
+          onTouchEnd={(e) => {
+            const from = swipe.current;
+            const t = e.changedTouches[0];
+            swipe.current = null;
+            if (!from || !t) return;
+            const dx = t.clientX - from.x;
+            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(t.clientY - from.y) * 1.5) return;
+            go(Math.min(LAST_STAGE, Math.max(0, at + (dx < 0 ? 1 : -1))));
+          }}
+        >
           {STAGES.map((stage, i) => (
-            <div
+            <li
               key={stage.when}
-              inert={i !== at}
-              className="semester-stage [grid-area:1/1] grid md:grid-cols-2 gap-x-8"
-              data-place={i === at ? 'now' : i < at ? 'past' : 'next'}
+              aria-current={i === at ? 'step' : undefined}
+              onClick={i === at ? undefined : () => go(i)}
+              className={`semester-card ${i % 2 ? 'bg-wineSoft' : 'bg-oat'} ${i === at ? '' : 'cursor-pointer'}`}
             >
-              <div className="self-center p-6 sm:p-8 lg:p-12">
-                <p className="text-base sm:text-lg font-semibold text-wine">{stage.feeling}</p>
-                <h3 className="t-heading mt-1">{stage.title}</h3>
-                <p className="mt-3 max-w-[46ch] text-base sm:text-lg text-slateWarm">{stage.body}</p>
-                <Link to={stage.to} className="link-arrow mt-2">
-                  {stage.cta}
-                  <ArrowRight size={18} aria-hidden="true" />
-                </Link>
+              {/* Cards at the side are a peek: tapping one brings it in, and its link stays out of reach until then. */}
+              <div inert={i !== at} className="grid h-full md:grid-cols-2 gap-x-8">
+                <div className="self-center p-6 sm:p-8 lg:p-12">
+                  <p className="inline-block rounded-full bg-white px-4 py-1.5 text-sm font-bold text-wine">{stage.when}</p>
+                  <h3 className="t-heading mt-4">{stage.title}</h3>
+                  <p className="mt-1 text-base sm:text-lg font-semibold text-wine">{stage.feeling}</p>
+                  <p className="mt-3 max-w-[46ch] text-base sm:text-lg text-slateWarm">{stage.body}</p>
+                  <Link to={stage.to} className="link-arrow mt-2">
+                    {stage.cta}
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </Link>
+                </div>
+                <div className="semester-papers relative">
+                  <Paper kind={stage.papers[1]} className="absolute left-[2%] top-[24%] min-h-[24em] -rotate-6" />
+                  <Paper kind={stage.papers[0]} className="absolute left-[34%] top-[10%] min-h-[24em] rotate-3" />
+                </div>
               </div>
-              <div className="semester-papers relative">
-                <Paper kind={stage.papers[1]} className="absolute left-[2%] lg:left-[8%] top-[24%] min-h-[21em] -rotate-6" />
-                <Paper kind={stage.papers[0]} className="absolute left-[32%] lg:left-[40%] top-[10%] min-h-[21em] rotate-3" />
-              </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </div>
   );

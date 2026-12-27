@@ -4,7 +4,6 @@ import { ArrowRight, Search } from 'lucide-react';
 import { INITIAL_COURSES } from '../../../lib/seedData';
 
 const compact = (value: string) => value.toLowerCase().replace(/\s+/g, '');
-const SUGGESTED = INITIAL_COURSES.filter((c) => c.programme === 'full_time').slice(0, 3);
 
 /** The home page search: type a course code or title and go straight to that course. */
 export function CourseFinder() {
@@ -16,13 +15,12 @@ export function CourseFinder() {
   return (
     <form
       role="search"
-      className="text-left"
+      className="relative text-left"
       onSubmit={(e) => {
         e.preventDefault();
         navigate(matches[0] ? `/app/courses/${matches[0].slug}` : '/courses');
       }}
     >
-      <div className="relative">
       <div className="flex items-center gap-2 rounded-full bg-white p-2 pl-5 shadow-[var(--shadow-card)] focus-within:ring-4 focus-within:ring-wine/25 transition-shadow">
         <Search size={20} aria-hidden="true" className="shrink-0 text-stoneWarm" />
         <input
@@ -61,19 +59,6 @@ export function CourseFinder() {
           </div>
         ) : null}
       </div>
-      </div>
-      <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-sm">
-        <span className="mr-1">Or jump to</span>
-        {SUGGESTED.map((c) => (
-          <Link
-            key={c.slug}
-            to={`/app/courses/${c.slug}`}
-            className="inline-flex min-h-11 items-center px-2 font-bold text-wine underline-offset-4 hover:underline"
-          >
-            {c.code}
-          </Link>
-        ))}
-      </p>
     </form>
   );
 }
