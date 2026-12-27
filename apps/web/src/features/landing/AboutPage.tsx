@@ -20,7 +20,7 @@ export function AboutPage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
           <div className="lg:col-span-5">
             <h2 className="t-heading">Starting small, on purpose</h2>
-            <p className="mt-4 text-lg text-slateWarm">
+            <p className="t-lead mt-4">
               We are building a better study home for university students everywhere. Our opening pilot is deliberately LASU
               Computer Science, Full-Time and Part-Time, so course coverage is complete before we expand.
             </p>

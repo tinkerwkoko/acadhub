@@ -87,10 +87,10 @@ export function SampleQuestion() {
           ))}
         </span>
       ) : null}
-      <p className="text-sm font-bold text-wine">
+      <p className="text-sm text-slateWarm">
         Question {at + 1} of {QUESTIONS.length}
       </p>
-      <h3 className="mt-2 text-xl leading-7 font-bold" id="sample-question">
+      <h3 className="t-subheading mt-2" id="sample-question">
         {question.ask}
       </h3>
       <div role="group" aria-labelledby="sample-question" className="mt-6 grid gap-2">

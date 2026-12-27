@@ -83,7 +83,7 @@ export function PodTable() {
 
       <div className="rounded-[28px] bg-white p-4 sm:p-5 shadow-[var(--shadow-card)]">
         <div className="flex items-baseline justify-between gap-3 px-1">
-          <h3 className="text-lg font-bold">CSC 301 pod</h3>
+          <h3 className="t-subheading">CSC 301 pod</h3>
           <p className="text-sm text-slateWarm">Example</p>
         </div>
         <ul className="mt-3 flex min-h-[440px] flex-col gap-3">
@@ -93,7 +93,7 @@ export function PodTable() {
                 <seat.icon size={16} />
               </span>
               <span className={`max-w-[84%] rounded-2xl px-4 py-2.5 text-base ${i === 0 ? 'rounded-br-md bg-wineSoft' : 'rounded-bl-md bg-oatSoft'}`}>
-                <span className="block text-sm font-bold text-wine">{seat.role}</span>
+                <span className="block text-sm font-semibold text-slateWarm">{seat.role}</span>
                 {seat.says ?? <VoiceNote />}
               </span>
             </li>

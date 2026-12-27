@@ -7,13 +7,13 @@ import { INITIAL_COURSES } from '../../lib/seedData';
 import { TrackToggle } from './components/CourseCards';
 import { CourseFinder } from './components/CourseFinder';
 import { CoursePicker } from './components/CoursePicker';
-import { FlipStopwatch } from './components/FlipStopwatch';
 import { MaterialsShelf } from './components/MaterialsShelf';
 import { PaperFan } from './components/Papers';
 import { PodTable } from './components/PodTable';
 import { SampleQuestion } from './components/SampleQuestion';
 import { SemesterSlider } from './components/SemesterSlider';
 import { StudentWall } from './components/StudentWall';
+import { StudyDays } from './components/StudyDays';
 
 const PLANS = [
   {
@@ -70,7 +70,7 @@ export function HomePage() {
             </span>
             .
           </h1>
-          <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
+          <p className="mx-auto mt-5 max-w-[44ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
             Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
           </p>
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
@@ -84,11 +84,11 @@ export function HomePage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Past questions and course materials, from day one</h2>
-            <p className="mt-4 max-w-[44ch] text-lg">
+            <p className="t-lead mt-4 max-w-[46ch]">
               Add your courses in week one and each gets its own shelf. Past questions, lecture notes and handouts appear there as
               soon as we have checked and published them, all semester long.
             </p>
-            <p className="mt-4 max-w-[44ch] text-lg">No scrolling through group chats. No PDF for the wrong course.</p>
+            <p className="t-lead mt-4 max-w-[46ch]">No scrolling through group chats. No PDF for the wrong course.</p>
             <Link to="/auth/signup" className="btn btn-primary mt-8">
               Set up my courses
             </Link>
@@ -108,7 +108,7 @@ export function HomePage() {
           <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-10">
             <div>
               <h2 className="t-title max-w-[18ch]">Start from your exact course</h2>
-              <p className="mt-3 text-lg text-slateWarm">Pick one to see what is inside.</p>
+              <p className="t-lead mt-3">Pick one to see what is inside.</p>
             </div>
             <TrackToggle value={track} onChange={setTrack} />
           </ScrollReveal>
@@ -127,7 +127,7 @@ export function HomePage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-20 items-center">
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Go on, test yourself</h2>
-            <p className="mt-4 max-w-[44ch] text-lg">
+            <p className="t-lead mt-4 max-w-[46ch]">
               Past questions sorted by course and topic, plus quizzes made from your own course materials. Save them in the app and
               keep going when your data finishes.
             </p>
@@ -142,7 +142,7 @@ export function HomePage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
           <ScrollReveal className="lg:col-span-4">
             <h2 className="t-title">Five seats. Everyone reads.</h2>
-            <p className="mt-4 text-lg">
+            <p className="t-lead mt-4">
               A Course Pod stops at five, so nobody hides at the back. Send a voice note when someone is stuck, or pair 1-to-1 with
               a coursemate who reads when you do.
             </p>
@@ -160,13 +160,13 @@ export function HomePage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Your hours count. Nobody ranks them.</h2>
-            <p className="mt-4 max-w-[44ch] text-lg">
-              Start the clock and read. Your Study Tier follows your consistency over four weeks, never your grades, and it
-              stays off any public leaderboard.
+            <p className="t-lead mt-4 max-w-[46ch]">
+              Run the study timer for 20 minutes and the day counts. Eight days in four weeks makes you Silver, twelve makes you
+              Gold. It is about showing up, never your grades, and there is no public leaderboard.
             </p>
           </ScrollReveal>
           <ScrollReveal delayMs={120} className="lg:col-span-6 lg:col-start-7">
-            <FlipStopwatch />
+            <StudyDays />
           </ScrollReveal>
         </div>
       </section>
@@ -183,12 +183,12 @@ export function HomePage() {
           <ScrollReveal effect="stagger" className="mx-auto mt-10 lg:mt-14 grid max-w-[1040px] md:grid-cols-2 gap-6">
             {PLANS.map((plan) => (
               <div key={plan.name} className={`flex flex-col rounded-[36px] p-7 sm:p-10 ${plan.primary ? 'bg-oat' : 'bg-white shadow-[var(--shadow-card)]'}`}>
-                <h3 className="text-lg font-bold">{plan.name}</h3>
+                <h3 className="t-subheading">{plan.name}</h3>
                 <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
-                  <span className="t-mega">{plan.price}</span>
-                  <span className="text-base font-medium">{plan.per}</span>
+                  <span className="t-title">{plan.price}</span>
+                  <span className="text-base text-slateWarm">{plan.per}</span>
                 </p>
-                <p className="mt-4 text-base">{plan.note}</p>
+                <p className="t-body mt-4">{plan.note}</p>
                 <ul className="mt-6 mb-8 space-y-3 flex-1">
                   {plan.points.map((point) => (
                     <li key={point} className="flex gap-3 text-base">

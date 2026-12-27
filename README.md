@@ -4,7 +4,7 @@ A calm, structured study platform built for university students, launching with 
 
 - **Primary Domain:** `https://acadhub.study`
 - **Support:** `hello@acadhub.study` · `+234 800 222 3482`
-- **Design System:** Warm Ivory (`#FCF9EF`), Editorial Wine (`#8E2D3E`), Pastel Wine (`#F7E8EB`), Velvet Oxblood (`#44020F`), Anybody + Reddit Sans (website), Fraunces + Plus Jakarta Sans (app).
+- **Design System:** Warm Ivory (`#FCF9EF`), Editorial Wine (`#8E2D3E`), Pastel Wine (`#F7E8EB`), Velvet Oxblood (`#44020F`), Onest (website), Fraunces + Plus Jakarta Sans (app).
 
 ## Workspace Hierarchy
 

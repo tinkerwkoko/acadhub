@@ -15,7 +15,7 @@ export function StudentWall() {
     <div className="page">
       <ScrollReveal className="mx-auto max-w-2xl text-center">
         <h2 className="t-title">{hasQuotes ? 'Straight from the pods' : 'This wall is saved for you'}</h2>
-        <p className="mt-4 text-lg">
+        <p className="t-lead mx-auto mt-4">
           {hasQuotes
             ? 'What students say after using AcadHub.'
             : 'We are just getting started, so the first notes here will come from our pilot students. Finish one of these and it could be yours.'}
