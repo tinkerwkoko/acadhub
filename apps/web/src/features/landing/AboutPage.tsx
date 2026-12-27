@@ -1,66 +1,118 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, MapPin } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
 import { FileSorter } from './components/FileSorter';
-import { PilotWall } from './components/PilotWall';
-import { Principles } from './components/Principles';
+
+/** The same moment twice: how it goes in a course group chat, and how it goes here. */
+const MOMENTS = [
+  {
+    chat: 'It is in the group. Scroll up.',
+    title: 'Open the course and it is there',
+    body: 'Past questions, notes and handouts sit under their course code, labelled by topic.'
+  },
+  {
+    chat: 'Please, who can resend it? Mine is not opening.',
+    title: 'Read it, even with no data',
+    body: 'Save it once and it opens without data for 60 days.'
+  },
+  {
+    chat: 'Who is reading tonight? Hello?',
+    title: 'Meet someone who is',
+    body: 'We match you by the courses you share, then by how and when you like to read.'
+  },
+  {
+    chat: 'Hi dear, I got your number from the group.',
+    title: 'Your number stays yours',
+    body: 'A study partner sees your contact only if you add one, and only after you both say yes.'
+  }
+];
 
 export function AboutPage() {
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-oat">
-        <svg aria-hidden="true" viewBox="0 0 1440 640" preserveAspectRatio="xMidYMid slice" className="pressed">
-          <path d="M1010 40 H1390 A44 44 0 0 1 1434 84 V250 A44 44 0 0 1 1390 294 H1130 L1070 346 V294 H1010 A44 44 0 0 1 966 250 V84 A44 44 0 0 1 1010 40 Z" />
-          <path d="M770 360 H1090 A40 40 0 0 1 1130 400 V530 A40 40 0 0 1 1090 570 H1080 V622 L1016 570 H770 A40 40 0 0 1 730 530 V400 A40 40 0 0 1 770 360 Z" />
-          <path className="pressed-line" d="M-10 560 C120 640 240 470 330 540 C400 596 330 650 290 600 C250 540 460 520 640 600" strokeDasharray="1 12" />
-        </svg>
-        <div className="page relative grid items-center gap-x-12 gap-y-12 pb-28 pt-12 lg:grid-cols-2 lg:pb-32 lg:pt-20">
-          <div>
-            <h1 className="t-page text-oxblood rise-in">
-              <span className="block">Less hunting for files.</span> <span className="block">More actual reading.</span>
-            </h1>
-            <p className="t-lead mt-5 max-w-[48ch] rise-in" style={{ animationDelay: '80ms' }}>
-              AcadHub started from a simple truth: motivated students lose momentum chasing scattered PDFs across group chats, guessing
-              which past questions match their syllabus, and studying alone on unreliable networks.
+      <section className="overflow-x-clip bg-oat">
+        <div className="page grid items-center gap-x-14 gap-y-8 py-10 lg:grid-cols-12 lg:py-14">
+          <div className="rise-in lg:col-span-6">
+            <h1 className="t-page text-oxblood">You should be reading, not looking for the PDF.</h1>
+            <p className="mt-5 max-w-[46ch] text-lg leading-relaxed text-slateWarm">
+              AcadHub is a study app for Nigerian university students. It keeps the past questions, notes, quizzes and coursemates for each
+              of your courses in one place, so the night before a test goes into the test.
             </p>
-            <Link to="/auth/signup" className="btn btn-primary mt-8 rise-in" style={{ animationDelay: '160ms' }}>
+            <Link to="/auth/signup" className="btn btn-primary mt-7">
               Get started free
             </Link>
           </div>
-          <div className="rise-in" style={{ animationDelay: '240ms' }}>
+          <div className="rise-in lg:col-span-6" style={{ animationDelay: '100ms' }}>
             <FileSorter />
           </div>
         </div>
       </section>
 
-      <section className="slab slab-tall slab-lift bg-body" aria-labelledby="principles-heading">
-        <div className="page">
-          <ScrollReveal effect="stagger" className="mx-auto max-w-2xl text-center">
-            <h2 id="principles-heading" className="t-title">
-              Four rules we build by
-            </h2>
-            <p className="t-lead mx-auto mt-4">They decide what goes into AcadHub, and what stays out.</p>
-          </ScrollReveal>
-          <div className="mt-10 lg:mt-14">
-            <Principles />
+      <section className="overflow-x-clip bg-body">
+        <div className="page py-12 lg:py-16">
+          <h2 className="t-title max-w-[20ch]">We built it because the group chat was not enough</h2>
+          <div className="versus mt-8 lg:mt-10">
+            <p aria-hidden="true" className="versus-side hidden pb-0 pt-8 font-semibold text-slateWarm lg:block">
+              The group chat
+            </p>
+            <p aria-hidden="true" className="versus-side hidden bg-white pb-0 pt-8 font-semibold text-wine lg:block">
+              AcadHub
+            </p>
+            {MOMENTS.map((m) => (
+              <Fragment key={m.title}>
+                <div className="versus-side max-lg:pb-4 max-lg:pt-7">
+                  <ScrollReveal>
+                    <p className="w-fit text-balance rounded-[22px] rounded-bl-md bg-body px-5 py-3 text-lg">
+                      <span className="sr-only">In the group chat: </span>
+                      {m.chat}
+                    </p>
+                  </ScrollReveal>
+                </div>
+                <div className="versus-side bg-white">
+                  <ScrollReveal delayMs={180}>
+                    <h3 className="text-xl font-semibold">
+                      <span className="sr-only">On AcadHub: </span>
+                      {m.title}
+                    </h3>
+                    <p className="mt-1 max-w-[44ch] text-slateWarm">{m.body}</p>
+                  </ScrollReveal>
+                </div>
+              </Fragment>
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="slab slab-tall bg-white">
-        <div className="page grid items-center gap-x-8 gap-y-10 lg:grid-cols-12">
-          <ScrollReveal effect="stagger" className="lg:col-span-5">
-            <h2 className="t-title">Starting small, on purpose</h2>
-            <p className="t-lead mt-4 max-w-[44ch]">
-              We are building a better study home for university students everywhere. Our opening pilot is deliberately LASU Computer
-              Science, Full-Time and Part-Time, so course coverage is complete before we expand.
+      <section className="overflow-x-clip bg-white">
+        <div className="page grid items-center gap-x-14 gap-y-8 py-12 lg:grid-cols-12 lg:py-16">
+          <div className="lg:col-span-5">
+            <h2 className="t-title">First stop, LASU</h2>
+            <p className="mt-4 max-w-[46ch] text-slateWarm">
+              We are starting with one department and getting it right: the real course list, for Full-Time and Part-Time. Other departments
+              and campuses come after.
             </p>
-            <Link to="/courses" className="link-arrow mt-4">
+            <Link to="/courses" className="link-arrow mt-2">
               See every course <ArrowRight size={18} aria-hidden="true" />
             </Link>
-          </ScrollReveal>
-          <ScrollReveal effect="side" className="lg:col-span-7">
-            <PilotWall />
+          </div>
+          <ScrollReveal as="ol" effect="stagger" className="stops lg:col-span-7">
+            <li className="stop bg-wineSoft">
+              <MapPin size={24} aria-hidden="true" className="text-wine" />
+              <p className="mt-auto text-sm text-slateWarm">We are here</p>
+              <p className="text-xl font-semibold leading-snug">LASU Computer Science</p>
+            </li>
+            <li className="stop bg-oat">
+              <p className="mt-auto text-sm text-slateWarm">Next</p>
+              <p className="text-xl font-semibold leading-snug">More LASU departments</p>
+            </li>
+            <li className="stop stop-open">
+              <p className="mt-auto text-sm text-slateWarm">After that</p>
+              <p className="text-xl font-semibold leading-snug">Your campus?</p>
+              <Link to="/faq#message" className="link-arrow">
+                Tell us <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+            </li>
           </ScrollReveal>
         </div>
       </section>

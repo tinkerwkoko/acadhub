@@ -8,7 +8,7 @@ import { Segments } from './Segments';
 const FOLDS = ['oat', 'wineSoft', 'oatDeep', 'wineMuted', 'oat'];
 
 /** Course folders, one page at a time, so the list stays tidy however many courses there are. */
-export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPage: number }) {
+export function CourseCards({ courses, perPage, columns = 3 }: { courses: CourseItem[]; perPage: number; columns?: 2 | 3 }) {
   const [page, setPage] = useState(1);
   const topRef = useRef<HTMLDivElement>(null);
   const pages = Math.max(1, Math.ceil(courses.length / perPage));
@@ -27,7 +27,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
 
   return (
     <div ref={topRef} className="scroll-mt-24">
-      <ul key={`${listKey}-${current}`} className="cascade grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10">
+      <ul key={`${listKey}-${current}`} className={`cascade grid gap-x-5 gap-y-6 sm:grid-cols-2 ${columns === 3 ? 'lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10' : ''}`}>
         {shown.map((c, i) => (
           <li key={c.slug}>
             <Link to={`/app/courses/${c.slug}`} className="folder row-link" style={{ '--fold': `var(--color-${FOLDS[(start + i) % FOLDS.length]})` } as React.CSSProperties}>

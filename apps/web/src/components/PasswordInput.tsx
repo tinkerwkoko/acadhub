@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Check, Eye, EyeOff } from 'lucide-react';
 import { evaluatePasswordStrength } from '@acadhub/shared';
 
 interface PasswordInputProps {
@@ -29,11 +29,19 @@ export function PasswordInput({
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
   const strength = evaluatePasswordStrength(value);
+  const rules = [
+    strength.withinMaxBytes
+      ? { label: '8 or more characters', met: strength.hasMinLength }
+      : { label: 'Too long, use 72 characters or fewer', met: false },
+    { label: 'A capital letter', met: strength.hasUppercase },
+    { label: 'A small letter', met: strength.hasLowercase },
+    { label: 'A number', met: strength.hasNumber }
+  ];
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <label htmlFor={id} className="text-xs font-semibold text-ink">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <label htmlFor={id} className="font-semibold">
           {label}
         </label>
         {rightSlot}
@@ -55,55 +63,31 @@ export function PasswordInput({
             }
           }}
           placeholder={placeholder}
-          className="w-full px-4 py-3 pr-12 rounded-xl bg-body border border-divider text-sm text-ink focus:outline-none focus:border-wine"
+          aria-describedby={showStrength ? `${id}-rules` : undefined}
+          className="auth-field !pr-14"
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Hide password' : 'Show password'}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-stoneWarm hover:text-ink p-1 cursor-pointer"
+          className="absolute right-1.5 top-1/2 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-slateWarm transition-colors hover:text-ink"
         >
-          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
         </button>
       </div>
 
       {showStrength ? (
-        <div className="mt-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex-1 flex gap-1.5">
-              {[1, 2, 3, 4].map((seg) => (
-                <span
-                  key={seg}
-                  className={`h-1.5 flex-1 rounded-full transition-colors ${
-                    seg <= strength.score
-                      ? strength.score >= 3
-                        ? 'bg-wine'
-                        : 'bg-wineMuted'
-                      : 'bg-oat'
-                  }`}
-                />
-              ))}
-            </div>
-            <span className="text-2xs font-bold text-wine">{strength.label}</span>
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs">
-            <span className={strength.hasMinLength && strength.withinMaxBytes ? 'text-wine font-semibold' : 'text-stoneWarm'}>
-              {strength.hasMinLength && strength.withinMaxBytes ? '✓ ' : '• '}8 to 72 characters
-            </span>
-            {!strength.withinMaxBytes ? (
-              <span className="text-wine font-semibold">• Exceeds 72-byte limit</span>
-            ) : null}
-            <span className={strength.hasUppercase ? 'text-wine font-semibold' : 'text-stoneWarm'}>
-              {strength.hasUppercase ? '✓ ' : '• '}1 uppercase letter
-            </span>
-            <span className={strength.hasLowercase ? 'text-wine font-semibold' : 'text-stoneWarm'}>
-              {strength.hasLowercase ? '✓ ' : '• '}1 lowercase letter
-            </span>
-            <span className={strength.hasNumber ? 'text-wine font-semibold' : 'text-stoneWarm'}>
-              {strength.hasNumber ? '✓ ' : '• '}1 number
-            </span>
-          </div>
-        </div>
+        <ul id={`${id}-rules`} className="mt-3 flex flex-wrap gap-2 text-sm">
+          {rules.map((rule) => (
+            <li
+              key={rule.label}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 transition-colors ${rule.met ? 'bg-wineSoft font-semibold text-wine' : 'bg-oat text-slateWarm'}`}
+            >
+              {rule.met ? <Check size={14} strokeWidth={3} aria-label="Done:" /> : null}
+              {rule.label}
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );

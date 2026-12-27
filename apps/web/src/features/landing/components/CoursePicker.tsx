@@ -10,7 +10,7 @@ const INSIDE = [
   { icon: FileText, name: 'Past questions', note: 'Labelled by session and topic' },
   { icon: NotebookText, name: 'Lecture notes and handouts', note: 'Read them in the app, online or offline' },
   { icon: ListChecks, name: 'Topic checklist', note: 'Tick off the syllabus as you cover it' },
-  { icon: ClipboardCheck, name: 'Practice quizzes', note: 'Study Mode, then Humane Exam Mode' },
+  { icon: ClipboardCheck, name: 'Practice quizzes', note: 'Saved as you go, answers explained at the end' },
   { icon: Users, name: 'Course Pod', note: 'Up to five coursemates on the same course' }
 ];
 

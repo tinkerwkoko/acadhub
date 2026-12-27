@@ -1,70 +1,78 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { Check } from 'lucide-react';
+import { UserRound, UsersRound } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
-import { PageIntro } from './components/PageIntro';
+import { MatchUp } from './components/MatchUp';
 import { PodTable } from './components/PodTable';
+import { PrivacyCard } from './components/PrivacyCard';
 
-const WAYS = [
-  {
-    title: '1-to-1 partner matching',
-    body: 'Opt in each semester, pick your weekly reading slots and study style (Quiet, Discussion or Mixed), and match with coursemates taking the same courses.',
-    points: [
-      'No phone numbers, photos or emails shown before you both accept.',
-      'Matched by schedule overlap (30%), study style (20%) and shared courses.',
-      'A private thread in Messages, with unmatch, block and report one tap away.'
-    ]
-  },
-  {
-    title: 'Course Pods, up to five members',
-    body: 'Discover open pods or create your own for a course. Every pod runs focused check-ins around real topics and past papers.',
-    points: [
-      'A strict five-member limit keeps discussions quiet, focused and accountable.',
-      'Group chat in Messages with swipe-to-reply and voice notes.',
-      'Archives after 30 inactive days, so dead groups clear out.'
-    ]
-  }
-];
+const DOORS = [
+  { key: 'one', icon: UserRound, title: 'One coursemate', line: 'Someone who reads when you read.' },
+  { key: 'five', icon: UsersRound, title: 'A pod of five', line: 'A group chat that stops at five.' }
+] as const;
 
+/** Two ways to study with people, as two doors on one panel. */
 export function PublicPodsPage() {
+  const [door, setDoor] = useState<(typeof DOORS)[number]['key']>('one');
   return (
     <>
-      <PageIntro
-        title="Study with people who actually show up."
-        lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
-        image={{ src: '/illustrations/partners.webp', width: 769, height: 678, alt: 'Two students working through a notebook together' }}
-      >
-        <div className="flex flex-wrap gap-3">
-          <Link to="/app/pods-partners" className="btn btn-primary">
-            Explore pods and matching
-          </Link>
-          <Link to="/how-it-works" className="btn btn-quiet">
-            How Study Tiers work
-          </Link>
-        </div>
-      </PageIntro>
-      <section className="slab slab-lift bg-body">
-        <ScrollReveal effect="stagger" className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
-          {WAYS.map((way) => (
-            <div key={way.title}>
-              <h2 className="t-heading">{way.title}</h2>
-              <p className="t-body mt-4">{way.body}</p>
-              <ul className="mt-6 space-y-3">
-                {way.points.map((point) => (
-                  <li key={point} className="flex gap-3 text-base">
-                    <Check size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-wine" />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
+      <section className="bg-oat">
+        <div className="page py-10 lg:py-14">
+          <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+            <h1 className="max-w-[17ch] t-page text-oxblood rise-in">Study with people who actually show up.</h1>
+            <Link to="/app/pods-partners" className="btn btn-primary shrink-0 rise-in" style={{ animationDelay: '80ms' }}>
+              Find my people
+            </Link>
+          </div>
+
+          <div className="mt-8 rise-in lg:mt-10" style={{ animationDelay: '160ms' }}>
+            <div role="group" aria-label="How do you want to study?" className="doors">
+              {DOORS.map((d) => (
+                <button key={d.key} type="button" aria-pressed={door === d.key} aria-controls="door-panel" onClick={() => setDoor(d.key)} className="door">
+                  <d.icon size={26} aria-hidden="true" className="door-icon" />
+                  <span>
+                    <span className="block text-lg font-bold leading-snug sm:text-xl">{d.title}</span>
+                    <span className="mt-0.5 hidden text-slateWarm sm:block">{d.line}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-          ))}
-        </ScrollReveal>
+            <div id="door-panel" className="door-panel">
+              <div key={door} className="step-enter">
+                {door === 'one' ? (
+                  <MatchUp />
+                ) : (
+                  <div className="grid items-center gap-x-8 gap-y-8 lg:grid-cols-12">
+                    <div className="lg:col-span-4">
+                      <h2 className="t-title">Pull up five chairs</h2>
+                      <p className="t-body mt-4">
+                        A Course Pod is a group chat for one course. Join one that has space, or start yours and invite the serious ones.
+                      </p>
+                      <p className="t-body mt-4">Send a voice note when typing is too much.</p>
+                    </div>
+                    <div className="lg:col-span-8">
+                      <PodTable />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
-      <section className="slab bg-oat">
-        <ScrollReveal className="page grid lg:grid-cols-12 gap-x-8 gap-y-8 items-center">
-          <h2 className="t-title lg:col-span-4">Try filling a pod</h2>
-          <div className="lg:col-span-8">
-            <PodTable />
+
+      <section className="bg-white">
+        <ScrollReveal className="page reveal-parts grid items-center gap-x-12 gap-y-8 py-12 lg:grid-cols-12 lg:py-16">
+          <div className="lg:col-span-5">
+            <h2 className="t-title">Keep your number to yourself</h2>
+            <p className="t-body mt-4">
+              Until you both accept, coursemates see how you study, not how to reach you. After that, a private chat opens inside AcadHub.
+              Sharing a contact is up to you.
+            </p>
+            <p className="t-body mt-4">Changed your mind? Remove or block them whenever you like.</p>
+          </div>
+          <div className="lg:col-span-6 lg:col-start-7">
+            <PrivacyCard />
           </div>
         </ScrollReveal>
       </section>

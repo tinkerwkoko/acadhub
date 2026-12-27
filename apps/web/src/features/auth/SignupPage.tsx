@@ -9,6 +9,7 @@ import {
 } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
+import { AuthFrame, SemesterCard } from './AuthFrame';
 import { useSession } from '../../context/SessionContext';
 import { trackAnalyticsEvent, trackVisitorEvent } from '../../lib/analyticsClient';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
@@ -147,26 +148,26 @@ export function SignupPage() {
   };
 
   return (
-    <div className="card-float p-8 sm:p-12 space-y-6">
-      <div className="text-center">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Create your account</h1>
-        <p className="mt-1.5 text-sm text-slateWarm">
-          Free throughout the pilot. Set up your semester in under two minutes.
+    <AuthFrame aside={<SemesterCard name={fullName} done={0} />}>
+      <div className="mb-7">
+        <h1 className="t-title text-oxblood">Create your account</h1>
+        <p className="mt-3 text-slateWarm">
+          Free during the pilot, and set up in under two minutes.
         </p>
       </div>
 
       <GoogleSignInButton mode="signup" nextPath={nextUrl} />
 
-      <div className="flex items-center gap-3 text-xs text-stoneWarm">
+      <div className="my-6 flex items-center gap-4 text-sm text-slateWarm">
         <div className="h-px bg-divider flex-1" />
-        <span>or create with email</span>
+        <span>or use your email</span>
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div>
-          <label htmlFor="signup-name" className="block text-xs font-semibold text-ink mb-1.5">
-            Full Name
+          <label htmlFor="signup-name" className="mb-2 block font-semibold">
+            Full name
           </label>
           <input
             id="signup-name"
@@ -177,13 +178,13 @@ export function SignupPage() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Your full name"
-            className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+            className="auth-field"
           />
         </div>
 
         <div>
-          <label htmlFor="signup-email" className="block text-xs font-semibold text-ink mb-1.5">
-            Email Address
+          <label htmlFor="signup-email" className="mb-2 block font-semibold">
+            Email address
           </label>
           <input
             id="signup-email"
@@ -198,7 +199,7 @@ export function SignupPage() {
               setUnverifiedNotice(false);
             }}
             placeholder="name@example.com"
-            className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+            className="auth-field"
           />
         </div>
 
@@ -212,20 +213,20 @@ export function SignupPage() {
           showStrength
         />
 
-        <label className="flex items-start gap-3 text-xs text-slateWarm cursor-pointer">
+        <label className="flex cursor-pointer items-start gap-3 text-slateWarm">
           <input
             type="checkbox"
             checked={accepted}
             onChange={(e) => setAccepted(e.target.checked)}
-            className="mt-0.5 accent-wine"
+            className="mt-0.5 size-5 shrink-0 accent-wine"
           />
           <span>
             I agree to the{' '}
-            <Link to="/terms" className="font-semibold text-wine hover:underline">
+            <Link to="/terms" className="font-semibold text-wine underline-offset-4 hover:underline">
               Terms &amp; Conditions
             </Link>{' '}
             and{' '}
-            <Link to="/privacy" className="font-semibold text-wine hover:underline">
+            <Link to="/privacy" className="font-semibold text-wine underline-offset-4 hover:underline">
               Privacy Policy
             </Link>
             .
@@ -233,40 +234,40 @@ export function SignupPage() {
         </label>
 
         {unverifiedNotice ? (
-          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-3">
+          <div role="alert" className="auth-note space-y-4">
             <p className="font-semibold">
-              This email is already registered, just waiting for verification. Verify your email to activate your account.
+              You already signed up with this email. Confirm it and you are in.
             </p>
             <button
               type="button"
               onClick={() => void goVerifyUnconfirmed()}
-              className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+              className="btn btn-sm btn-primary"
             >
-              Send fresh code &amp; verify email →
+              Send me a new code
             </button>
           </div>
         ) : error ? (
-          <p className="text-xs font-semibold text-wine">{error}</p>
+          <p role="alert" className="auth-note">{error}</p>
         ) : null}
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+          className="btn btn-primary w-full"
         >
-          {submitting ? 'Creating account...' : 'Create account'}
+          {submitting ? 'Creating your account…' : 'Create account'}
         </button>
       </form>
 
-      <p className="text-center text-sm text-slateWarm pt-2">
+      <p className="mt-7 text-slateWarm">
         Already have an account?{' '}
         <Link
           to={rawNext ? `/auth/login?next=${encodeURIComponent(nextUrl)}` : '/auth/login'}
-          className="font-bold text-wine hover:underline"
+          className="font-semibold text-wine underline-offset-4 hover:underline"
         >
           Log in
         </Link>
       </p>
-    </div>
+    </AuthFrame>
   );
 }

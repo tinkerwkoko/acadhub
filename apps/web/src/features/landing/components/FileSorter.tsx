@@ -6,22 +6,25 @@ const SHELVES = ['CSC 301', 'CSC 305', 'CSC 311'];
 /** What each file is called in the group chat, what it really is, and where it lands in the mess (percent of the stage). */
 const FILES = [
   { mess: 'scan0047.jpg', is: 'Past question', x: 3, y: 17, tilt: -9 },
-  { mess: 'slides wk4 (1).pptx', is: 'Lecture note', x: 50, y: 31, tilt: 7 },
-  { mess: 'FINAL final (2).pdf', is: 'Past question', x: 48, y: 4, tilt: 5 },
+  { mess: 'slides (1).pptx', is: 'Lecture note', x: 50, y: 31, tilt: 7 },
+  { mess: 'FINAL final.pdf', is: 'Past question', x: 48, y: 4, tilt: 5 },
   { mess: '305 blurry.jpg', is: 'Handout', x: 9, y: 59, tilt: 8 },
-  { mess: 'DOC-WA0012.pdf', is: 'Lecture note', x: 47, y: 74, tilt: -7 },
+  { mess: 'DOC-0012.pdf', is: 'Lecture note', x: 47, y: 74, tilt: -7 },
   { mess: 'untitled.pdf', is: 'Past question', x: 2, y: 80, tilt: -4 }
 ];
 
-/** Files from a group chat that sort themselves on to course shelves once, then as often as the button is pressed. */
+/** Files from a group chat that sort themselves on to course shelves once, when they come into view. */
 export function FileSorter() {
   const ref = useRef<HTMLDivElement>(null);
   const [sorted, setSorted] = useState(false);
-  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
-    if (!node || touched || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!node) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setSorted(true);
+      return;
+    }
     let timer = 0;
     const watch = new IntersectionObserver(
       ([entry]) => {
@@ -35,17 +38,17 @@ export function FileSorter() {
       watch.disconnect();
       window.clearTimeout(timer);
     };
-  }, [touched]);
+  }, []);
 
   return (
     <div ref={ref} className="mx-auto w-full max-w-[520px]">
       <p className="sr-only">
-        An example: files with names like “FINAL final (2).pdf” become labelled past questions, lecture notes and handouts, each under
+        An example: files with names like “FINAL final.pdf” become labelled past questions, lecture notes and handouts, each under
         its course code.
       </p>
       <div aria-hidden="true" data-sorted={sorted} className="sorter">
-        <span className="sorter-chat left-[2%] top-[42%]">Who has the 305 handout?</span>
-        <span className="sorter-chat right-[2%] top-[57%]">It is in the group. Scroll up.</span>
+        <span className="sorter-chat max-sm:hidden left-[2%] top-[42%]">Who has the 305 handout?</span>
+        <span className="sorter-chat max-sm:hidden right-[2%] top-[57%]">It is in the group. Scroll up.</span>
         {SHELVES.map((code, i) => (
           <span key={code} className="sorter-shelf" style={{ top: `${i * 33.33}%`, transitionDelay: `${i * 90}ms` }}>
             {code}
@@ -71,18 +74,6 @@ export function FileSorter() {
           </span>
         ))}
       </div>
-      <p className="mt-5 text-center">
-        <button
-          type="button"
-          onClick={() => {
-            setTouched(true);
-            setSorted(!sorted);
-          }}
-          className="btn btn-quiet"
-        >
-          {sorted ? 'Mess it up again' : 'Sort it out'}
-        </button>
-      </p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { ArrowLeft } from 'lucide-react';
 import {
   ACADHUB_CONFIG,
   evaluatePasswordStrength,
@@ -11,6 +12,7 @@ import {
   resetPasswordRequestSchema
 } from '@acadhub/shared';
 import { PasswordInput } from '../../components/PasswordInput';
+import { AuthFrame, PapersWaiting } from './AuthFrame';
 import { useSession } from '../../context/SessionContext';
 import { createRecoveryOwnerToken, describeSignOutOutcome } from '../../lib/authLifecycle';
 import { supabase } from '../../lib/supabase';
@@ -277,22 +279,22 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <div className="card-float p-8 sm:p-12 space-y-6">
+    <AuthFrame aside={<PapersWaiting />}>
       {step === 1 ? (
         <>
           <div>
-            <Link to="/auth/login" className="text-xs font-semibold text-wine hover:underline mb-3 inline-block">
-              ← Back to log in
+            <Link to="/auth/login" className="auth-link mb-3">
+              <ArrowLeft size={18} aria-hidden="true" /> Back to log in
             </Link>
-            <h1 className="font-serif text-3xl font-semibold text-ink">Reset your password</h1>
-            <p className="mt-1.5 text-sm text-slateWarm">
-              Enter your account email and we will send a 6-digit reset code.
+            <h1 className="t-title text-oxblood">Reset your password</h1>
+            <p className="mt-3 text-slateWarm">
+              Enter the email you signed up with and we will send you a 6-digit code.
             </p>
           </div>
-          <form onSubmit={handleSendReset} className="space-y-4">
+          <form onSubmit={handleSendReset} className="mt-7 space-y-5">
             <div>
-              <label htmlFor="reset-email" className="block text-xs font-semibold text-ink mb-1.5">
-                Email Address
+              <label htmlFor="reset-email" className="mb-2 block font-semibold">
+                Email address
               </label>
               <input
                 id="reset-email"
@@ -305,24 +307,24 @@ export function ResetPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                className="auth-field"
               />
             </div>
-            {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+            {error ? <p role="alert" className="auth-note">{error}</p> : null}
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+              className="btn btn-primary w-full"
             >
-              {submitting ? 'Sending code...' : 'Send reset code'}
+              {submitting ? 'Sending code...' : 'Send me a code'}
             </button>
           </form>
         </>
       ) : null}
 
       {step === 2 ? (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between text-xs font-semibold">
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-4">
             <button
               type="button"
               disabled={submitting || resending}
@@ -330,30 +332,30 @@ export function ResetPasswordPage() {
                 setError(null);
                 setStep(1);
               }}
-              className="text-wine hover:underline disabled:opacity-50 cursor-pointer"
+              className="auth-link"
             >
-              ← Back
+              <ArrowLeft size={18} aria-hidden="true" /> Change email
             </button>
             <button
               type="button"
               disabled={submitting || resending}
               onClick={() => navigate('/auth/login')}
-              className="text-slateWarm hover:text-ink disabled:opacity-50 cursor-pointer"
+              className="auth-link !text-slateWarm"
             >
               Cancel &amp; log in
             </button>
           </div>
 
-          <div className="text-center">
-            <h1 className="font-serif text-3xl font-semibold text-ink">Enter reset code</h1>
-            <p className="mt-1.5 text-sm text-slateWarm">
+          <div>
+            <h1 className="t-title text-oxblood">Enter reset code</h1>
+            <p className="mt-3 text-slateWarm">
               We sent a 6-digit code to <strong className="text-ink">{email}</strong>.
             </p>
-            <p className="mt-1 text-xs font-medium text-stoneWarm">
-              Code expires in {ACADHUB_CONFIG.otpExpiryMinutes} minutes.
+            <p className="mt-2 text-slateWarm">
+              It works for {ACADHUB_CONFIG.otpExpiryMinutes} minutes. Not there? Look in your spam folder.
             </p>
           </div>
-          <div className="flex items-center justify-center gap-3 py-2">
+          <div className="my-7 grid grid-cols-6 gap-2 sm:gap-3">
             {digits.map((d, idx) => (
               <input
                 key={idx}
@@ -403,32 +405,32 @@ export function ResetPasswordPage() {
                     otpInputsRef.current[idx + 1]?.focus();
                   }
                 }}
-                className="w-11 h-13 text-center font-mono text-lg font-bold rounded-xl bg-body border-2 border-divider focus:outline-none focus:border-wine disabled:opacity-60"
+                className="auth-field auth-digit"
               />
             ))}
           </div>
-          {error ? <p className="text-xs font-semibold text-wine text-center">{error}</p> : null}
+          {error ? <p role="alert" className="auth-note mb-4">{error}</p> : null}
           <button
             type="button"
             disabled={submitting}
             onClick={() => void handleVerifyResetCode()}
-            className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+            className="btn btn-primary w-full"
           >
             {submitting ? 'Verifying code...' : 'Verify code'}
           </button>
-          <div className="text-center">
+          <div className="mt-5">
             {cooldown > 0 ? (
-              <span className="font-mono text-xs text-stoneWarm">
-                Resend code in 0:{String(cooldown).padStart(2, '0')}
+              <span className="inline-flex min-h-11 items-center tabular-nums text-slateWarm">
+                Send another in 0:{String(cooldown).padStart(2, '0')}
               </span>
             ) : (
               <button
                 type="button"
                 disabled={resending || submitting}
                 onClick={() => void handleResendReset()}
-                className="text-xs font-semibold text-wine hover:underline disabled:opacity-50 cursor-pointer"
+                className="auth-link"
               >
-                {resending ? 'Sending fresh code...' : 'Resend code'}
+                {resending ? 'Sending…' : 'Send another code'}
               </button>
             )}
           </div>
@@ -442,32 +444,32 @@ export function ResetPasswordPage() {
               type="button"
               disabled={submitting}
               onClick={() => void handleCancelRecoveryStep()}
-              className="text-xs font-semibold text-wine hover:underline disabled:opacity-50 mb-3 inline-block cursor-pointer"
+              className="auth-link mb-3"
             >
-              ← Back to log in
+              <ArrowLeft size={18} aria-hidden="true" /> Back to log in
             </button>
-            <h1 className="font-serif text-3xl font-semibold text-ink">Choose a new password</h1>
-            <p className="mt-1.5 text-sm text-slateWarm">
+            <h1 className="t-title text-oxblood">Choose a new password</h1>
+            <p className="mt-3 text-slateWarm">
               {PASSWORD_REQUIREMENT_COPY}
             </p>
           </div>
-          <form onSubmit={handleSaveNewPassword} className="space-y-4">
+          <form onSubmit={handleSaveNewPassword} className="mt-7 space-y-5">
             <PasswordInput
               id="reset-new-pw"
-              label="New Password"
+              label="New password"
               value={newPassword}
               onChange={setNewPassword}
               autoComplete="new-password"
               placeholder="Enter a new password"
               showStrength
             />
-            {error ? <p className="text-xs font-semibold text-wine">{error}</p> : null}
+            {error ? <p role="alert" className="auth-note">{error}</p> : null}
             {passwordUpdatedPendingSignOut ? (
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleRetryPostResetSignOut()}
-                className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                className="btn btn-primary w-full"
               >
                 {submitting ? 'Signing out...' : 'Retry sign out'}
               </button>
@@ -475,14 +477,14 @@ export function ResetPasswordPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                className="btn btn-primary w-full"
               >
-                {submitting ? 'Updating password...' : 'Update password & Log in'}
+                {submitting ? 'Updating password...' : 'Save new password'}
               </button>
             )}
           </form>
         </>
       ) : null}
-    </div>
+    </AuthFrame>
   );
 }

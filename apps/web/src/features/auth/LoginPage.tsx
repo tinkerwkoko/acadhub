@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { formatAuthError, loginSchema } from '@acadhub/shared';
 import { GoogleSignInButton } from '../../components/GoogleSignInButton';
 import { PasswordInput } from '../../components/PasswordInput';
+import { AuthFrame, PapersWaiting } from './AuthFrame';
 import { useSession } from '../../context/SessionContext';
 import { trackVisitorEvent } from '../../lib/analyticsClient';
 import { apiClient, isApiConfigured } from '../../lib/apiClient';
@@ -131,24 +132,24 @@ export function LoginPage() {
   };
 
   return (
-    <div className="card-float p-8 sm:p-12 space-y-6">
-      <div className="text-center">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Welcome back</h1>
-        <p className="mt-1.5 text-sm text-slateWarm">{describeRedirectTarget(rawNext)}</p>
+    <AuthFrame aside={<PapersWaiting />}>
+      <div className="mb-7">
+        <h1 className="t-title text-oxblood">Welcome back</h1>
+        <p className="mt-3 text-slateWarm">{describeRedirectTarget(rawNext)}</p>
       </div>
 
       <GoogleSignInButton mode="signin" nextPath={nextUrl} />
 
-      <div className="flex items-center gap-3 text-xs text-stoneWarm">
+      <div className="my-6 flex items-center gap-4 text-sm text-slateWarm">
         <div className="h-px bg-divider flex-1" />
-        <span>or log in with email</span>
+        <span>or use your email</span>
         <div className="h-px bg-divider flex-1" />
       </div>
 
-      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-5">
         <div>
-          <label htmlFor="login-email" className="block text-xs font-semibold text-ink mb-1.5">
-            Email Address
+          <label htmlFor="login-email" className="mb-2 block font-semibold">
+            Email address
           </label>
           <input
             id="login-email"
@@ -173,7 +174,7 @@ export function LoginPage() {
               }
             }}
             placeholder="name@example.com"
-            className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+            className="auth-field"
           />
         </div>
 
@@ -185,47 +186,47 @@ export function LoginPage() {
           onChange={setPassword}
           autoComplete="current-password"
           rightSlot={
-            <Link to="/auth/reset-password" className="text-xs font-semibold text-wine hover:underline">
+            <Link to="/auth/reset-password" className="font-semibold text-wine underline-offset-4 hover:underline">
               Forgot password?
             </Link>
           }
         />
 
         {needsVerification ? (
-          <div className="p-4 rounded-xl bg-wineSoft/80 text-xs text-wineSoftInk space-y-3">
+          <div role="alert" className="auth-note space-y-4">
             <p className="font-semibold">
-              You have already registered with this email, just waiting for verification.
+              You already signed up with this email. Confirm it and you are in.
             </p>
             <button
               type="button"
               onClick={() => void handleVerifyUnconfirmed()}
-              className="px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white font-semibold cursor-pointer"
+              className="btn btn-sm btn-primary"
             >
-              Send fresh code &amp; verify email →
+              Send me a new code
             </button>
           </div>
         ) : error ? (
-          <p className="text-xs font-semibold text-wine">{error}</p>
+          <p role="alert" className="auth-note">{error}</p>
         ) : null}
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-4 rounded-full bg-wine hover:bg-wineHover disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
+          className="btn btn-primary w-full"
         >
-          {submitting ? 'Logging in...' : 'Log in'}
+          {submitting ? 'Logging you in…' : 'Log in'}
         </button>
       </form>
 
-      <p className="text-center text-sm text-slateWarm pt-2">
-        Don&apos;t have an account?{' '}
+      <p className="mt-7 text-slateWarm">
+        New here?{' '}
         <Link
           to={signupNext ? `/auth/signup?next=${encodeURIComponent(signupNext)}` : '/auth/signup'}
-          className="font-bold text-wine hover:underline"
+          className="font-semibold text-wine underline-offset-4 hover:underline"
         >
-          Create one
+          Create an account
         </Link>
       </p>
-    </div>
+    </AuthFrame>
   );
 }

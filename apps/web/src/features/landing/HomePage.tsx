@@ -26,7 +26,7 @@ const PLANS = [
     points: [
       'Unlimited course pages, topic checklists and handouts',
       'Full offline past question shelf during the pilot',
-      'AI topic notes, practice quizzes and Exam Mode',
+      'AI topic notes and practice quizzes',
       '1-to-1 matching, Course Pods with voice notes, and timers'
     ],
     to: '/auth/signup',
