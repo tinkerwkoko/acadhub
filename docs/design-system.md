@@ -92,6 +92,7 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
 - **About:** `FileSorter` turns a mess of group-chat files into labelled course shelves, once by itself and then by button. `Principles` gives each rule a small picture that moves under the pointer. `PilotWall` lists the real pilot courses by track.
 - **Logo:** `BrandLink` goes to the home page; on the home page it scrolls to the top.
+- **Pods & Matching:** `MatchUp` shows you and an example coursemate as two halves of a card; each shared course, time or style pulls them closer. `PrivacyCard` shows what a coursemate sees before and after you both accept. Match on what the app really uses: shared courses first, then study style and preferred time. No percentages.
 - **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 

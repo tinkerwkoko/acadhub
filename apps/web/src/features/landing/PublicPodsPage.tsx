@@ -1,68 +1,64 @@
+import { useRef } from 'react';
 import { Link } from 'react-router';
-import { Check } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
-import { PageIntro } from './components/PageIntro';
+import { MatchUp } from './components/MatchUp';
 import { PodTable } from './components/PodTable';
-
-const WAYS = [
-  {
-    title: '1-to-1 partner matching',
-    body: 'Opt in each semester, pick your weekly reading slots and study style (Quiet, Discussion or Mixed), and match with coursemates taking the same courses.',
-    points: [
-      'No phone numbers, photos or emails shown before you both accept.',
-      'Matched by schedule overlap (30%), study style (20%) and shared courses.',
-      'A private thread in Messages, with unmatch, block and report one tap away.'
-    ]
-  },
-  {
-    title: 'Course Pods, up to five members',
-    body: 'Discover open pods or create your own for a course. Every pod runs focused check-ins around real topics and past papers.',
-    points: [
-      'A strict five-member limit keeps discussions quiet, focused and accountable.',
-      'Group chat in Messages with swipe-to-reply and voice notes.',
-      'Archives after 30 inactive days, so dead groups clear out.'
-    ]
-  }
-];
+import { PrivacyCard } from './components/PrivacyCard';
 
 export function PublicPodsPage() {
+  const podsRef = useRef<HTMLElement>(null);
   return (
     <>
-      <PageIntro
-        title="Study with people who actually show up."
-        lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
-        image={{ src: '/illustrations/partners.webp', width: 769, height: 678, alt: 'Two students working through a notebook together' }}
-      >
-        <div className="flex flex-wrap gap-3">
-          <Link to="/app/pods-partners" className="btn btn-primary">
-            Explore pods and matching
-          </Link>
-          <Link to="/how-it-works" className="btn btn-quiet">
-            How Study Tiers work
-          </Link>
+      <section className="bg-oat">
+        <div className="page pb-28 pt-14 text-center lg:pb-36 lg:pt-24">
+          <h1 className="mx-auto max-w-[17ch] t-page text-oxblood rise-in">Study with people who actually show up.</h1>
+          <p className="mx-auto mt-5 max-w-[46ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
+            Pair up with one coursemate, or fill a pod of five. Same course, same goal, no dead group chats.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3 rise-in" style={{ animationDelay: '160ms' }}>
+            <Link to="/app/pods-partners" className="btn btn-primary">
+              Find my people
+            </Link>
+            <button type="button" onClick={() => podsRef.current?.scrollIntoView({ block: 'start' })} className="btn btn-light">
+              See how a pod works
+            </button>
+          </div>
         </div>
-      </PageIntro>
-      <section className="slab slab-lift bg-body">
-        <ScrollReveal effect="stagger" className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
-          {WAYS.map((way) => (
-            <div key={way.title}>
-              <h2 className="t-heading">{way.title}</h2>
-              <p className="t-body mt-4">{way.body}</p>
-              <ul className="mt-6 space-y-3">
-                {way.points.map((point) => (
-                  <li key={point} className="flex gap-3 text-base">
-                    <Check size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-wine" />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+      </section>
+
+      <section className="slab slab-tall slab-lift bg-body">
+        <ScrollReveal className="page reveal-parts">
+          <MatchUp />
         </ScrollReveal>
       </section>
-      <section className="slab bg-oat">
-        <ScrollReveal className="page grid lg:grid-cols-12 gap-x-8 gap-y-8 items-center">
-          <h2 className="t-title lg:col-span-4">Try filling a pod</h2>
+
+      <section className="slab slab-tall bg-white">
+        <ScrollReveal className="page reveal-parts grid items-center gap-x-12 gap-y-10 lg:grid-cols-12">
+          <div className="order-last lg:order-none lg:col-span-6">
+            <PrivacyCard />
+          </div>
+          <div className="lg:col-span-5 lg:col-start-8">
+            <h2 className="t-title">Keep your number to yourself</h2>
+            <p className="t-body mt-4">
+              Until you both accept, coursemates see how you study, not how to reach you. After that, a private chat opens inside AcadHub. Sharing a contact is up to you.
+            </p>
+            <p className="t-body mt-4">Changed your mind? Remove or block them whenever you like.</p>
+          </div>
+        </ScrollReveal>
+      </section>
+
+      <section ref={podsRef} className="slab slab-tall scroll-mt-16 bg-oat">
+        <ScrollReveal className="page reveal-parts grid items-center gap-x-8 gap-y-10 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <h2 className="t-title">Or pull up five chairs</h2>
+            <p className="t-body mt-4">
+              A Course Pod is a group chat for one course, and it stops at five. Join one that has space, or start yours and invite the serious ones.
+            </p>
+            <p className="t-body mt-4">Send a voice note when typing is too much.</p>
+            <Link to="/app/pods-partners" className="btn btn-primary mt-7">
+              Find a pod
+            </Link>
+          </div>
           <div className="lg:col-span-8">
             <PodTable />
           </div>

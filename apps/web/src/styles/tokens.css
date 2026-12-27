@@ -590,6 +590,29 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 .slip { position: relative; padding: 28px; border-radius: 24px; background: var(--color-oat); box-shadow: var(--shadow-card); rotate: 2deg; }
 .slip-line { display: flex; align-items: baseline; gap: 12px; padding-block: 14px; border-bottom: 2px dotted var(--color-stoneWarm); }
 
+/* Pods page: two halves of one card. Shared answers close the gap until they join. */
+.pick { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--color-oat); font-size: 0.9375rem; font-weight: 600; cursor: pointer; transition: background-color 200ms var(--ease-standard), color 200ms var(--ease-standard); }
+.pick:hover { background: var(--color-oatDeep); }
+.pick[aria-pressed='true'] { background: var(--color-wine); color: #fff; }
+.match { --gap: 26px; --tilt: 5deg; position: relative; display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; margin-inline: auto; padding-block: 12px; }
+.match[data-count='1'] { --gap: 17px; --tilt: 3.5deg; }
+.match[data-count='2'] { --gap: 9px; --tilt: 2deg; }
+.match[data-count='3'] { --gap: 0px; --tilt: 0deg; }
+.match-half { min-width: 0; padding: 24px 0; transition: transform 520ms var(--ease-land), border-radius 520ms var(--ease-standard); }
+.match-left { padding-left: 20px; border-radius: 28px 6px 6px 28px; background: var(--color-oat); transform: translateX(calc(var(--gap) * -1)) rotate(calc(var(--tilt) * -1)); }
+.match-right { padding-right: 20px; border-radius: 6px 28px 28px 6px; background: var(--color-wineSoft); text-align: right; transform: translateX(var(--gap)) rotate(var(--tilt)); }
+.match-left > p { padding-right: 16px; }
+.match-right > p { padding-left: 16px; justify-content: flex-end; }
+.match-row { display: flex; align-items: center; min-height: 56px; padding: 6px 14px; background: #fff; font-size: 0.9375rem; font-weight: 600; line-height: 1.2; transition: background-color 300ms var(--ease-standard), color 300ms var(--ease-standard); }
+.match-left .match-row { border-radius: 14px 0 0 14px; }
+.match-right .match-row { justify-content: flex-end; border-radius: 0 14px 14px 0; }
+.match-row[data-same='true'] { background: var(--color-wineMuted); color: var(--color-oxblood); }
+.match-seal { position: absolute; left: 50%; top: 12px; z-index: 1; display: grid; place-items: center; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 999px; background: var(--color-wine); color: #fff; box-shadow: 0 0 0 6px var(--color-body); scale: 0; transition: scale 420ms var(--ease-spring) 260ms; }
+.match[data-count='3'] .match-seal { scale: 1; }
+@media (min-width: 640px) { .match { --gap: 36px; } .match-half { padding-block: 32px; } .match-left { padding-left: 28px; } .match-right { padding-right: 28px; } }
+@media (max-width: 639px) { .match { width: calc(100% - 44px); } .match-left { padding-left: 12px; } .match-right { padding-right: 12px; } .match-row { padding-inline: 10px; font-size: 0.875rem; } }
+@media (prefers-reduced-motion: reduce) { .match-half, .match-seal { transition: none; } }
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
