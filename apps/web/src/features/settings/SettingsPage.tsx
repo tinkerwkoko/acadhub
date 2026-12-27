@@ -361,7 +361,7 @@ export function SettingsPage() {
           <form onSubmit={handleDeleteAccount} className="card-float max-w-md w-full p-6 space-y-4">
             <h3 className="font-serif text-xl font-semibold text-ink">Confirm account deletion</h3>
             <p className="text-xs text-slateWarm leading-relaxed">
-              Type <strong className="text-ink">{profile.email}</strong> to permanently delete your AcadHub account and clear saved offline files.
+              Type <strong className="text-ink">{profile.email}</strong> to permanently delete your AcadHub account, your uploads, and saved offline files. Any Course Pod you created is deleted for all its members, including its files and messages.
             </p>
             <input
               type="email"

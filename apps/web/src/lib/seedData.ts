@@ -14,30 +14,6 @@ export interface CourseItem {
   savedOfflineCount: number;
 }
 
-export interface ChatMessageItem {
-  id: string;
-  author: string;
-  mine: boolean;
-  time: string;
-  kind: 'text' | 'voice_note';
-  text: string;
-  duration?: string;
-  replyTo?: { author: string; snippet: string } | null;
-}
-
-export interface ChatThreadItem {
-  id: string;
-  kind: 'pod' | 'partner';
-  code: string;
-  name: string;
-  subtitle: string;
-  members?: string[];
-  cap?: number;
-  nextSession?: string;
-  agenda?: string;
-  messages: ChatMessageItem[];
-}
-
 export interface DiscoverPodItem {
   id: string;
   code: string;
