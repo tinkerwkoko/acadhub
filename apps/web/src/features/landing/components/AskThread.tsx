@@ -82,14 +82,14 @@ const QUESTIONS: Record<Topic, Question[]> = {
 /** The FAQ as a chat. Every question is in sight; tap one and the reply arrives under it. */
 export function AskThread() {
   const [topic, setTopic] = useState<Topic>('start');
-  const [open, setOpen] = useState<string[]>([QUESTIONS.start[0]!.q]);
+  const [open, setOpen] = useState<string[]>(Object.values(QUESTIONS).map((list) => list[0]!.q));
 
   return (
-    <div className="mx-auto max-w-[820px]">
-      <div className="text-center">
-        <Segments<Topic> label="Topic" value={topic} onChange={setTopic} options={TOPICS} className="bg-oat max-[400px]:[&_button]:px-2.5" />
+    <div className="rounded-[28px] bg-oat p-4 sm:p-8">
+      <div className="text-center sm:text-left">
+        <Segments<Topic> label="Topic" value={topic} onChange={setTopic} options={TOPICS} className="bg-white max-[400px]:[&_button]:px-2.5" />
       </div>
-      <ul key={topic} className="mt-10 min-h-[520px] space-y-4">
+      <ul key={topic} className="mt-6 space-y-3">
         {QUESTIONS[topic].map((item, i) => {
           const on = open.includes(item.q);
           const id = `answer-${topic}-${i}`;

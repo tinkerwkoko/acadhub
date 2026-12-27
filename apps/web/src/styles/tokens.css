@@ -541,11 +541,6 @@ button:not(:disabled):active,
   .quiz-sheet { grid-area: sheet; align-self: start; justify-self: start; }
 }
 
-/* About page. A drawing pressed into an inner hero, in the same way as the home page scene. */
-.pressed { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--color-oatDeep), var(--color-oat) 45%); stroke: color-mix(in srgb, var(--color-oatDeep), var(--color-oxblood) 11%); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.pressed .pressed-line { fill: none; }
-@media (min-width: 1024px) { .pressed { filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
-@media (max-width: 1023px) { .pressed { opacity: 0.55; } }
 
 /* Group-chat files that fly on to their course shelves. */
 .sorter { position: relative; height: 440px; font-size: 0.9375rem; font-weight: 600; }
@@ -561,21 +556,7 @@ button:not(:disabled):active,
 .sorter[data-sorted="true"] .sorter-shelf { opacity: 1; scale: 1; }
 .sorter[data-sorted="true"] .sorter-chat { opacity: 0; scale: 0.8; }
 
-/* The four rules: each card carries a small picture that wakes up under the pointer. */
-.rule { padding: 28px 28px 0; }
-@media (min-width: 1024px) { .rule { padding: 40px 40px 0; } }
-.rule-tab { display: block; width: 132px; height: 170px; padding: 16px; border-radius: 20px 20px 0 0; font-weight: 700; box-shadow: 0 -6px 24px -12px rgba(68, 2, 15, 0.25); translate: 0 calc(var(--i) * var(--i) * 6px); rotate: calc(var(--i) * 4deg); transform-origin: 50% 100%; transition: translate 420ms var(--ease-spring), rotate 420ms var(--ease-spring); }
-@media (max-width: 639px) { .rule-tab:last-child { display: none; } }
-.rule-noise { transition: opacity 300ms, translate 420ms var(--ease-spring), rotate 420ms var(--ease-spring); rotate: 3deg; }
-.rule-phone { display: block; width: 240px; height: 200px; padding: 18px 16px 0; border: 8px solid var(--color-oxblood); border-bottom: 0; border-radius: 34px 34px 0 0; background: #fff; overflow: hidden; transition: translate 420ms var(--ease-spring); translate: 0 14px; }
-.rule-paper { transition: translate 480ms var(--ease-spring), rotate 480ms var(--ease-spring); translate: 0 24px; rotate: -3deg; }
-li:hover > .rule .rule-tab { translate: calc(var(--i) * 16px) calc(var(--i) * var(--i) * 6px - 10px); rotate: calc(var(--i) * 7deg); }
-li:hover > .rule .rule-noise { opacity: 0.35; translate: 12px -8px; rotate: 9deg; }
-li:hover > .rule .rule-phone { translate: 0 0; }
-li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 
-.wall-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; height: 100%; min-height: 148px; padding: 18px; border-radius: 24px; transition: rotate 300ms var(--ease-spring), translate 300ms var(--ease-spring); }
-.wall-tile:hover { rotate: -2deg; translate: 0 -6px; }
 
 /* Courses page: folders with papers that peek out. */
 .folder { position: relative; display: flex; flex-direction: column; height: 100%; padding-top: 22px; transition: translate 300ms var(--ease-spring); }
@@ -640,12 +621,21 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 @media (min-width: 640px) { .away-quiz { margin: 32px; padding: 28px; } }
 @media (prefers-reduced-motion: reduce) { .path::after, .path-dot, .away-quiz { transition: none; } }
 
+/* About: a letter on one sheet, with a second sheet showing behind it and a marker over the lines that matter. */
+.letter { position: relative; isolation: isolate; max-width: 820px; margin-inline: auto; padding: 36px 20px; border-radius: 20px; background: #fff; font-size: 1.1875rem; line-height: 1.7; }
+.letter::before { content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--color-wineMuted); rotate: 0.7deg; }
+.letter::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #fff; }
+.mark { background: linear-gradient(var(--color-wineSoft), var(--color-wineSoft)) no-repeat 0 60% / 100% 86%; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-size 1100ms 350ms var(--ease-standard); }
+.reveal-rise:not(.is-visible) .mark { background-size: 0 86%; }
+@media (min-width: 640px) { .letter { padding: 64px 72px; font-size: 1.3125rem; } }
+@media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
+
 /* Pricing: a receipt that prints, and the answer to "do you need Plus?". */
 .printer-slot { position: relative; z-index: 1; height: 18px; border-radius: 999px; background: var(--color-oatDeep); box-shadow: inset 0 3px 5px rgb(68 2 15 / 0.16); }
-.printer-window { margin: -9px 18px 0; padding: 0 12px 28px; overflow: hidden; min-height: 500px; position: relative; z-index: 2; }
+.printer-window { margin: -9px 18px 0; padding: 0 12px 16px; overflow: hidden; min-height: 482px; position: relative; z-index: 2; }
 .receipt { padding: 32px 20px 40px; background: #fff; filter: drop-shadow(0 6px 10px rgb(68 2 15 / 0.08)); --z: 14px; -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--z) 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--z) 100%; animation: print 900ms steps(14, end) both; }
 @keyframes print { from { transform: translateY(-100%); } }
-.verdict { display: grid; align-content: center; min-height: 260px; padding: 32px; border-radius: 28px; text-align: center; transition: background-color 320ms var(--ease-standard); }
+.verdict { display: grid; align-content: center; min-height: 184px; margin-top: 12px; padding: 24px; border-radius: 28px; text-align: center; transition: background-color 320ms var(--ease-standard); }
 @media (min-width: 640px) { .receipt { padding-inline: 28px; } }
 @media (prefers-reduced-motion: reduce) { .receipt { animation: none; } }
 

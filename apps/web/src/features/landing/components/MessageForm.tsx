@@ -3,7 +3,7 @@ import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { Check } from 'lucide-react';
 import { ApiClientError, apiClient } from '../../../lib/apiClient';
 
-const FIELD = 'mt-2 w-full rounded-2xl border-0 bg-white px-4 py-3.5 text-base';
+const FIELD = 'mt-2 w-full rounded-2xl border-0 bg-oatSoft px-4 py-3.5 text-base';
 
 /** Sends a message to the AcadHub inbox. On success the form gives way to the reference number. */
 export function MessageForm() {
@@ -54,7 +54,7 @@ export function MessageForm() {
 
   if (sent) {
     return (
-      <div role="status" className="pop-in grid min-h-[420px] content-center justify-items-center rounded-[28px] bg-oat p-6 text-center sm:p-10">
+      <div role="status" className="pop-in mt-6 grid justify-items-center rounded-3xl bg-oat p-6 text-center sm:p-8">
         <span className="grid size-16 place-items-center rounded-full bg-wine text-white">
           <Check size={30} strokeWidth={3} aria-hidden="true" />
         </span>
@@ -71,7 +71,7 @@ export function MessageForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 rounded-[28px] bg-oat p-5 sm:p-8">
+    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
         <label htmlFor="contact-name" className="block font-semibold">
           Your name
@@ -84,7 +84,7 @@ export function MessageForm() {
       </div>
       <label htmlFor="contact-message" className="block font-semibold">
         Your message
-        <textarea id="contact-message" name="message" maxLength={4000} required rows={6} className={`${FIELD} resize-y`} />
+        <textarea id="contact-message" name="message" maxLength={4000} required rows={4} className={`${FIELD} resize-y`} />
       </label>
       <button type="submit" disabled={sending} className="btn btn-primary w-full sm:w-auto">
         {sending ? 'Sending…' : 'Send message'}

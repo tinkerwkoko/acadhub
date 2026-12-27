@@ -52,6 +52,7 @@ export function Receipt() {
           label="Plan"
           value={plan}
           onChange={setPlan}
+          className="bg-white"
           options={[
             { value: 'pilot', label: 'Today' },
             { value: 'free', label: 'Free' },

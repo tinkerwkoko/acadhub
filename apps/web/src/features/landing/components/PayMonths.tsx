@@ -11,7 +11,7 @@ export function PayMonths() {
   const [way, setWay] = useState<'once' | 'auto'>('once');
   const paid = way === 'once' ? 1 : MONTHS.length;
   return (
-    <div className="rounded-[28px] bg-white p-5 shadow-[var(--shadow-card)] sm:p-8">
+    <div className="mt-5">
       <Segments<'once' | 'auto'>
         label="How you pay"
         value={way}
@@ -27,7 +27,7 @@ export function PayMonths() {
           return (
             <li
               key={month}
-              className={`flex min-h-[132px] flex-col justify-between rounded-2xl p-4 transition-colors duration-240 ${on ? 'bg-wineSoft' : 'bg-oatSoft'}`}
+              className={`flex min-h-[132px] flex-col justify-between rounded-2xl p-4 transition-colors duration-240 ${on ? 'bg-wineSoft' : 'bg-white'}`}
               style={{ transitionDelay: `${i * 80}ms` }}
             >
               <span className="text-sm font-semibold text-slateWarm">{month}</span>
@@ -43,7 +43,7 @@ export function PayMonths() {
           );
         })}
       </ol>
-      <p role="status" className="mt-5 min-h-[52px] sm:min-h-0">
+      <p role="status" className="mt-4">
         {way === 'once' ? 'You pay once. Pay again only when you want another month.' : 'You pay every month until you turn it off.'}
       </p>
     </div>

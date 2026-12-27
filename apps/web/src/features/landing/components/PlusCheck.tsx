@@ -42,12 +42,12 @@ export function PlusCheck() {
   const [made, setMade] = useState(1);
   const plus = courses > FREE_COURSES || made > dailyAiQuotaFree;
   return (
-    <div className="grid gap-x-10 gap-y-6 md:grid-cols-2 md:items-center">
+    <div className="mt-2">
       <div>
         <Count label="Courses you want to save offline" unit={courses === 1 ? 'course' : 'courses'} value={courses} max={MOST} onChange={setCourses} />
         <Count label="New notes or quizzes you want made" unit="a day" value={made} max={dailyAiQuotaPlus} onChange={setMade} />
       </div>
-      <div role="status" className={`verdict ${plus ? 'bg-wineMuted' : 'bg-oat'}`}>
+      <div role="status" className={`verdict ${plus ? 'bg-wineMuted' : 'bg-oatDeep'}`}>
         <div key={String(plus)} className="pop-in">
           <p className="text-sm font-semibold">You need</p>
           <p className="t-title mt-1 text-oxblood">{plus ? 'Student Plus' : 'Free'}</p>

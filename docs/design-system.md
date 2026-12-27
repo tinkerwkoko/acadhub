@@ -79,10 +79,10 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Colour:** ivory, white and oat carry every page. `wine` is for buttons, links, the logo and small highlights, never a full-width background. `oatDeep` is the footer. Do not add another hue. The green `emerald` steps are for a right answer only.
 - **Header:** a solid ivory bar with a hairline under it, the same on every page.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
-- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, No faces or mascots. The line drawings of people still on some inner pages are being replaced page by page, starting with About.
+- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, No faces or mascots.
 - **Weeks section:** `SemesterPanels` keeps all four weeks in sight as side-by-side panels (stacked below 1200px). Pointing at, tapping or tabbing to one opens it. `StepScene` draws what the app does that week. Never tie it to page scrolling: people should always be able to scroll straight past.
 - **Scroll reveals:** `ScrollReveal` brings things in once, with a movement people can see: text lifts in line by line (`stagger`), the picture beside it swings in from the right (`side`), and list rows, week panels and study days follow one by one (`.cascade`, `.week`, `.day`). Never hold or slow the page scroll. Everything simply shows under reduced motion and in print.
-- **Section height:** sections on the home and About pages use `slab-tall`: roomy, at least 88% of the window on a computer, never forced to fill it.
+- **Section height:** sections on the home page use `slab-tall`: roomy, at least 88% of the window on a computer, never forced to fill it.
 - **Hero papers:** point at a paper in `PaperFan`, or tap it, and it rises, straightens and plays what is on it while its neighbours make room.
 - **Hero scene:** `HeroScene` is pressed into the hero background in the background's own colour, a shade darker, with a light lower edge. It runs off the edges, moves only in place, and never uses wine or white fills. No faces, nothing falling. It stands still under reduced motion.
 - **True or false:** `TrueFalseDeck` is a pile of five cards on the right and an answer sheet on the left. Drag a card left or right, or use the buttons; it flips to say why, and the sheet is shaded and marked. Keep the statements short and the reasons to one or two lines.
@@ -90,12 +90,13 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course. The Courses page hero is only the headline and the search, with no drawings, and `CourseCards` lists the courses as folders. Lists use `Pager`; two or three choices use `Segments`, not a dropdown.
 - **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
-- **About:** `FileSorter` turns a mess of group-chat files into labelled course shelves, once by itself and then by button. `Principles` gives each rule a small picture that moves under the pointer. `PilotWall` lists the real pilot courses by track.
+- **Inner pages:** share the colours, type, buttons and tone with the home page, not its layout. Each has its own shape, normal spacing (about 48 to 64px above and below) and no tall sections.
+- **About:** one letter on a sheet of paper. `FileSorter` sits inside it, and `.mark` runs a marker over the two lines that matter.
 - **Logo:** `BrandLink` goes to the home page; on the home page it scrolls to the top.
 - **Pods & Matching:** `MatchUp` shows you and an example coursemate as two halves of a card; each shared course, time or style pulls them closer. `PrivacyCard` shows what a coursemate sees before and after you both accept. Match on what the app really uses: shared courses first, then study style and preferred time. No percentages.
 - **How It Works:** `FirstNight` is the four steps as something to do, and the course picked first carries through. `LifeHappens` shows a quiz being left and resumed. `TierSlider` uses the app's own `calculateStudyTier`. Do not mention an exam mode anywhere: the app has none.
-- **FAQ:** `AskThread` is the questions as a chat, by topic. Answers may describe planned features only if they are on the before-launch list in the roadmap. `MessageForm` sends to the real inbox and is the target of `/faq#message`.
-- **Pricing:** `Receipt` prints each plan, `PlusCheck` says whether Free is enough, `PayMonths` compares paying once and auto-renew. Prices and limits come from `ACADHUB_CONFIG`. Student Plus is not on sale yet, so write about it as after the pilot.
+- **FAQ:** one page in two columns. `AskThread` is the questions as a chat, by topic. Answers may describe planned features only if they are on the before-launch list in the roadmap. `MessageForm` sends to the real inbox and is the target of `/faq#message`.
+- **Pricing:** the price and the receipt share the first screen. `Receipt` prints each plan, `PlusCheck` says whether Free is enough, `PayMonths` compares paying once and auto-renew. Prices and limits come from `ACADHUB_CONFIG`. Student Plus is not on sale yet, so write about it as after the pilot.
 - **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
