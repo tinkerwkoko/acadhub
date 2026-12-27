@@ -4,8 +4,8 @@ interface ScrollRevealProps {
   children: React.ReactNode;
   as?: 'div' | 'ol' | 'ul' | 'dl';
   className?: string;
-  /** 'rise' fades the block up. 'stagger' does the same to each child in turn. */
-  effect?: 'rise' | 'stagger';
+  /** 'rise' lifts the block in, 'stagger' lifts each child in turn, 'side' swings the block in from the right. */
+  effect?: 'rise' | 'stagger' | 'side';
   delayMs?: number;
 }
 
@@ -31,7 +31,7 @@ export function ScrollReveal({
           observer.disconnect();
         }
       },
-      { rootMargin: '0px 0px -12% 0px' }
+      { rootMargin: '0px 0px -18% 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();

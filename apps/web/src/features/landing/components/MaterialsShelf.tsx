@@ -40,7 +40,7 @@ export function MaterialsShelf() {
           </button>
         ))}
       </div>
-      <ul key={kind ?? 'all'} className="step-enter mt-4 divide-y divide-divider sm:min-h-[414px]">
+      <ul key={kind ?? 'all'} className="cascade mt-4 divide-y divide-divider sm:min-h-[414px]">
         {shown.map((m) => {
           const { icon: Icon, one } = KINDS[m.kind];
           return (

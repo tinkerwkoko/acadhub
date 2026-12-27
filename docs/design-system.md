@@ -81,9 +81,11 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
 - **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
 - **Weeks section:** `SemesterPanels` keeps all four weeks in sight as side-by-side panels (stacked below 1200px). Pointing at, tapping or tabbing to one opens it. `StepScene` draws what the app does that week. Never tie it to page scrolling: people should always be able to scroll straight past.
+- **Scroll reveals:** `ScrollReveal` brings things in once, with a movement people can see: text lifts in line by line (`stagger`), the picture beside it swings in from the right (`side`), and list rows, week panels and study days follow one by one (`.cascade`, `.week`, `.day`). Never hold or slow the page scroll. Everything simply shows under reduced motion and in print.
+- **Section height:** home sections use `slab-tall`: roomy, at least 88% of the window on a computer, never forced to fill it.
 - **Hero papers:** point at a paper in `PaperFan`, or tap it, and it rises, straightens and plays what is on it while its neighbours make room.
 - **Hero scene:** `HeroScene` is pressed into the hero background in the background's own colour, a shade darker, with a light lower edge. It runs off the edges, moves only in place, and never uses wine or white fills. No faces, nothing falling. It stands still under reduced motion.
-- **True or false:** `TrueFalseDeck` is a pile of five cards. Drag a card left or right, or use the buttons; it flips to say why. Keep the statements short and the reasons to one or two lines.
+- **True or false:** `TrueFalseDeck` is a pile of five cards on the right and an answer sheet on the left. Drag a card left or right, or use the buttons; it flips to say why, and the sheet is shaded and marked. Keep the statements short and the reasons to one or two lines.
 - **Study days:** `StudyDays` uses the app's own `calculateStudyTier`, so the tiers on the website always match the real rule.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
