@@ -354,7 +354,8 @@ export function PodFileViewerModal({
                     transform: `scale(${imageZoom})`,
                     transformOrigin: 'top center'
                   }}
-                  className={`max-w-full rounded-xl object-contain transition-transform motion-reduce:transition-none ${
+                  draggable={false}
+                  className={`no-save max-w-full rounded-xl object-contain transition-transform motion-reduce:transition-none ${
                     isFullScreen ? 'max-h-[calc(100dvh-215px)]' : 'max-h-[65vh]'
                   }`}
                 />
@@ -382,7 +383,9 @@ export function PodFileViewerModal({
             <div className="p-6 rounded-2xl bg-white border border-divider/60 text-center space-y-2 max-w-md mx-auto">
               <p className="text-sm font-bold text-ink">In-app preview unavailable for this file type</p>
               <p className="text-xs text-slateWarm">
-                Use the Download button above to open it with your device viewer.
+                {allowOriginalDownload
+                  ? 'Use the Download button above to open it on your device.'
+                  : 'Only the person who uploaded this file can download it.'}
               </p>
             </div>
           ) : null}

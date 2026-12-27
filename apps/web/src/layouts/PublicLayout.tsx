@@ -52,8 +52,8 @@ export function PublicLayout() {
   }, [pathname]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
-      <header className="sticky top-0 z-40 w-full bg-body border-b border-divider">
+    <div className="site min-h-screen flex flex-col bg-body text-ink overflow-x-clip">
+      <header className="sticky top-0 z-40 w-full bg-body border-b border-divider shadow-[0_2px_14px_-4px_rgba(29,25,23,0.05)]">
         <div className="page py-3 lg:py-4 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
@@ -61,7 +61,7 @@ export function PublicLayout() {
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="lg:hidden min-h-11 min-w-11 inline-flex items-center justify-center rounded-full bg-oat/70 hover:bg-oat text-ink transition-colors cursor-pointer shrink-0"
+              className="lg:hidden min-h-11 min-w-11 inline-flex items-center justify-center rounded-full bg-oat hover:bg-divider text-ink transition-colors cursor-pointer shrink-0"
             >
               <Menu size={19} aria-hidden="true" />
             </button>
@@ -69,7 +69,7 @@ export function PublicLayout() {
           </div>
 
           <nav
-            className="hidden lg:flex items-center gap-6 xl:gap-8 text-base font-medium"
+            className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium"
             aria-label="Public site pages"
           >
             {PUBLIC_NAV.map((item) => (
@@ -78,8 +78,8 @@ export function PublicLayout() {
                 to={item.to}
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-ink underline decoration-wine decoration-2 underline-offset-8 whitespace-nowrap'
-                    : 'text-slateWarm hover:text-ink transition-colors whitespace-nowrap'
+                    ? 'py-2 font-bold text-wine whitespace-nowrap'
+                    : 'py-2 text-slateWarm hover:text-ink transition-colors whitespace-nowrap'
                 }
               >
                 {item.label}
@@ -108,8 +108,8 @@ export function PublicLayout() {
                   to="/auth/signup"
                   className="btn btn-sm btn-primary whitespace-nowrap"
                 >
-                  <span className="hidden min-[360px]:inline">Get started free</span>
-                  <span className="min-[360px]:hidden">Get started</span>
+                  <span className="hidden min-[390px]:inline">Get started free</span>
+                  <span className="min-[390px]:hidden">Get started</span>
                 </Link>
               </>
             )}
@@ -177,30 +177,29 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      {/* Responsive Structured Landing Footer */}
-      <footer className="w-full bg-oat py-12 sm:py-16 mt-auto">
-        <div className="page space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-5 space-y-3 max-w-sm">
-              <BrandLink
-                size="sm"
-                tagline="A calm study platform built for university students."
-              />
+      <footer className="bg-oatDeep pt-12 lg:pt-16 pb-8">
+        <div className="page">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-10 lg:pb-14">
+            <p className="t-title max-w-[16ch]">Exam week is coming. Be ready.</p>
+            <Link to={isAuthenticated ? '/app' : '/auth/signup'} className="btn btn-primary self-start sm:self-auto shrink-0">
+              {isAuthenticated ? 'Go to Dashboard' : 'Get started free'}
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="flex flex-col lg:flex-row justify-between gap-8 border-t border-ink/10 pt-8">
+            <div>
+              <BrandLink size="sm" />
+              <p className="mt-3 text-sm text-slateWarm">Built for university students.</p>
+              <p className="mt-1 text-sm text-slateWarm">&copy; {new Date().getFullYear()} AcadHub</p>
             </div>
-
-            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
+            <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
               {FOOTER_SECTIONS.map((section) => (
-                <div key={section.heading} className="space-y-3">
-                  <h2 className="text-sm font-semibold text-ink">
-                    {section.heading}
-                  </h2>
-                  <ul className="space-y-1 text-sm text-slateWarm">
+                <div key={section.heading} className="first:row-span-2">
+                  <h2 className="text-sm font-bold">{section.heading}</h2>
+                  <ul className="mt-1 text-sm text-slateWarm">
                     {section.links.map((item) => (
                       <li key={item.to}>
-                        <Link
-                          to={item.to}
-                          className="inline-flex items-center min-h-9 hover:text-ink transition-colors"
-                        >
+                        <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-ink transition-colors">
                           {item.label}
                         </Link>
                       </li>
@@ -208,22 +207,7 @@ export function PublicLayout() {
                   </ul>
                 </div>
               ))}
-            </div>
-          </div>
-
-          <div className="pt-6 border-t border-divider/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm text-stoneWarm">
-            <p>&copy; {new Date().getFullYear()} AcadHub. Built for focused university study.</p>
-            <div className="flex flex-wrap items-center gap-5">
-              <Link to="/privacy" className="hover:text-ink transition-colors">
-                Privacy
-              </Link>
-              <Link to="/terms" className="hover:text-ink transition-colors">
-                Terms
-              </Link>
-              <Link to="/faq" className="hover:text-ink transition-colors">
-                Support
-              </Link>
-            </div>
+            </nav>
           </div>
         </div>
       </footer>

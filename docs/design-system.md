@@ -1,5 +1,7 @@
 # AcadHub web design system
 
+The public website and the signed-in app share type, spacing, buttons and accessibility rules, but not a mood. The **website** is playful (see "The website" below). The **app** stays ivory and wine so students can concentrate.
+
 One spec for `apps/web`. Tokens and shared classes live in `apps/web/src/styles/tokens.css`; this page says how to use them. `apps/admin` has its own stylesheet and is not covered yet.
 
 ## Where the rules come from
@@ -23,17 +25,17 @@ One scale, in px: **2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96**.
 - 6 and 20 are for control padding and list rows only. Do not use them for layout.
 - Do not use the Tailwind steps `2.5`, `3.5`, `4.5`, `7`, `9`, `11` or `14` for padding, margin or gaps.
 
-`.page` sets the content width (1312px) and gutters (16, 32, 48). `.band` sets section padding (64, then 96 from 1024px).
+`.page` sets the content width (1312px) and gutters (16, 32, 48).
 
 ## Type
 
-Literata for headings, Commissioner for everything else. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
+Fraunces for headings, Plus Jakarta Sans for everything else. Website headlines use "Fraunces Soft", one heavy rounded cut of the same face. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
 
 | Class | Size | Use |
 | --- | --- | --- |
-| `t-display` | 40 to 76 | Home page headline only |
-| `t-title` | 36 to 56 | Page title, prices |
-| `t-heading` | 28 to 40 | Section heading |
+| `t-mega` | 46 to 96 | Home page headline and prices |
+| `t-title` | 36 to 64 | Page title, website section heading |
+| `t-heading` | 28 to 40 | Smaller section heading |
 | `t-subheading` | 22 | Item heading |
 | `t-lead` | 18 | Opening paragraph |
 | `t-body` | 16 | Public page copy |
@@ -45,11 +47,11 @@ Literata for headings, Commissioner for everything else. Both are self-hosted, w
 
 ## Colour
 
-Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for the one main action and links, `wineSoft` for highlights, `oxblood` for a single dark section. Secondary text is `slateWarm`, then `stoneWarm`. Every text pair above meets WCAG AA. The `emerald` steps are retuned for success states.
+Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for the one main action and links, `wineSoft` for highlights. Secondary text is `slateWarm`, then `stoneWarm`. Every text pair above meets WCAG AA. The `emerald` steps are retuned for success states.
 
 ## Shape
 
-8px small controls, 12px inputs and rows, 16px surfaces, full for buttons and chips. Avoid boxing content that a rule or space can separate.
+10px small controls, 14px inputs and rows, 20px surfaces, 28 to 48px for website cards and sections, full for buttons and chips. No dark outlines: fields and quiet buttons use a soft fill and a faint edge, and a wine glow when focused. Avoid boxing content that a rule or space can separate.
 
 ## Buttons
 
@@ -64,9 +66,22 @@ Inside the app, dense secondary controls (filters, chips, row actions) are still
 | Hover, press, colour | 150ms | `--ease-standard` |
 | Drawer, toggle, accordion | 240ms | `--ease-standard` / `--ease-enter` |
 | Entrance | 400 to 600ms | `--ease-enter` |
-| Ink drawing, once per page | 1400ms | `--ease-standard` |
+| Scroll reveal, once per block | 700ms, 90ms apart | `--ease-enter` |
+| Playful pop, sticky notes (website) | 240 to 420ms | `--ease-spring` |
 
-Text stays visible before its entrance runs. `prefers-reduced-motion` turns all of it off.
+Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a list. Never on the first screen. `prefers-reduced-motion` turns all of it off.
+
+## The website
+
+- **Colour:** ivory, white and oat carry every page. `wine` is for buttons, links, the logo and small highlights, never a full-width background. `oatDeep` is the footer. Do not add another hue. The green `emerald` steps are for a right answer only.
+- **Header:** a solid ivory bar with a hairline under it, the same on every page.
+- **Section height:** sections are as tall as their content. Only the steps section holds still while scrolling; pin at most one section per page.
+- **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
+- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
+- **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. Arrows, sideways swipes and tapping a side card move the same scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
+- **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
+- **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
 ## Checks before merging UI work
 

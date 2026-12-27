@@ -48,7 +48,6 @@ export function BrandLogo({ size = 'md', onDark = false, showWordmark = true }: 
 }
 
 interface BrandLinkProps extends BrandLogoProps {
-  tagline?: string;
   className?: string;
   ariaLabel?: string;
 }
@@ -57,7 +56,6 @@ export function BrandLink({
   size = 'md',
   onDark = false,
   showWordmark = true,
-  tagline,
   className = '',
   ariaLabel = 'acadhub home'
 }: BrandLinkProps) {
@@ -68,7 +66,6 @@ export function BrandLink({
       className={`inline-flex items-center gap-3 hover:opacity-90 transition-opacity ${className}`.trim()}
     >
       <BrandLogo size={size} onDark={onDark} showWordmark={showWordmark} />
-      {tagline ? <span className="text-xs text-slateWarm">{tagline}</span> : null}
     </Link>
   );
 }

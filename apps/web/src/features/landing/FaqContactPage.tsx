@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { Plus } from 'lucide-react';
 import { ApiClientError, apiClient } from '../../lib/apiClient';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const FAQ_GROUPS = [
@@ -17,7 +18,7 @@ const FAQ_GROUPS = [
   {
     heading: 'Studying, Offline Access & Pods',
     items: [
-      { q: 'Can I read past questions when I have no mobile data?', a: 'Yes. Tap "Save offline" on any course material or past question to store a protected copy on your phone for up to 60 days so revision keeps working in lecture halls or on transit.' },
+      { q: 'Can I read past questions when I have no mobile data?', a: 'Yes. Tap "Save offline" on any course material or past question to keep a protected copy inside the app for up to 60 days so revision keeps working in lecture halls or on transit.' },
       { q: 'How do 1-to-1 Partner Matching and 5-Person Pods protect my privacy?', a: 'Before mutual acceptance, match cards show only first name, level, shared courses, study style, and Study Tier. Phone numbers, photos, and emails stay hidden, and you can unmatch, block, or report in one tap.' },
       { q: 'What is a Study Tier, and will other students rank me?', a: 'There are zero public leaderboards. Your Study Tier (New, Bronze, Silver, or Gold) reflects your recent 4-week study consistency, never your grades, and every new student starts with a 14-day grace period.' },
       { q: 'What happens if a phone call or dropped network interrupts Exam Mode or my Timer?', a: 'Humane Exam Mode never auto-fails or disqualifies you for answering a call or briefly switching tabs. Both quiz answers and Study Timer sessions save locally on your phone and sync once your signal returns.' }
@@ -33,6 +34,11 @@ const FAQ_GROUPS = [
 ];
 
 export function FaqContactPage() {
+  // Links such as /faq#message land on the form.
+  useEffect(() => {
+    if (window.location.hash === '#message') document.getElementById('message')?.scrollIntoView();
+  }, []);
+
   const [openKey, setOpenKey] = useState<string>('0-0');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ reference: string; email: string } | null>(null);
@@ -81,12 +87,15 @@ export function FaqContactPage() {
 
   return (
     <>
-      <PageIntro title="Questions, answers and direct support." />
-      <div className="page pb-16 lg:pb-24 grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
+      <PageIntro
+        title="Got questions? Ask away."
+      />
+      <section className="slab slab-lift bg-body">
+      <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
         <div className="lg:col-span-7 space-y-12">
           {FAQ_GROUPS.map((group, gIdx) => (
-            <section key={group.heading}>
-              <h2 className="t-subheading pb-4 border-b border-ink">{group.heading}</h2>
+            <ScrollReveal key={group.heading}>
+              <h2 className="t-subheading pb-4 border-b border-divider">{group.heading}</h2>
               {group.items.map((item, iIdx) => {
                 const key = `${gIdx}-${iIdx}`;
                 const isOpen = openKey === key;
@@ -120,12 +129,12 @@ export function FaqContactPage() {
                   </div>
                 );
               })}
-            </section>
+            </ScrollReveal>
           ))}
         </div>
 
         <div className="lg:col-span-4 lg:col-start-9 space-y-6">
-          <div className="card-float p-6 space-y-4">
+          <div id="message" className="card-float scroll-mt-28 p-6 space-y-4">
             <div>
               <h2 className="t-subheading">Send us a message</h2>
             </div>
@@ -140,7 +149,7 @@ export function FaqContactPage() {
                   required
                   type="text"
                   placeholder="Your name"
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <div>
@@ -153,7 +162,7 @@ export function FaqContactPage() {
                   required
                   type="email"
                   placeholder="you@example.com"
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <div>
@@ -165,7 +174,7 @@ export function FaqContactPage() {
                   required
                   rows={4}
                   placeholder="Tell us how we can help..."
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <button
@@ -204,6 +213,7 @@ export function FaqContactPage() {
           </div>
         </div>
       </div>
+      </section>
     </>
   );
 }

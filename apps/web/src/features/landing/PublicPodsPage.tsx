@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
 import { Check } from 'lucide-react';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
+import { PodTable } from './components/PodTable';
 
 const WAYS = [
   {
@@ -26,34 +28,24 @@ const WAYS = [
 export function PublicPodsPage() {
   return (
     <>
-      <div className="lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] items-center max-w-[1312px] mx-auto">
-        <PageIntro
-          title="Study with people who actually show up."
-          lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
-        >
-          <div className="flex flex-wrap gap-3">
-            <Link to="/app/pods-partners" className="btn btn-primary">
-              Explore pods and matching
-            </Link>
-            <Link to="/how-it-works" className="btn btn-quiet">
-              How Study Tiers work
-            </Link>
-          </div>
-        </PageIntro>
-        <div className="px-4 sm:px-8 lg:pl-0 lg:pr-12 pb-12 lg:py-12">
-          <img
-            src="/illustrations/partners.webp"
-            width={769}
-            height={678}
-            alt="Two students working through a notebook together"
-            className="ink-in illus-blend w-full max-w-[560px] h-auto"
-          />
+      <PageIntro
+        title="Study with people who actually show up."
+        lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
+        image={{ src: '/illustrations/partners.webp', width: 769, height: 678, alt: 'Two students working through a notebook together' }}
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link to="/app/pods-partners" className="btn btn-primary">
+            Explore pods and matching
+          </Link>
+          <Link to="/how-it-works" className="btn btn-quiet">
+            How Study Tiers work
+          </Link>
         </div>
-      </div>
-      <section className="bg-white band">
-        <div className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
+      </PageIntro>
+      <section className="slab slab-lift bg-body">
+        <ScrollReveal effect="stagger" className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
           {WAYS.map((way) => (
-            <div key={way.title} className="border-t border-ink pt-6">
+            <div key={way.title}>
               <h2 className="t-heading">{way.title}</h2>
               <p className="t-body mt-4">{way.body}</p>
               <ul className="mt-6 space-y-3">
@@ -66,7 +58,15 @@ export function PublicPodsPage() {
               </ul>
             </div>
           ))}
-        </div>
+        </ScrollReveal>
+      </section>
+      <section className="slab bg-oat">
+        <ScrollReveal className="page grid lg:grid-cols-12 gap-x-8 gap-y-8 items-center">
+          <h2 className="t-title lg:col-span-4">Try filling a pod</h2>
+          <div className="lg:col-span-7 lg:col-start-6">
+            <PodTable />
+          </div>
+        </ScrollReveal>
       </section>
     </>
   );
