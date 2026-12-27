@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -161,13 +161,16 @@ function formatHostname(rawUrl: string): string {
 export function PodWorkspacePage() {
   const { podId } = useParams();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { isAuthenticated, authLoading, profile, refreshPods, showToast } = useSession();
 
   const returnState = location.state as { fromTab?: 'mine' | 'discover' } | null;
   const backPath =
     returnState?.fromTab === 'discover' ? '/app/pods-partners?tab=discover' : '/app/pods-partners';
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTabKey>('overview');
+  const [activeTab, setActiveTab] = useState<WorkspaceTabKey>(
+    searchParams.get('tab') === 'messages' ? 'messages' : 'overview'
+  );
   const [pod, setPod] = useState<CoursePodDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(isApiConfigured);
   const [notFound, setNotFound] = useState(false);

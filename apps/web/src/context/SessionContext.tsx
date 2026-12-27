@@ -2,8 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { ACADHUB_CONFIG, calculateStudyTier, type ExamScheduleItem } from '@acadhub/shared';
 import {
   COURSE_CATALOG,
-  type ChatMessageItem,
-  type ChatThreadItem,
   type CourseTimerItem,
   type DiscoverPodItem,
   type SavedOfflineFile,
@@ -70,7 +68,6 @@ interface WorkspaceData {
   profile: StudentProfile;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
-  threads: ChatThreadItem[];
   discoverPods: DiscoverPodItem[];
   partners: StudyPartnerItem[];
   studyLogs: StudySessionLog[];
@@ -138,7 +135,6 @@ interface SessionContextValue {
   refreshWorkspaceData: () => Promise<void>;
   exams: ExamScheduleItem[];
   timers: CourseTimerItem[];
-  threads: ChatThreadItem[];
   discoverPods: DiscoverPodItem[];
   partners: StudyPartnerItem[];
   studyLogs: StudySessionLog[];
@@ -173,9 +169,6 @@ interface SessionContextValue {
   addExam: (exam: Omit<ExamScheduleItem, 'id'>) => void;
   addCourseTimer: (timer: Omit<CourseTimerItem, 'id' | 'elapsedSec'>) => void;
   recordTimerSeconds: (timerId: string | null, seconds: number, courseCodeOverride?: string) => void;
-  sendMessage: (threadId: string, msg: Omit<ChatMessageItem, 'id' | 'author' | 'mine' | 'time'>) => void;
-  createPod: (input: { courseCode: string; name: string; checkInSlot: string }) => string;
-  joinPod: (discoverPodId: string) => void;
   toggleRequestDiscoverPod: (discoverPodId: string) => void;
   togglePartnerRequest: (partnerId: string) => void;
 }
@@ -289,7 +282,6 @@ function makeEmptyWorkspace(email = '', fullName = ''): WorkspaceData {
     profile: makeEmptyProfile(email, fullName),
     exams: [],
     timers: [],
-    threads: [],
     discoverPods: [],
     partners: [],
     studyLogs: [],
@@ -317,7 +309,6 @@ function readCachedWorkspaceForEmail(email: string): WorkspaceData | null {
       },
       exams: Array.isArray(parsed.exams) ? parsed.exams : [],
       timers: Array.isArray(parsed.timers) ? parsed.timers : [],
-      threads: Array.isArray(parsed.threads) ? parsed.threads : [],
       discoverPods: Array.isArray(parsed.discoverPods) ? parsed.discoverPods : [],
       partners: Array.isArray(parsed.partners) ? parsed.partners : [],
       studyLogs: Array.isArray(parsed.studyLogs) ? parsed.studyLogs : [],
@@ -346,7 +337,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
   const [exams, setExams] = useState<ExamScheduleItem[]>(emptyInitial.exams);
   const [timers, setTimers] = useState<CourseTimerItem[]>(emptyInitial.timers);
-  const [threads, setThreads] = useState<ChatThreadItem[]>(emptyInitial.threads);
   const [discoverPods, setDiscoverPods] = useState<DiscoverPodItem[]>(emptyInitial.discoverPods);
   const [partners, setPartners] = useState<StudyPartnerItem[]>(emptyInitial.partners);
   const [studyLogs, setStudyLogs] = useState<StudySessionLog[]>(emptyInitial.studyLogs);
@@ -370,7 +360,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setProfile(ws.profile);
     setExams(ws.exams);
     setTimers(ws.timers);
-    setThreads(ws.threads);
     setDiscoverPods(ws.discoverPods);
     setPartners(ws.partners);
     setStudyLogs(ws.studyLogs);
@@ -583,7 +572,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         profile: { ...profile, backendHydrated: false },
         exams,
         timers,
-        threads,
         discoverPods,
         partners,
         studyLogs,
@@ -606,7 +594,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     profile,
     exams,
     timers,
-    threads,
     discoverPods,
     partners,
     studyLogs,
@@ -921,7 +908,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       await executeSupabaseSignOut(supabase.auth, 'local');
     } catch (err) {
       setSuppressNextRedirect(false);
-      return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete account' };
+      console.error('Account deletion failed:', err);
+      return {
+        ok: false,
+        error: 'We could not confirm that your account was deleted. Please try again.'
+      };
     }
 
     coordinator.markAccountDeleted();
@@ -1149,84 +1140,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const sendMessage = (
-    threadId: string,
-    msg: Omit<ChatMessageItem, 'id' | 'author' | 'mine' | 'time'>
-  ) => {
-    setThreads((prev) =>
-      prev.map((t) =>
-        t.id === threadId
-          ? {
-              ...t,
-              messages: [
-                ...t.messages,
-                { ...msg, id: `m-${Date.now()}`, author: profile.fullName, mine: true, time: 'Just now' }
-              ]
-            }
-          : t
-      )
-    );
-  };
-
-  const createPod = (input: { courseCode: string; name: string; checkInSlot: string }): string => {
-    const id = `pod-${Date.now()}`;
-    const newThread: ChatThreadItem = {
-      id,
-      kind: 'pod',
-      code: `${input.courseCode} GC`,
-      name: input.name,
-      subtitle: `1/5 members · Next ${input.checkInSlot}`,
-      members: [profile.initials],
-      cap: 5,
-      nextSession: input.checkInSlot,
-      agenda: 'Kickoff check-in: pick key past questions for this week.',
-      messages: [
-        {
-          id: `m-${Date.now()}`,
-          author: profile.fullName,
-          mine: true,
-          time: 'Just now',
-          kind: 'text',
-          text: `Started ${input.name} for ${input.courseCode}. 4 spots open for classmates.`,
-          replyTo: null
-        }
-      ]
-    };
-    setThreads((prev) => [newThread, ...prev]);
-    showToast(`Created ${input.name} (1/5 members)`);
-    return id;
-  };
-
-  const joinPod = (discoverPodId: string) => {
-    const target = discoverPods.find((p) => p.id === discoverPodId);
-    if (!target || target.members.length >= target.cap) return;
-    setDiscoverPods((prev) => prev.filter((p) => p.id !== discoverPodId));
-    const joined: ChatThreadItem = {
-      id: target.id,
-      kind: 'pod',
-      code: `${target.code} GC`,
-      name: target.name,
-      subtitle: `${target.members.length + 1}/${target.cap} members · Next ${target.nextSession}`,
-      members: [...target.members, profile.initials],
-      cap: target.cap,
-      nextSession: target.nextSession,
-      agenda: target.agenda,
-      messages: [
-        {
-          id: `m-${Date.now()}`,
-          author: profile.fullName,
-          mine: true,
-          time: 'Just now',
-          kind: 'text',
-          text: `Joined the pod. Looking forward to ${target.nextSession}.`,
-          replyTo: null
-        }
-      ]
-    };
-    setThreads((prev) => [joined, ...prev]);
-    showToast(`Joined ${target.name}. Group chat added to Messages.`);
-  };
-
   const toggleRequestDiscoverPod = (discoverPodId: string) => {
     setDiscoverPods((prev) =>
       prev.map((p) => (p.id === discoverPodId ? { ...p, requested: !p.requested } : p))
@@ -1295,7 +1208,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       refreshWorkspaceData,
       exams,
       timers,
-      threads,
       discoverPods,
       partners,
       studyLogs,
@@ -1322,9 +1234,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       addExam,
       addCourseTimer,
       recordTimerSeconds,
-      sendMessage,
-      createPod,
-      joinPod,
       toggleRequestDiscoverPod,
       togglePartnerRequest
     }),
@@ -1367,7 +1276,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       backendData,
       exams,
       timers,
-      threads,
       discoverPods,
       partners,
       studyLogs,
