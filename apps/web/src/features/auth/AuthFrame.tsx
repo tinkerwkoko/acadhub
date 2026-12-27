@@ -2,10 +2,10 @@ import { Check } from 'lucide-react';
 import { Paper } from '../landing/components/Papers';
 
 /** The form on one side and a picture of what is waiting on the other. Phones get the form alone. */
-export function AuthFrame({ aside, children }: { aside: React.ReactNode; children: React.ReactNode }) {
+export function AuthFrame({ aside, wide = false, children }: { aside: React.ReactNode; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className="page grid flex-1 gap-10 pb-10 lg:grid-cols-2 lg:gap-14">
-      <div className="step-enter mx-auto w-full max-w-[440px] py-6 sm:py-12 lg:self-center lg:py-8">{children}</div>
+    <div className={`page grid flex-1 gap-10 pb-10 lg:gap-14 ${wide ? 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]' : 'lg:grid-cols-2'}`}>
+      <div className={wide ? 'mx-auto w-full min-w-0 max-w-[620px] py-4' : 'step-enter mx-auto w-full max-w-[440px] py-6 sm:py-12 lg:self-center lg:py-8'}>{children}</div>
       <div className="sticky top-6 hidden h-[calc(100svh-116px)] min-h-[560px] place-items-center self-start overflow-hidden rounded-[36px] bg-oat p-8 lg:grid">{aside}</div>
     </div>
   );
