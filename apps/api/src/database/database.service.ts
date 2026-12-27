@@ -209,6 +209,26 @@ export class DatabaseService implements OnApplicationShutdown {
   async withAnonymousRpcContext<T>(
     callback: (tx: UserScopedDatabase) => Promise<T>
   ): Promise<T> {
+    return this.runRpcTransaction('anon', callback);
+  }
+
+  /**
+   * Executes a bounded transaction as `service_role`, which bypasses RLS.
+   *
+   * Exclusively for recording a payment webhook whose provider signature has ALREADY been verified:
+   * `process_payment_webhook_event` trusts its caller, so it is not executable by `anon` or
+   * `authenticated`. Never use this for student-facing or unverified requests.
+   */
+  async withPaymentWebhookContext<T>(
+    callback: (tx: UserScopedDatabase) => Promise<T>
+  ): Promise<T> {
+    return this.runRpcTransaction('service_role', callback);
+  }
+
+  private async runRpcTransaction<T>(
+    role: 'anon' | 'service_role',
+    callback: (tx: UserScopedDatabase) => Promise<T>
+  ): Promise<T> {
     const client = await this.pool.connect();
     let inTransaction = false;
     let releaseError: Error | undefined;
@@ -217,7 +237,7 @@ export class DatabaseService implements OnApplicationShutdown {
       await client.query('BEGIN');
       inTransaction = true;
 
-      await client.query('SET LOCAL ROLE anon');
+      await client.query(`SET LOCAL ROLE ${role}`);
       await client.query("SELECT set_config('statement_timeout', $1, true)", [
         String(DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS)
       ]);
@@ -236,17 +256,17 @@ export class DatabaseService implements OnApplicationShutdown {
           releaseError =
             rollbackErr instanceof Error
               ? rollbackErr
-              : new Error('Anonymous RPC transaction rollback failed.');
+              : new Error('RPC transaction rollback failed.');
         }
         if (!releaseError && isFatalConnectionError(err)) {
           releaseError =
             err instanceof Error
               ? err
-              : new Error('Anonymous RPC transaction failed with a connection or timeout error.');
+              : new Error('RPC transaction failed with a connection or timeout error.');
         }
       } else {
         releaseError =
-          err instanceof Error ? err : new Error('Failed to start anonymous RPC transaction.');
+          err instanceof Error ? err : new Error('Failed to start RPC transaction.');
       }
       throw err;
     } finally {

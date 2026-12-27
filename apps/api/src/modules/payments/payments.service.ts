@@ -75,7 +75,7 @@ export class PaymentsService {
     const payloadHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');
     const env = this.analyticsService.getEnvironment();
 
-    return this.databaseService.withAnonymousRpcContext(async (tx) => {
+    return this.databaseService.withPaymentWebhookContext(async (tx) => {
       const res = await tx.execute(sql`
         select public.process_payment_webhook_event(
           ${adapter.providerName}::text,
