@@ -13,15 +13,18 @@ const FILES = [
   { mess: 'untitled.pdf', is: 'Past question', x: 2, y: 80, tilt: -4 }
 ];
 
-/** Files from a group chat that sort themselves on to course shelves once, then as often as the button is pressed. */
+/** Files from a group chat that sort themselves on to course shelves once, when they come into view. */
 export function FileSorter() {
   const ref = useRef<HTMLDivElement>(null);
   const [sorted, setSorted] = useState(false);
-  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
-    if (!node || touched || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!node) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setSorted(true);
+      return;
+    }
     let timer = 0;
     const watch = new IntersectionObserver(
       ([entry]) => {
@@ -35,7 +38,7 @@ export function FileSorter() {
       watch.disconnect();
       window.clearTimeout(timer);
     };
-  }, [touched]);
+  }, []);
 
   return (
     <div ref={ref} className="mx-auto w-full max-w-[520px]">
@@ -71,18 +74,6 @@ export function FileSorter() {
           </span>
         ))}
       </div>
-      <p className="mt-5 text-center">
-        <button
-          type="button"
-          onClick={() => {
-            setTouched(true);
-            setSorted(!sorted);
-          }}
-          className="btn btn-quiet"
-        >
-          {sorted ? 'Mess it up again' : 'Sort it out'}
-        </button>
-      </p>
     </div>
   );
 }
