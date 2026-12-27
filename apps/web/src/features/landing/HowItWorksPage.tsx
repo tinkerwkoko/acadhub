@@ -1,83 +1,60 @@
 import { Link } from 'react-router';
 import { ScrollReveal } from '../../components/ScrollReveal';
-import { PageIntro } from './components/PageIntro';
-
-const STEPS = [
-  { title: 'Pick your courses', copy: 'Choose your level and Full-Time or Part-Time track. Suggested week-one courses get your shelf and matching pool ready in under two minutes.' },
-  { title: 'Open materials and save them offline', copy: 'Read verified past questions and lecture handouts in our protected reader, and save them in the app so they open offline for 60 days.' },
-  { title: 'Practise with quizzes and notes', copy: 'Review concise topic notes built from your course materials, take MCQ or theory self-checks, and rehearse with Humane Exam Mode.' },
-  { title: 'Match with partners and pods', copy: 'Match 1-to-1 privately or join a five-person Course Pod with voice notes and replies, then track your effort with Flip course timers.' }
-];
-
-const TIERS = [
-  { name: 'New', note: 'First 14 days', height: '25%' },
-  { name: 'Bronze', note: 'Steady starter', height: '50%' },
-  { name: 'Silver', note: '3+ days weekly', height: '75%' },
-  { name: 'Gold', note: '4-week rhythm', height: '100%' }
-];
+import { FirstNight } from './components/FirstNight';
+import { LifeHappens } from './components/LifeHappens';
+import { TierSlider } from './components/TierSlider';
 
 export function HowItWorksPage() {
   return (
     <>
-      <PageIntro
-        title="From week one to exam week in four steps."
-        lead="Everything adapts to your institution, programme, level and courses, so you spend less time chasing files and more time studying with people who match your grit."
-      />
-      <section className="slab slab-lift bg-body">
-        <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-start">
-          <div className="lg:col-span-5 lg:sticky lg:top-28 bg-body">
-            <h2 className="t-title">The short version</h2>
-            <img
-              src="/illustrations/quizzes.webp"
-              width={640}
-              height={603}
-              loading="lazy"
-              alt="A student ticking answers on a practice paper"
-              className="illus-blend mt-8 h-auto w-full max-w-[380px]"
-            />
+      <section className="bg-oat">
+        <div className="page pb-28 pt-14 text-center lg:pb-36 lg:pt-24">
+          <h1 className="mx-auto max-w-[16ch] t-page text-oxblood rise-in">Sign up tonight. <br />
+            Start reading tonight.</h1>
+          <p className="mx-auto mt-5 max-w-[46ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
+            Four steps take you from a blank screen to your courses, your materials and your people. Try them here first.
+          </p>
+          <div className="mt-8 rise-in" style={{ animationDelay: '160ms' }}>
+            <Link to="/auth/signup" className="btn btn-primary">
+              Get started free
+            </Link>
           </div>
-          <ScrollReveal as="ol" effect="stagger" className="lg:col-span-6 lg:col-start-7">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className="grid grid-cols-[48px_minmax(0,1fr)] py-8 border-b border-divider last:border-b-0">
-                <span className="t-heading text-wine" aria-hidden="true">
-                  {i + 1}
-                </span>
-                <div>
-                  <h3 className="t-subheading">{step.title}</h3>
-                  <p className="t-body mt-2">{step.copy}</p>
-                </div>
-              </li>
-            ))}
-          </ScrollReveal>
         </div>
       </section>
-      <section className="slab bg-oat">
-        <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-end">
-        <ScrollReveal className="lg:col-span-5">
-          <h2 className="t-title">Study Tiers without toxic leaderboards</h2>
-          <p className="t-lead mt-4">
-            Your Study Tier reflects consistency over a rolling four weeks, never your grades. New students start with a
-            14-day grace tag before moving naturally through Bronze, Silver and Gold.
-          </p>
-          <Link to="/auth/signup" className="btn btn-primary mt-8">
-            Get started free
-          </Link>
+
+      <section className="slab slab-tall slab-lift bg-body" aria-label="The four steps">
+        <ScrollReveal className="page reveal-parts">
+          <FirstNight />
         </ScrollReveal>
-        <ScrollReveal as="ul" effect="stagger" className="lg:col-span-6 lg:col-start-7 grid grid-cols-4 gap-2 sm:gap-4">
-          {TIERS.map((tier, i) => (
-            <li key={tier.name} className="flex flex-col">
-              <div aria-hidden="true" className="h-40 sm:h-56 flex items-end">
-                <div
-                  className={`w-full rounded-t-2xl ${['bg-white', 'bg-wineMuted', 'bg-wine', 'bg-oxblood'][i]}`}
-                  style={{ height: tier.height }}
-                />
-              </div>
-              <p className="mt-3 text-base font-semibold">{tier.name}</p>
-              <p className="text-sm text-slateWarm">{tier.note}</p>
-            </li>
-          ))}
+      </section>
+
+      <section className="slab slab-tall bg-white">
+        <ScrollReveal className="page reveal-parts">
+          <LifeHappens>
+            <h2 className="t-title">Life happens. Your answers stay.</h2>
+            <p className="t-lead mt-4 max-w-[42ch]">
+              Quizzes save as you go. Leave in the middle, come back later, and finish what you started.
+            </p>
+          </LifeHappens>
         </ScrollReveal>
-        </div>
+      </section>
+
+      <section className="slab slab-tall bg-oat">
+        <ScrollReveal className="page reveal-parts grid items-center gap-x-12 gap-y-10 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <TierSlider />
+          </div>
+          <div className="order-first lg:order-none lg:col-span-5 lg:col-start-8">
+            <h2 className="t-title">Showing up is the whole score</h2>
+            <p className="t-lead mt-4">
+              Start the study timer when you read. Twenty minutes and the day counts, and your days in the last four weeks set your
+              Study Tier.
+            </p>
+            <p className="t-lead mt-4">
+              Your first 14 days are marked New, so nobody rushes you. It is never about grades, and there is no public leaderboard.
+            </p>
+          </div>
+        </ScrollReveal>
       </section>
     </>
   );

@@ -613,6 +613,33 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 @media (max-width: 639px) { .match { width: calc(100% - 44px); } .match-left { padding-left: 12px; } .match-right { padding-right: 12px; } .match-row { padding-inline: 10px; font-size: 0.875rem; } }
 @media (prefers-reduced-motion: reduce) { .match-half, .match-seal { transition: none; } }
 
+/* How It Works: four stops on a line, a quiz that waits, and the days slider. */
+.path { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); }
+.path::before, .path::after { content: ''; position: absolute; top: 26px; left: 12.5%; height: 4px; border-radius: 4px; }
+.path::before { width: 75%; background: var(--color-oatDeep); }
+.path::after { width: calc(25% * var(--at)); background: var(--color-wine); transition: width 480ms var(--ease-standard); }
+.path-stop { position: relative; z-index: 1; display: grid; justify-items: center; gap: 10px; width: 100%; cursor: pointer; }
+.path-dot { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; background: var(--color-oatDeep); box-shadow: 0 0 0 8px var(--color-body); font-size: 1.25rem; font-weight: 700; transition: background-color 300ms var(--ease-standard), color 300ms var(--ease-standard), scale 360ms var(--ease-spring); }
+.path-stop:hover .path-dot { scale: 1.06; }
+.path-stop[data-done='true'] .path-dot { background: var(--color-wineMuted); color: var(--color-oxblood); }
+.path-stop[aria-current] .path-dot { background: var(--color-wine); color: #fff; scale: 1.14; }
+.path-name { font-weight: 600; color: var(--color-slateWarm); }
+.path-stop[aria-current] .path-name { color: var(--color-ink); }
+.try-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; border-radius: 16px; background: #fff; text-align: left; cursor: pointer; transition: background-color 240ms var(--ease-standard); }
+.try-row:not(:disabled):hover, .try-row[aria-pressed='true'], .try-row[data-mark='wrong'] { background: var(--color-wineSoft); }
+.try-row:disabled { cursor: default; }
+.try-row[data-mark='right'] { background: var(--color-wine); color: #fff; }
+.try-tick { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--color-oat); }
+.try-row[aria-pressed='true'] .try-tick { background: var(--color-wine); color: #fff; }
+.away { position: relative; overflow: hidden; border-radius: 28px; background: var(--color-oat); }
+.away-quiz { margin: 20px; padding: 24px; border-radius: 20px; background: #fff; transition: transform 560ms var(--ease-land); }
+.away[data-away='true'] .away-quiz { transform: translateY(calc(100% - 44px)) rotate(-2deg); }
+.away-note { position: absolute; inset: 0 0 64px; display: grid; place-items: center; padding: 24px; text-align: center; pointer-events: none; }
+.away[data-away='true'] .away-note { pointer-events: auto; }
+.slide { height: 44px; accent-color: var(--color-wine); cursor: pointer; }
+@media (min-width: 640px) { .away-quiz { margin: 32px; padding: 28px; } }
+@media (prefers-reduced-motion: reduce) { .path::after, .path-dot, .away-quiz { transition: none; } }
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
