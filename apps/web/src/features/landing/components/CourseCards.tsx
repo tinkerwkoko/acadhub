@@ -3,8 +3,11 @@ import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import type { CourseItem } from '../../../lib/seedData';
 import { Pager } from './Pager';
+import { Segments } from './Segments';
 
-/** Course cards, one page at a time, so the list stays tidy however many courses there are. */
+const FOLDS = ['oat', 'wineSoft', 'oatDeep', 'wineMuted', 'oat'];
+
+/** Course folders, one page at a time, so the list stays tidy however many courses there are. */
 export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPage: number }) {
   const [page, setPage] = useState(1);
   const topRef = useRef<HTMLDivElement>(null);
@@ -24,29 +27,27 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
 
   return (
     <div ref={topRef} className="scroll-mt-24">
-      <ul key={`${listKey}-${current}`} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+      <ul key={`${listKey}-${current}`} className="cascade grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10">
         {shown.map((c, i) => (
-          <li key={c.slug} className="pop-in" style={{ animationDelay: `${i * 60}ms` }}>
-            <Link to={`/app/courses/${c.slug}`} className="row-link card-float card-float-hover flex h-full flex-col p-5">
-              <span className={`flex min-h-40 flex-col justify-between gap-6 rounded-xl p-5 ${(start + i) % 3 === 1 ? 'bg-wineSoft' : 'bg-oat'}`}>
-                <span className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-sm font-bold text-wine">{c.code}</span>
-                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{c.level}</span>
+          <li key={c.slug}>
+            <Link to={`/app/courses/${c.slug}`} className="folder row-link" style={{ '--fold': `var(--color-${FOLDS[(start + i) % FOLDS.length]})` } as React.CSSProperties}>
+              <span aria-hidden="true" className="folder-sheet left-[34%] rotate-3" />
+              <span aria-hidden="true" className="folder-sheet left-[44%] -rotate-2">
+                <span className="block h-1.5 w-3/5 rounded-full bg-wineMuted" />
+                <span className="mt-2 block h-1.5 w-4/5 rounded-full bg-oat" />
+              </span>
+              <span className="folder-tab">{c.level.replace('L', ' level')}</span>
+              <span className="folder-body">
+                <span>
+                  <span className="t-heading block font-bold">{c.code}</span>
+                  <span className="mt-1 block text-lg leading-snug font-medium">{c.title}</span>
                 </span>
-                <span className="t-subheading">{c.title}</span>
-              </span>
-              <span className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-slateWarm">
-                <span>Past papers</span>
-                <span aria-hidden="true">•</span>
-                <span>Topic sets</span>
-                <span aria-hidden="true">•</span>
-                <span>{c.units} units</span>
-              </span>
-              <span className="mt-auto pt-5">
-                <span className="flex items-center justify-between gap-3 border-t border-divider pt-4 text-sm">
-                  <span className="text-slateWarm">{c.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}</span>
-                  <span className="inline-flex items-center gap-1 font-bold text-wine">
-                    Open <ArrowRight size={16} aria-hidden="true" />
+                <span className="flex items-center justify-between gap-3 text-base">
+                  <span className="text-ink/75">
+                    {c.programme === 'full_time' ? 'Full-Time' : 'Part-Time'}, {c.units} units
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-wine">
+                    Open <ArrowRight size={18} aria-hidden="true" />
                   </span>
                 </span>
               </span>
@@ -55,7 +56,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
         ))}
         {/* Hold the height on a short last page so the buttons below do not jump. */}
         {current > 1 && shown.length < Math.min(perPage, 3)
-          ? <li aria-hidden="true" className="hidden lg:block min-h-[290px]" />
+          ? <li aria-hidden="true" className="hidden lg:block min-h-[280px]" />
           : null}
       </ul>
       <Pager current={current} pages={pages} onGo={go} />
@@ -74,25 +75,14 @@ export function TrackToggle({
   onChange: (value: CourseItem['programme']) => void;
 }) {
   return (
-    <div role="group" aria-label="Programme track" className="relative inline-grid grid-cols-2 rounded-full bg-oat p-1">
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-wine transition-transform duration-240"
-        style={{ transform: value === 'part_time' ? 'translateX(100%)' : 'none' }}
-      />
-      {(['full_time', 'part_time'] as const).map((key) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={value === key}
-          onClick={() => onChange(key)}
-          className={`relative min-h-11 px-5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-            value === key ? 'text-white' : 'text-slateWarm hover:text-ink'
-          }`}
-        >
-          {key === 'full_time' ? 'Full-Time' : 'Part-Time'}
-        </button>
-      ))}
-    </div>
+    <Segments
+      label="Programme track"
+      options={[
+        { value: 'full_time', label: 'Full-Time' },
+        { value: 'part_time', label: 'Part-Time' }
+      ]}
+      value={value}
+      onChange={onChange}
+    />
   );
 }

@@ -88,7 +88,7 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **True or false:** `TrueFalseDeck` is a pile of five cards on the right and an answer sheet on the left. Drag a card left or right, or use the buttons; it flips to say why, and the sheet is shaded and marked. Keep the statements short and the reasons to one or two lines.
 - **Study days:** `StudyDays` uses the app's own `calculateStudyTier`, so the tiers on the website always match the real rule.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
-- **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
+- **Courses:** `CoursePicker` on the home page shows what is inside a course. On the Courses page, `CourseShelf` stands the real courses up as books that rise when they match the search (a pointer extra, hidden from screen readers), and `CourseCards` lists them as folders. Lists use `Pager`; two or three choices use `Segments`, not a dropdown.
 - **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
 - **About:** `FileSorter` turns a mess of group-chat files into labelled course shelves, once by itself and then by button. `Principles` gives each rule a small picture that moves under the pointer. `PilotWall` lists the real pilot courses by track.
 - **Logo:** `BrandLink` goes to the home page; on the home page it scrolls to the top.

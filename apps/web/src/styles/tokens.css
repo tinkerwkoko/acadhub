@@ -577,6 +577,32 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 .wall-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; height: 100%; min-height: 148px; padding: 18px; border-radius: 24px; transition: rotate 300ms var(--ease-spring), translate 300ms var(--ease-spring); }
 .wall-tile:hover { rotate: -2deg; translate: 0 -6px; }
 
+/* Courses page: books on a shelf that answer the search, and folders with papers that peek out. */
+.shelf { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; max-width: 1180px; height: 250px; margin-inline: auto; padding: 44px 16px 0; }
+.book { flex: 1 1 0; min-width: 0; max-width: 78px; cursor: pointer; transform-origin: 50% 100%; }
+.book-spine { display: flex; flex-direction: column; align-items: center; gap: 6px; height: calc(100% + 60px); padding-block: 18px; border-radius: 8px 8px 0 0; box-shadow: inset 5px 0 0 rgba(68, 2, 15, 0.07), 0 10px 24px -14px rgba(68, 2, 15, 0.35); font-size: 0.8125rem; line-height: 1; transition: translate 480ms var(--ease-spring), opacity 300ms; }
+.book-spine > span { writing-mode: vertical-rl; white-space: nowrap; }
+.book-title { display: none; }
+.book:hover .book-spine { translate: 0 -20px; }
+.book[data-state="up"] .book-spine { translate: 0 -34px; }
+.book[data-state="down"] .book-spine { translate: 0 74px; opacity: 0.55; }
+@media (min-width: 1024px) {
+  .shelf { gap: 4px; height: 300px; padding-inline: 48px; }
+  .book-spine { flex-direction: row-reverse; align-items: flex-start; justify-content: center; gap: 8px; padding-block: 22px 70px; font-size: 1.0625rem; }
+  .book-title { display: block; max-height: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 0.875rem; opacity: 0.8; }
+}
+.folder { position: relative; display: flex; flex-direction: column; height: 100%; padding-top: 22px; transition: translate 300ms var(--ease-spring); }
+.folder-sheet { position: absolute; z-index: 0; top: 14px; width: 48%; height: 90px; padding: 14px; border-radius: 12px; background: #fff; box-shadow: var(--shadow-card); transition: translate 420ms var(--ease-spring); }
+.folder-tab { position: relative; z-index: 1; align-self: flex-start; min-width: 38%; padding: 10px 22px 6px; border-radius: 18px 18px 0 0; background: var(--fold); font-size: 1rem; font-weight: 600; }
+.folder-body { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 188px; padding: 18px 22px 20px; border-radius: 0 24px 24px 24px; background: var(--fold); }
+.folder:hover { translate: 0 -4px; }
+.folder:hover .folder-sheet { translate: 0 -20px; }
+.folder:hover .folder-sheet:first-child { translate: 0 -30px; }
+
+/* The request slip beside "Not seeing yours?". */
+.slip { position: relative; padding: 28px; border-radius: 24px; background: var(--color-oat); box-shadow: var(--shadow-card); rotate: 2deg; }
+.slip-line { display: flex; align-items: baseline; gap: 12px; padding-block: 14px; border-bottom: 2px dotted var(--color-stoneWarm); }
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
