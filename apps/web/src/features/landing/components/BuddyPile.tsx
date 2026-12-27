@@ -74,7 +74,7 @@ export function BuddyPile() {
       const w = box.clientWidth;
       const h = box.clientHeight;
       const first = size.current.w === 0;
-      const base = Math.max(38, Math.min(70, w * 0.049));
+      const base = Math.max(38, Math.min(70, w * 0.049, h * 0.1));
       const n = w < 640 ? 7 : w < 1100 ? 8 : CAST.length;
       size.current = { w, h };
       if (first || balls.current.length !== n) {

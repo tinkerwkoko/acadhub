@@ -75,9 +75,10 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 
 - **Colour:** ivory, oat and wine carry every page, with `oxblood` for one dark section. `honey` is the only extra colour: a button on wine, a highlight, a few details. Use `honeyLight` for text on wine and `honeySoft` for pale fills. Do not add another hue. The green `emerald` steps are for a right answer only.
 - **Header:** it has no background of its own at the top, so it sits on the hero. Once the page scrolls it becomes a floating ivory bar.
+- **Home hero:** fills the first screen, so the next section only shows its rounded edge.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top the characters stand on.
 - **Characters:** `Buddy` draws nine study characters in brand colours with five moods. The face is small and close-set and always sits on a light area. They react to what the visitor does; use them to show a feeling, not to fill a gap.
-- **Semester section:** `SemesterSlider` pins and moves one stage per scroll. A mouse or trackpad gesture is one step; touch, keyboard and the line follow the scroll position. Visitors who ask for reduced motion keep ordinary scrolling, and screens under 600px tall skip the pinning. Pin at most one section per page.
+- **Semester section:** `SemesterSlider` pins and moves one stage per scroll. A mouse or trackpad gesture is one step; touch, keyboard and the line follow the scroll position. Visitors who ask for reduced motion keep ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning. Pin at most one section per page.
 - **Play:** `BuddyPile` is decoration, so it is hidden from screen readers and stops using the processor once everything has settled. A sideways drag grabs a character; an up or down swipe scrolls the page.
 - **Courses:** `CourseCards` shows one page at a time and shortens the page list as the catalogue grows.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.

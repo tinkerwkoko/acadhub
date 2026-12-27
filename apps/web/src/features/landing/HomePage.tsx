@@ -55,13 +55,13 @@ export function HomePage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-oat">
-        <div className="page pt-10 sm:pt-14 lg:pt-16 pb-[250px] sm:pb-[210px] lg:pb-[236px] text-center">
+      <section className="home-hero relative overflow-hidden bg-oat">
+        <div className="home-hero-copy page pt-10 sm:pt-14 lg:pt-16 pb-[250px] sm:pb-[210px] lg:pb-[236px] text-center">
           <h1 className="t-mega rise-in">
             Your whole semester, <br className="hidden sm:block" />
             <span className="text-wine">minus the wahala.</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
+          <p className="mx-auto home-hero-lead mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
             Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
           </p>
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>

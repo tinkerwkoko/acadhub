@@ -56,8 +56,8 @@ const STAGES: {
   }
 ];
 
-/** Matches the .semester-track rule in tokens.css: very short screens get the section without pinning. */
-const PINS = '(min-height: 600px)';
+/** Matches the .semester-track rule in tokens.css: very short or very tall windows get the section without pinning. */
+const PINS = '(min-height: 600px) and (max-height: 1800px)';
 
 /**
  * The semester, one scroll at a time. The section holds still while the page scrolls behind it, and each
