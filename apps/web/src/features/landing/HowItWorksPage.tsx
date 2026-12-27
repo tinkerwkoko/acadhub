@@ -55,7 +55,7 @@ export function HowItWorksPage() {
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-end">
         <ScrollReveal className="lg:col-span-5">
           <h2 className="t-title">Study Tiers without toxic leaderboards</h2>
-          <p className="mt-6 text-lg">
+          <p className="t-lead mt-4">
             Your Study Tier reflects consistency over a rolling four weeks, never your grades. New students start with a
             14-day grace tag before moving naturally through Bronze, Silver and Gold.
           </p>
@@ -73,7 +73,7 @@ export function HowItWorksPage() {
                 />
               </div>
               <p className="mt-3 text-base font-semibold">{tier.name}</p>
-              <p className="text-sm">{tier.note}</p>
+              <p className="text-sm text-slateWarm">{tier.note}</p>
             </li>
           ))}
         </ScrollReveal>

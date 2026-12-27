@@ -33,7 +33,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
                   <span className="font-mono text-sm font-bold text-wine">{c.code}</span>
                   <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{c.level}</span>
                 </span>
-                <span className="font-serif text-xl font-semibold leading-snug">{c.title}</span>
+                <span className="t-subheading">{c.title}</span>
               </span>
               <span className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-slateWarm">
                 <span>Past papers</span>

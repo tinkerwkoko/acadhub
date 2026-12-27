@@ -29,18 +29,20 @@ One scale, in px: **2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96**.
 
 ## Type
 
-Fraunces for headings, Plus Jakarta Sans for everything else. Website headlines use "Fraunces Soft", one heavy rounded cut of the same face. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
+The **website** uses one family, Onest, set by the `.site` wrapper; its ₦ is a single glyph borrowed from Reddit Sans ("Naira"). The **app** uses Fraunces and Plus Jakarta Sans. All are self-hosted, work offline, and cover the Yoruba letters ẹ, ọ and ṣ.
 
 | Class | Size | Use |
 | --- | --- | --- |
-| `t-mega` | 46 to 96 | Home page headline and prices |
-| `t-title` | 36 to 64 | Page title, website section heading |
-| `t-heading` | 28 to 40 | Smaller section heading |
-| `t-subheading` | 22 | Item heading |
-| `t-lead` | 18 | Opening paragraph |
+| `t-mega` | 40 to 72 | Home page headline only |
+| `t-title` | 30 to 44 (app 36 to 56) | Page title, website section heading, prices |
+| `t-heading` | 24 to 28 (app 28 to 40) | Heading inside a card or a smaller section |
+| `t-subheading` | 20 (app 22) | Item heading |
+| `t-lead` | 18 | The paragraph under a section heading |
 | `t-body` | 16 | Public page copy |
 | `text-sm` / `text-xs` / `text-2xs` | 14 / 13 / 12 | App interface text |
 
+- On the website, level comes from size, then weight, then colour. Three weights: 700 for page and section headings, 600 for card headings and labels, 400 for reading. Headings are `ink`, reading text is `slateWarm`, and `wine` text is only for links and course codes.
+- One `t-title` per section, always followed by `t-lead`. Do not style a paragraph with bare `text-lg`.
 - Nothing renders below 12px.
 - Sentence case. No tracked capitals and no small label above a heading.
 - `font-mono` means fixed-width figures for course codes, scores and clocks. Real code uses `font-code`.
@@ -78,9 +80,13 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Section height:** sections are as tall as their content. Only the steps section holds still while scrolling; pin at most one section per page.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
 - **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
-- **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. Arrows, sideways swipes and tapping a side card move the same scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. The progress bars above it are the week buttons; sideways swipes and tapping a side card work too. `StepScene` draws what the app does that week and plays when its card arrives. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **True or false:** `TrueFalseDeck` is a pile of five cards. Drag a card left or right, or use the buttons; it flips to say why. Keep the statements short and the reasons to one or two lines.
+- **Study days:** `StudyDays` uses the app's own `calculateStudyTier`, so the tiers on the website always match the real rule.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
+- **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
+- **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
 ## Checks before merging UI work

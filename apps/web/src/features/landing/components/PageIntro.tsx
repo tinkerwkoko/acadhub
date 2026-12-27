@@ -13,7 +13,7 @@ export function PageIntro({ title, lead, children, image }: PageIntroProps) {
         <div className={`pt-12 lg:pt-20 ${image ? 'pb-10 lg:pb-32' : 'pb-24 lg:pb-32'}`}>
           <h1 className="t-title max-w-[18ch] rise-in">{title}</h1>
           {lead ? (
-            <div className="mt-5 max-w-[56ch] text-lg leading-7 text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
+            <div className="t-lead mt-5 rise-in" style={{ animationDelay: '80ms' }}>
               {lead}
             </div>
           ) : null}
