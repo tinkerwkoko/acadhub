@@ -111,7 +111,7 @@ export function PodAudioPlayer({
 
   return (
     <div
-      className={`rounded-2xl px-3 py-2.5 flex flex-col gap-1.5 min-w-[200px] max-w-full ${
+      className={`rounded-2xl px-3 py-3 flex flex-col gap-1.5 min-w-[200px] max-w-full ${
         isMine ? 'bg-white/14 text-white' : 'bg-body border border-divider/60 text-ink'
       }`}
     >
@@ -140,7 +140,7 @@ export function PodAudioPlayer({
         }}
       />
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => void handleTogglePlay()}
@@ -189,7 +189,7 @@ export function PodAudioPlayer({
           </div>
 
           <div
-            className={`flex items-center justify-between gap-2 text-[10px] font-mono ${
+            className={`flex items-center justify-between gap-2 text-2xs font-mono ${
               isMine ? 'text-white/80' : 'text-stoneWarm'
             }`}
           >
@@ -209,7 +209,7 @@ export function PodAudioPlayer({
       {error ? (
         <div
           role="alert"
-          className={`flex items-center justify-between gap-2 text-[11px] pt-1 ${
+          className={`flex items-center justify-between gap-2 text-2xs pt-1 ${
             isMine ? 'text-white/95' : 'text-wine'
           }`}
         >

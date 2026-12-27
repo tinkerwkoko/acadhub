@@ -3,13 +3,13 @@ interface FloatingInkFieldProps {
 }
 
 export function FloatingInkField({ variant = 'auth' }: FloatingInkFieldProps) {
-  const rightIllus = variant === 'auth' ? '/illustrations/partners.jpg' : '/illustrations/quizzes.jpg';
+  const rightIllus = variant === 'auth' ? '/illustrations/partners.webp' : '/illustrations/quizzes.webp';
 
   return (
     <div className="hidden lg:block pointer-events-none select-none absolute inset-0 max-w-[1380px] mx-auto overflow-hidden">
       {/* Upper-Left Balanced Editorial Illustration */}
       <img
-        src="/illustrations/hero-study.jpg"
+        src="/illustrations/hero-study.webp"
         alt=""
         className="float-slow absolute top-[12%] left-[6%] w-36 illus-blend opacity-85"
       />

@@ -387,7 +387,7 @@ export function StudyPartnersSection() {
       {/* Section Header & Sub-navigation */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-oat text-slateWarm text-[11px] font-semibold mb-1.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-oat text-slateWarm text-2xs font-semibold mb-1.5">
             <ShieldCheck size={12} aria-hidden="true" />
             <span>Private 1-to-1 · Separate from Course Pods</span>
           </div>
@@ -398,7 +398,7 @@ export function StudyPartnersSection() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-oat text-xs font-semibold">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-oat text-xs font-semibold">
             <button
               type="button"
               onClick={() => setSubTab('discover')}
@@ -418,7 +418,7 @@ export function StudyPartnersSection() {
               <span>Requests</span>
               {pendingBadgeCount > 0 ? (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  className={`px-1.5 py-0.2 rounded-full text-2xs font-bold ${
                     subTab === 'requests' ? 'bg-white/25 text-white' : 'bg-wine text-white'
                   }`}
                 >
@@ -470,7 +470,7 @@ export function StudyPartnersSection() {
       {/* Incoming request quick banner when viewing Discover */}
       {subTab === 'discover' && requests.incoming.length > 0 ? (
         <div className="p-4 rounded-2xl bg-wineSoft/80 border border-wine/20 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-ink">
+          <div className="flex items-center gap-3 text-xs text-ink">
             <Sparkles size={15} className="text-wine shrink-0" aria-hidden="true" />
             <span>
               You have <strong>{requests.incoming.length}</strong> incoming study partner{' '}
@@ -480,7 +480,7 @@ export function StudyPartnersSection() {
           <button
             type="button"
             onClick={() => setSubTab('requests')}
-            className="px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
           >
             Review Requests
           </button>
@@ -500,7 +500,7 @@ export function StudyPartnersSection() {
               </p>
               <Link
                 to="/onboarding"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
               >
                 <span>Complete Onboarding</span>
                 <ArrowRight size={13} aria-hidden="true" />
@@ -514,12 +514,12 @@ export function StudyPartnersSection() {
               <p className="text-xs sm:text-sm text-slateWarm max-w-md mx-auto leading-relaxed">
                 Opt in to discover classmates and cross-campus peers with overlapping courses and schedules. Your full name and contact handle remain private until you accept a request.
               </p>
-              <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+              <div className="flex flex-wrap justify-center gap-3 pt-1">
                 <button
                   type="button"
                   disabled={savingPrefs}
                   onClick={() => void handleQuickOptIn()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <UserPlus size={14} aria-hidden="true" />
                   <span>{savingPrefs ? 'Enabling...' : 'Enable Partner Discovery'}</span>
@@ -527,7 +527,7 @@ export function StudyPartnersSection() {
                 <button
                   type="button"
                   onClick={() => setSubTab('preferences')}
-                  className="px-4 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+                  className="px-4 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
                 >
                   Configure Preferences
                 </button>
@@ -536,7 +536,7 @@ export function StudyPartnersSection() {
           ) : (
             <>
               {/* Discovery Filter Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
@@ -594,7 +594,7 @@ export function StudyPartnersSection() {
               </div>
 
               {!programmePoolReady && !loadingSuggestions ? (
-                <div className="p-3.5 rounded-2xl bg-oatSoft border border-divider/70 text-xs text-ink leading-relaxed">
+                <div className="p-4 rounded-2xl bg-oatSoft border border-divider/70 text-xs text-ink leading-relaxed">
                   <strong>Programme privacy threshold ({programmeCohortCount}/{minProgrammeCohortSize}):</strong>{' '}
                   Same-programme classmate matching unlocks automatically once at least{' '}
                   {minProgrammeCohortSize} verified students in your programme opt in.
@@ -613,7 +613,7 @@ export function StudyPartnersSection() {
                   <button
                     type="button"
                     onClick={() => void loadSuggestions()}
-                    className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
+                    className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
                   >
                     Retry
                   </button>
@@ -640,31 +640,31 @@ export function StudyPartnersSection() {
                                 <p className="text-sm font-bold text-ink truncate">
                                   {cand.displayName}
                                 </p>
-                                <p className="text-[11px] text-slateWarm truncate">
+                                <p className="text-2xs text-slateWarm truncate">
                                   {formatAcademicLine(cand)}
                                 </p>
                               </div>
                             </div>
-                            <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink text-[11px] font-semibold shrink-0">
+                            <span className="px-3 py-0.5 rounded-full bg-oat text-ink text-2xs font-semibold shrink-0">
                               {cand.studyTier}
                             </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getCompatibilityBadgeClass(
+                              className={`px-3 py-0.5 rounded-full text-2xs font-semibold ${getCompatibilityBadgeClass(
                                 cand.compatibilityTier
                               )}`}
                             >
                               {cand.compatibilityLabel}
                             </span>
                             {cand.preferredSlot ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-body text-slateWarm text-[11px]">
+                              <span className="px-3 py-0.5 rounded-full bg-body text-slateWarm text-2xs">
                                 {cand.preferredSlot}
                               </span>
                             ) : null}
                             {cand.studyStyle ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-body text-slateWarm text-[11px] capitalize">
+                              <span className="px-3 py-0.5 rounded-full bg-body text-slateWarm text-2xs capitalize">
                                 {cand.studyStyle}
                               </span>
                             ) : null}
@@ -675,13 +675,13 @@ export function StudyPartnersSection() {
                               {cand.sharedCourses.slice(0, 4).map((code) => (
                                 <span
                                   key={code}
-                                  className="px-2 py-0.5 rounded-md bg-wineSoft/70 text-wineSoftInk font-mono text-[11px] font-bold"
+                                  className="px-2 py-0.5 rounded-lg bg-wineSoft/70 text-wineSoftInk font-mono text-2xs font-bold"
                                 >
                                   {code}
                                 </span>
                               ))}
                               {cand.sharedCourses.length > 4 ? (
-                                <span className="text-[11px] text-stoneWarm self-center">
+                                <span className="text-2xs text-stoneWarm self-center">
                                   +{cand.sharedCourses.length - 4} more
                                 </span>
                               ) : null}
@@ -706,7 +706,7 @@ export function StudyPartnersSection() {
                             type="button"
                             disabled={busyId === cand.candidateId}
                             onClick={() => openRequestModal(cand)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-9 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             <UserPlus size={13} aria-hidden="true" />
                             <span>Send Request</span>
@@ -720,7 +720,7 @@ export function StudyPartnersSection() {
                                 displayName: cand.displayName
                               })
                             }
-                            className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-full bg-oat hover:bg-divider text-stoneWarm hover:text-ink cursor-pointer"
+                            className="inline-flex items-center justify-center min-h-9 min-w-[38px] rounded-full bg-oat hover:bg-divider text-stoneWarm hover:text-ink cursor-pointer"
                             title="Block student"
                           >
                             <Ban size={13} aria-hidden="true" />
@@ -738,7 +738,7 @@ export function StudyPartnersSection() {
                         onClick={() =>
                           void loadSuggestions({ offset: suggestions.length, append: true })
                         }
-                        className="px-5 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         {loadingMore ? 'Loading more...' : 'Discover More Partners'}
                       </button>
@@ -794,7 +794,7 @@ export function StudyPartnersSection() {
               <button
                 type="button"
                 onClick={refreshAll}
-                className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
               >
                 Retry
               </button>
@@ -824,7 +824,7 @@ export function StudyPartnersSection() {
                       className="p-4 rounded-2xl bg-body border border-divider/60 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold shrink-0">
                             {req.partner.initials}
                           </div>
@@ -832,25 +832,25 @@ export function StudyPartnersSection() {
                             <p className="text-sm font-bold text-ink truncate">
                               {req.partner.displayName}
                             </p>
-                            <p className="text-[11px] text-slateWarm truncate">
+                            <p className="text-2xs text-slateWarm truncate">
                               {formatAcademicLine(req.partner)}
                             </p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-oat text-[11px] text-slateWarm shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-oat text-2xs text-slateWarm shrink-0">
                           <Clock size={10} aria-hidden="true" />
                           <span>{formatRequestExpiry(req.expiresAt)}</span>
                         </span>
                       </div>
 
                       {req.courseCode ? (
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-wineSoft/70 text-wineSoftInk font-mono text-[11px] font-bold">
+                        <span className="inline-block px-2 py-0.5 rounded-lg bg-wineSoft/70 text-wineSoftInk font-mono text-2xs font-bold">
                           {req.courseCode}
                         </span>
                       ) : null}
 
                       {req.introNote ? (
-                        <p className="text-xs text-ink bg-white rounded-xl p-2.5 border border-divider/50">
+                        <p className="text-xs text-ink bg-white rounded-xl p-3 border border-divider/50">
                           “{req.introNote}”
                         </p>
                       ) : null}
@@ -860,7 +860,7 @@ export function StudyPartnersSection() {
                           type="button"
                           disabled={busyId === req.id}
                           onClick={() => void handleAccept(req)}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           <Check size={13} aria-hidden="true" />
                           <span>{busyId === req.id ? 'Accepting...' : 'Accept & Open Chat'}</span>
@@ -869,7 +869,7 @@ export function StudyPartnersSection() {
                           type="button"
                           disabled={busyId === req.id}
                           onClick={() => void handleDecline(req)}
-                          className="inline-flex items-center gap-1 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           <UserX size={13} aria-hidden="true" />
                           <span>Decline</span>
@@ -882,7 +882,7 @@ export function StudyPartnersSection() {
                               displayName: req.partner.displayName
                             })
                           }
-                          className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full text-stoneWarm hover:text-wine text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full text-stoneWarm hover:text-wine text-xs font-semibold cursor-pointer"
                         >
                           <Ban size={12} aria-hidden="true" />
                           <span>Block</span>
@@ -913,10 +913,10 @@ export function StudyPartnersSection() {
                   {requests.outgoing.map((req) => (
                     <div
                       key={req.id}
-                      className="p-4 rounded-2xl bg-body border border-divider/60 space-y-2.5"
+                      className="p-4 rounded-2xl bg-body border border-divider/60 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-full bg-oat text-ink flex items-center justify-center text-xs font-bold shrink-0">
                             {req.partner.initials}
                           </div>
@@ -924,12 +924,12 @@ export function StudyPartnersSection() {
                             <p className="text-sm font-bold text-ink truncate">
                               {req.partner.displayName}
                             </p>
-                            <p className="text-[11px] text-slateWarm truncate">
+                            <p className="text-2xs text-slateWarm truncate">
                               {formatAcademicLine(req.partner)}
                             </p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-oat text-[11px] text-slateWarm shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-oat text-2xs text-slateWarm shrink-0">
                           <Clock size={10} aria-hidden="true" />
                           <span>{formatRequestExpiry(req.expiresAt)}</span>
                         </span>
@@ -943,7 +943,7 @@ export function StudyPartnersSection() {
                         type="button"
                         disabled={busyId === req.id}
                         onClick={() => void handleCancel(req)}
-                        className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 min-h-[34px] px-4 py-1.5 rounded-full bg-white border border-divider/70 hover:bg-oatSoft text-ink text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <X size={12} aria-hidden="true" />
                         <span>{busyId === req.id ? 'Cancelling...' : 'Cancel Request'}</span>
@@ -976,7 +976,7 @@ export function StudyPartnersSection() {
               <button
                 type="button"
                 onClick={() => setSubTab('discover')}
-                className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                className="px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
               >
                 Discover Study Partners
               </button>
@@ -988,7 +988,7 @@ export function StudyPartnersSection() {
                   key={item.id}
                   className="card-float p-5 flex flex-col justify-between space-y-4"
                 >
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-full bg-wineSoft text-wineSoftInk flex items-center justify-center text-xs font-bold shrink-0">
@@ -1003,14 +1003,14 @@ export function StudyPartnersSection() {
                           </p>
                         </div>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-oat text-ink text-[11px] font-semibold shrink-0">
+                      <span className="px-3 py-0.5 rounded-full bg-oat text-ink text-2xs font-semibold shrink-0">
                         {item.partner.studyTier}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slateWarm">
+                    <div className="flex flex-wrap items-center gap-2 text-2xs text-slateWarm">
                       {item.courseCode ? (
-                        <span className="px-2 py-0.5 rounded-md bg-wineSoft/70 text-wineSoftInk font-mono font-bold">
+                        <span className="px-2 py-0.5 rounded-lg bg-wineSoft/70 text-wineSoftInk font-mono font-bold">
                           {item.courseCode}
                         </span>
                       ) : null}
@@ -1040,7 +1040,7 @@ export function StudyPartnersSection() {
                     {item.threadId ? (
                       <Link
                         to={`/app/messages?tab=partner&thread=${encodeURIComponent(item.threadId)}`}
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
+                        className="inline-flex items-center gap-1.5 min-h-9 px-4 py-2 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold"
                       >
                         <span>Open 1-to-1 DM</span>
                         <ArrowRight size={13} aria-hidden="true" />
@@ -1051,7 +1051,7 @@ export function StudyPartnersSection() {
                       <button
                         type="button"
                         onClick={() => setRemoveTarget(item)}
-                        className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
                       >
                         <UserMinus size={12} aria-hidden="true" />
                         <span>Remove</span>
@@ -1065,7 +1065,7 @@ export function StudyPartnersSection() {
                           })
                         }
                         aria-label={`Block ${item.partner.displayName}`}
-                        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-full text-stoneWarm hover:text-wine hover:bg-wineSoft/60 cursor-pointer"
+                        className="inline-flex items-center justify-center min-h-9 min-w-[36px] rounded-full text-stoneWarm hover:text-wine hover:bg-wineSoft/60 cursor-pointer"
                         title="Block student"
                       >
                         <Ban size={13} aria-hidden="true" />
@@ -1096,7 +1096,7 @@ export function StudyPartnersSection() {
             </div>
 
             <div className="space-y-3">
-              <label className="flex items-start justify-between gap-4 p-3.5 rounded-2xl bg-body cursor-pointer">
+              <label className="flex items-start justify-between gap-4 p-4 rounded-2xl bg-body cursor-pointer">
                 <div>
                   <p className="text-sm font-semibold text-ink">Enable 1-to-1 partner matching</p>
                   <p className="text-xs text-slateWarm mt-0.5">
@@ -1111,7 +1111,7 @@ export function StudyPartnersSection() {
                 />
               </label>
 
-              <label className="flex items-start justify-between gap-4 p-3.5 rounded-2xl bg-body cursor-pointer">
+              <label className="flex items-start justify-between gap-4 p-4 rounded-2xl bg-body cursor-pointer">
                 <div>
                   <p className="text-sm font-semibold text-ink">
                     Include cross-institution matches for shared courses
@@ -1141,7 +1141,7 @@ export function StudyPartnersSection() {
                   id="matching-pref-style"
                   value={prefStyle}
                   onChange={(e) => setPrefStyle(e.target.value as StudyStyle)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm text-ink"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm text-ink"
                 >
                   {(['mixed', 'quiet', 'discussion'] as const).map((s) => (
                     <option key={s} value={s}>
@@ -1162,7 +1162,7 @@ export function StudyPartnersSection() {
                   id="matching-pref-slot"
                   value={prefSlot}
                   onChange={(e) => setPrefSlot(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm text-ink"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm text-ink"
                 >
                   {STUDY_SLOT_PRESETS.map((slot) => (
                     <option key={slot} value={slot}>
@@ -1185,7 +1185,7 @@ export function StudyPartnersSection() {
                       key={code}
                       type="button"
                       onClick={() => togglePreferredCourse(code)}
-                      className={`px-2.5 py-1 rounded-full font-mono text-[11px] font-semibold cursor-pointer ${
+                      className={`px-3 py-1 rounded-full font-mono text-2xs font-semibold cursor-pointer ${
                         selected
                           ? 'bg-wine text-white'
                           : 'bg-oat text-ink hover:bg-divider'
@@ -1203,7 +1203,7 @@ export function StudyPartnersSection() {
                   onChange={(e) => setPrefCourseInput(e.target.value)}
                   placeholder="Add course code (e.g. CSC 301)"
                   maxLength={24}
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-body border border-divider text-xs text-ink"
+                  className="flex-1 px-4 py-2 rounded-xl bg-body border border-divider text-xs text-ink"
                 />
                 <button
                   type="button"
@@ -1213,7 +1213,7 @@ export function StudyPartnersSection() {
                       setPrefCourseInput('');
                     }
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
                 >
                   Add
                 </button>
@@ -1234,12 +1234,12 @@ export function StudyPartnersSection() {
                 onChange={(e) => setPrefHandle(e.target.value)}
                 placeholder="e.g. @yourhandle (never shown in discovery)"
                 maxLength={64}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm text-ink"
+                className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm text-ink"
               />
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <span className="text-[11px] text-stoneWarm">
+              <span className="text-2xs text-stoneWarm">
                 {prefs?.onboardingComplete === false
                   ? 'Finish onboarding to appear in discovery.'
                   : 'Changes take effect immediately.'}
@@ -1247,7 +1247,7 @@ export function StudyPartnersSection() {
               <button
                 type="submit"
                 disabled={savingPrefs}
-                className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {savingPrefs ? 'Saving...' : 'Save Preferences'}
               </button>
@@ -1265,7 +1265,7 @@ export function StudyPartnersSection() {
             {blocks.length === 0 ? (
               <p className="text-xs text-stoneWarm py-3">You have not blocked any students.</p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {blocks.map((b) => (
                   <div
                     key={b.blockedUserId}
@@ -1273,7 +1273,7 @@ export function StudyPartnersSection() {
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-ink truncate">{b.displayName}</p>
-                      <p className="text-[11px] text-stoneWarm truncate">
+                      <p className="text-2xs text-stoneWarm truncate">
                         {[b.institutionShortName, b.academicLevel].filter(Boolean).join(' · ') ||
                           'Blocked'}
                       </p>
@@ -1282,7 +1282,7 @@ export function StudyPartnersSection() {
                       type="button"
                       disabled={busyId === b.blockedUserId}
                       onClick={() => void handleUnblock(b.blockedUserId)}
-                      className="px-3 py-1 rounded-full bg-oat hover:bg-divider text-ink text-[11px] font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                      className="px-3 py-1 rounded-full bg-oat hover:bg-divider text-ink text-2xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       Unblock
                     </button>
@@ -1346,7 +1346,7 @@ export function StudyPartnersSection() {
                     id="partner-req-course"
                     value={requestCourseOfferingId}
                     onChange={(e) => setRequestCourseOfferingId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm text-ink"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm text-ink"
                   >
                     <option value="">General study partnership</option>
                     {enrolledCourses.map((c) => (
@@ -1372,9 +1372,9 @@ export function StudyPartnersSection() {
                   value={requestNote}
                   onChange={(e) => setRequestNote(e.target.value)}
                   placeholder="e.g. Want to drill CSC 301 past questions twice a week in the evenings?"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm text-ink resize-none"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm text-ink resize-none"
                 />
-                <p className="text-[11px] text-stoneWarm text-right mt-1">
+                <p className="text-2xs text-stoneWarm text-right mt-1">
                   {requestNote.length}/140
                 </p>
               </div>

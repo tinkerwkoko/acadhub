@@ -315,7 +315,7 @@ export function CoursesPage() {
         </div>
 
         {actionError ? (
-          <div role="alert" className="p-3.5 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
+          <div role="alert" className="p-4 rounded-xl bg-wineSoft/80 border border-wine/30 text-xs text-ink">
             {actionError}
           </div>
         ) : null}
@@ -337,7 +337,7 @@ export function CoursesPage() {
           <div className="space-y-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
-                className="inline-flex flex-wrap bg-oat p-0.5 rounded-full text-xs font-semibold"
+                className="inline-flex flex-wrap bg-oat p-0.5 rounded-2xl sm:rounded-full text-xs font-semibold"
                 role="group"
                 aria-label="Filter enrolled courses by semester"
               >
@@ -345,7 +345,7 @@ export function CoursesPage() {
                   type="button"
                   onClick={() => setEnrolledSemesterFilter('all')}
                   aria-pressed={enrolledSemesterFilter === 'all'}
-                  className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`px-4 py-1.5 rounded-full cursor-pointer transition-colors ${
                     enrolledSemesterFilter === 'all'
                       ? 'bg-wine text-white'
                       : 'text-slateWarm hover:text-ink'
@@ -357,7 +357,7 @@ export function CoursesPage() {
                   type="button"
                   onClick={() => setEnrolledSemesterFilter('first')}
                   aria-pressed={enrolledSemesterFilter === 'first'}
-                  className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`px-4 py-1.5 rounded-full cursor-pointer transition-colors ${
                     enrolledSemesterFilter === 'first'
                       ? 'bg-wine text-white'
                       : 'text-slateWarm hover:text-ink'
@@ -369,7 +369,7 @@ export function CoursesPage() {
                   type="button"
                   onClick={() => setEnrolledSemesterFilter('second')}
                   aria-pressed={enrolledSemesterFilter === 'second'}
-                  className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`px-4 py-1.5 rounded-full cursor-pointer transition-colors ${
                     enrolledSemesterFilter === 'second'
                       ? 'bg-wine text-white'
                       : 'text-slateWarm hover:text-ink'
@@ -386,10 +386,10 @@ export function CoursesPage() {
             {enrolledSemesterGroups.map((group) => (
               <div key={group.semester} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-divider/70">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-3">
                     <h2 className="font-serif text-xl font-semibold text-ink">{group.label}</h2>
                     {group.sessions.length > 0 ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-oatSoft text-ink text-[11px] font-semibold">
+                      <span className="px-3 py-0.5 rounded-full bg-oatSoft text-ink text-2xs font-semibold">
                         {group.sessions.join(' · ')}
                       </span>
                     ) : null}
@@ -424,22 +424,22 @@ export function CoursesPage() {
                             <div className="flex items-center justify-between gap-2 mb-2">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-mono text-xs font-bold text-wine">{c.courseCode}</span>
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-100/80 border border-emerald-300 text-emerald-900 text-[10px] font-semibold">
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100/80 border border-emerald-300 text-emerald-900 text-2xs font-semibold">
                                   Confirmed
                                 </span>
                                 <span
                                   title={provenance.description}
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${provenance.className}`}
+                                  className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${provenance.className}`}
                                 >
                                   {provenance.label}
                                 </span>
                               </div>
                               {matchExam && !matchExam.isPast ? (
-                                <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-semibold shrink-0">
+                                <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold shrink-0">
                                   Exam {formatExamCountdownLabel(matchExam).toLowerCase()}
                                 </span>
                               ) : c.totalTopics > 0 ? (
-                                <span className="text-[11px] text-stoneWarm shrink-0">{c.progressPercent}%</span>
+                                <span className="text-2xs text-stoneWarm shrink-0">{c.progressPercent}%</span>
                               ) : null}
                             </div>
                             <h3 className="text-sm sm:text-base font-bold text-ink leading-snug">{c.title}</h3>
@@ -447,13 +447,13 @@ export function CoursesPage() {
                               {c.academicLevel} · {c.units} {c.units === 1 ? 'unit' : 'units'}
                               {savedCount > 0 ? ` · ${savedCount} offline` : ''}
                             </p>
-                            <div className="mt-3.5 h-1.5 rounded-full bg-oat overflow-hidden">
+                            <div className="mt-4 h-1.5 rounded-full bg-oat overflow-hidden">
                               <div
                                 className="h-full bg-wine rounded-full transition-all"
                                 style={{ width: `${c.progressPercent}%` }}
                               />
                             </div>
-                            <p className="mt-1.5 text-[11px] text-stoneWarm">
+                            <p className="mt-1.5 text-2xs text-stoneWarm">
                               {c.totalTopics > 0
                                 ? `${c.completedTopics} of ${c.totalTopics} syllabus ${c.totalTopics === 1 ? 'topic' : 'topics'} completed`
                                 : 'Syllabus topics not yet published for this course'}
@@ -471,7 +471,7 @@ export function CoursesPage() {
                               disabled={isDropping}
                               aria-label={`Drop ${c.courseCode}`}
                               onClick={() => handleRequestDrop(c)}
-                              className="px-3.5 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                              className="px-4 py-2 rounded-full bg-oat hover:bg-wineSoft hover:text-wine text-ink text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
                             >
                               Drop
                             </button>
@@ -507,14 +507,14 @@ export function CoursesPage() {
 
             {profile.programmeId ? (
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex bg-oat p-0.5 rounded-full text-[11px] font-semibold" role="group" aria-label="Filter catalogue by level">
+                <div className="inline-flex bg-oat p-0.5 rounded-full text-2xs font-semibold" role="group" aria-label="Filter catalogue by level">
                   {LEVEL_OPTIONS.map((lvl) => (
                     <button
                       key={lvl}
                       type="button"
                       onClick={() => setBrowseLevel(lvl)}
                       aria-pressed={browseLevel === lvl}
-                      className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                      className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
                         browseLevel === lvl ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                       }`}
                     >
@@ -522,14 +522,14 @@ export function CoursesPage() {
                     </button>
                   ))}
                 </div>
-                <div className="inline-flex bg-oat p-0.5 rounded-full text-[11px] font-semibold" role="group" aria-label="Filter catalogue by semester">
+                <div className="inline-flex bg-oat p-0.5 rounded-full text-2xs font-semibold" role="group" aria-label="Filter catalogue by semester">
                   {SEMESTER_FILTER_OPTIONS.map((sem) => (
                     <button
                       key={sem.value}
                       type="button"
                       onClick={() => setBrowseSemester(sem.value)}
                       aria-pressed={browseSemester === sem.value}
-                      className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                      className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
                         browseSemester === sem.value ? 'bg-wine text-white' : 'text-slateWarm hover:text-ink'
                       }`}
                     >
@@ -588,7 +588,7 @@ export function CoursesPage() {
                       type="button"
                       disabled={isAdding}
                       onClick={() => void handleEnroll(c)}
-                      className="px-3.5 py-1.5 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                      className="px-4 py-1.5 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {isAdding ? 'Adding...' : '+ Enrol'}
                     </button>
@@ -626,10 +626,10 @@ export function CoursesPage() {
       ) : null}
 
       {/* Live Exam Timetable Section with Per-Entry Edit & Delete */}
-      <section id="exam-timetable" className="card-float p-6 sm:p-7 space-y-5">
+      <section id="exam-timetable" className="card-float p-6 sm:p-8 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-wine">
+            <span className="text-xs font-bold text-wine">
               Optional · Synced Across Devices
             </span>
             <h2 className="mt-1 font-serif text-2xl font-semibold text-ink">Exam Timetable</h2>
@@ -680,7 +680,7 @@ export function CoursesPage() {
                         {ex.examDate} · {ex.examTime}
                       </p>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-mono font-bold shrink-0">
+                    <span className="px-3 py-0.5 rounded-full bg-wineSoft text-wineSoftInk font-mono font-bold shrink-0">
                       {formatExamCountdownBadge(ex)}
                     </span>
                   </div>
@@ -688,7 +688,7 @@ export function CoursesPage() {
                   {confirmingDelete ? (
                     <div
                       role="alert"
-                      className="p-2.5 rounded-xl bg-wineSoft/75 border border-wine/30 space-y-2"
+                      className="p-3 rounded-xl bg-wineSoft/75 border border-wine/30 space-y-2"
                     >
                       <p className="text-ink font-medium">
                         Delete <strong>{ex.courseCode}</strong> exam?

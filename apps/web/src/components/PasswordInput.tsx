@@ -55,7 +55,7 @@ export function PasswordInput({
             }
           }}
           placeholder={placeholder}
-          className="w-full px-4 py-3 pr-11 rounded-xl bg-body border border-divider text-sm text-ink focus:outline-none focus:border-wine"
+          className="w-full px-4 py-3 pr-12 rounded-xl bg-body border border-divider text-sm text-ink focus:outline-none focus:border-wine"
         />
         <button
           type="button"
@@ -68,7 +68,7 @@ export function PasswordInput({
       </div>
 
       {showStrength ? (
-        <div className="mt-2.5 space-y-2">
+        <div className="mt-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex-1 flex gap-1.5">
               {[1, 2, 3, 4].map((seg) => (
@@ -84,9 +84,9 @@ export function PasswordInput({
                 />
               ))}
             </div>
-            <span className="text-[11px] font-bold text-wine">{strength.label}</span>
+            <span className="text-2xs font-bold text-wine">{strength.label}</span>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs">
             <span className={strength.hasMinLength && strength.withinMaxBytes ? 'text-wine font-semibold' : 'text-stoneWarm'}>
               {strength.hasMinLength && strength.withinMaxBytes ? '✓ ' : '• '}8 to 72 characters
             </span>

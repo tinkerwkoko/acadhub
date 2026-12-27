@@ -167,7 +167,7 @@ export function StudyTimePicker({
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-body border text-left text-xs font-semibold text-ink flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50 ${
+        className={`w-full min-h-11 px-4 py-3 rounded-xl bg-body border text-left text-xs font-semibold text-ink flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50 ${
           hasConflict
             ? 'border-wine bg-wineSoft/30'
             : open
@@ -177,7 +177,7 @@ export function StudyTimePicker({
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Clock size={14} className="text-wine shrink-0" aria-hidden="true" />
-          <span className="font-mono text-[13px] truncate">{value}</span>
+          <span className="font-mono text-xs truncate">{value}</span>
         </span>
         <ChevronDown
           size={14}
@@ -196,11 +196,11 @@ export function StudyTimePicker({
           className="absolute z-40 mt-1.5 w-full min-w-[210px] max-h-64 overflow-y-auto overscroll-contain rounded-2xl bg-white border border-divider shadow-xl py-1.5"
         >
           {grouped.length === 0 ? (
-            <p className="px-3.5 py-3 text-xs text-slateWarm">No available times for this start.</p>
+            <p className="px-4 py-3 text-xs text-slateWarm">No available times for this start.</p>
           ) : (
             grouped.map((group) => (
               <div key={group.groupLabel} role="group" aria-label={group.groupLabel}>
-                <div className="sticky top-0 z-10 px-3 py-1 bg-body/95 backdrop-blur-xs text-[10px] font-bold uppercase tracking-wider text-stoneWarm border-y border-divider/40 first:border-t-0">
+                <div className="sticky top-0 z-10 px-3 py-1 bg-body/95 backdrop-blur-xs text-2xs font-bold text-stoneWarm border-y border-divider/40 first:border-t-0">
                   {group.groupLabel}
                 </div>
                 {group.options.map((opt) => {
@@ -223,7 +223,7 @@ export function StudyTimePicker({
                         if (!opt.disabled) setHighlightedIndex(idx);
                       }}
                       onClick={() => handleSelectOption(opt)}
-                      className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                      className={`w-full px-4 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
                         opt.disabled
                           ? 'text-stoneWarm/60 bg-body/40 cursor-not-allowed'
                           : isSelected
@@ -240,11 +240,11 @@ export function StudyTimePicker({
                         ) : null}
                       </span>
                       {opt.conflictLabel ? (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-oat text-stoneWarm truncate max-w-[110px]">
+                        <span className="text-2xs font-semibold px-1.5 py-0.5 rounded-full bg-oat text-stoneWarm truncate max-w-[110px]">
                           {opt.conflictLabel}
                         </span>
                       ) : opt.durationLabel ? (
-                        <span className="text-[11px] text-slateWarm shrink-0">
+                        <span className="text-2xs text-slateWarm shrink-0">
                           ({opt.durationLabel})
                         </span>
                       ) : null}

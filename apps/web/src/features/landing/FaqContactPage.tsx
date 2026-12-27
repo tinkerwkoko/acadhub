@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
+import { Plus } from 'lucide-react';
 import { useSession } from '../../context/SessionContext';
+import { PageIntro } from './components/PageIntro';
 
 const FAQ_GROUPS = [
   {
@@ -43,79 +45,89 @@ export function FaqContactPage() {
   };
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-5 sm:px-8 py-16 space-y-14">
-      <div className="max-w-2xl mx-auto text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-wine mb-2">FAQ &amp; Support</p>
-        <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-ink">
-          Questions, answers, and direct support.
-        </h1>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        <div className="lg:col-span-7 space-y-7">
+    <>
+      <PageIntro title="Questions, answers and direct support." />
+      <div className="page pb-16 lg:pb-24 grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
+        <div className="lg:col-span-7 space-y-12">
           {FAQ_GROUPS.map((group, gIdx) => (
-            <div key={group.heading} className="space-y-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-wine">{group.heading}</h2>
+            <section key={group.heading}>
+              <h2 className="t-subheading pb-4 border-b border-ink">{group.heading}</h2>
               {group.items.map((item, iIdx) => {
                 const key = `${gIdx}-${iIdx}`;
                 const isOpen = openKey === key;
                 return (
-                  <div key={key} className="card-float p-5">
-                    <button
-                      type="button"
-                      onClick={() => setOpenKey(isOpen ? '' : key)}
-                      className="w-full flex items-center justify-between text-left gap-4 cursor-pointer"
+                  <div key={key} className="border-b border-divider">
+                    <h3>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={`faq-${key}`}
+                        onClick={() => setOpenKey(isOpen ? '' : key)}
+                        className="w-full py-5 flex items-center justify-between text-left gap-6 text-base font-semibold hover:text-wine transition-colors cursor-pointer"
+                      >
+                        {item.q}
+                        <Plus
+                          size={20}
+                          aria-hidden="true"
+                          className={`shrink-0 text-wine transition-transform duration-240 ${isOpen ? 'rotate-45' : ''}`}
+                        />
+                      </button>
+                    </h3>
+                    <div
+                      id={`faq-${key}`}
+                      inert={!isOpen}
+                      className={`grid transition-[grid-template-rows] duration-240 ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
                     >
-                      <span className="text-sm sm:text-base font-bold text-ink">{item.q}</span>
-                      <span className="text-wine font-bold text-lg">{isOpen ? '−' : '+'}</span>
-                    </button>
-                    {isOpen ? (
-                      <p className="mt-3 text-sm text-slateWarm leading-relaxed">{item.a}</p>
-                    ) : null}
+                      <div className="overflow-hidden">
+                        <p className="t-body pb-6">{item.a}</p>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
-            </div>
+            </section>
           ))}
         </div>
 
-        <div className="lg:col-span-5 space-y-6">
-          <div className="card-float p-7 space-y-4">
+        <div className="lg:col-span-4 lg:col-start-9 space-y-6">
+          <div className="card-float p-6 space-y-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-wine">Contact Us</p>
-              <h2 className="mt-1 font-serif text-2xl font-semibold text-ink">Send us a message</h2>
+              <h2 className="t-subheading">Send us a message</h2>
             </div>
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-ink mb-1">Full Name</label>
+                <label htmlFor="contact-name" className="block text-sm font-semibold text-ink mb-2">Full Name</label>
                 <input
+                  id="contact-name"
                   required
                   type="text"
                   placeholder="e.g. Aisha Bello"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ink mb-1">Email Address</label>
+                <label htmlFor="contact-email" className="block text-sm font-semibold text-ink mb-2">Email Address</label>
                 <input
+                  id="contact-email"
                   required
                   type="email"
                   placeholder="you@example.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ink mb-1">Message</label>
+                <label htmlFor="contact-message" className="block text-sm font-semibold text-ink mb-2">Message</label>
                 <textarea
+                  id="contact-message"
                   required
-                  rows={3}
+                  rows={4}
                   placeholder="Tell us how we can help..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold cursor-pointer"
+                className="btn btn-primary w-full"
               >
                 Send message
               </button>
@@ -127,19 +139,19 @@ export function FaqContactPage() {
             ) : null}
           </div>
 
-          <div className="card-soft-wine p-6 space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-wineSoftInk">Direct Channels</p>
-            <div className="flex items-center justify-between text-sm">
+          <div className="card-soft-wine p-6 space-y-3">
+            <p className="text-base font-semibold text-wineSoftInk">Direct Channels</p>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
               <span className="text-wineSoftInk/80">Email</span>
-              <span className="font-mono text-xs font-bold text-wineSoftInk">{ACADHUB_CONFIG.supportEmail}</span>
+              <span className="font-mono text-sm font-semibold text-wineSoftInk">{ACADHUB_CONFIG.supportEmail}</span>
             </div>
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
               <span className="text-wineSoftInk/80">Phone &amp; WhatsApp</span>
-              <span className="font-mono text-xs font-bold text-wineSoftInk">{ACADHUB_CONFIG.supportPhone}</span>
+              <span className="font-mono text-sm font-semibold text-wineSoftInk">{ACADHUB_CONFIG.supportPhone}</span>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

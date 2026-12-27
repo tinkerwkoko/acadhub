@@ -452,14 +452,14 @@ export function CourseSuggestionsPanel({
       data-testid="adaptive-course-suggestions"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 grow basis-64">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-wine/10 text-wine text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-wine/10 text-wine text-2xs font-semibold">
               <Sparkles className="w-3 h-3" />
               Likely courses
             </span>
             {primaryMeta?.academicSession ? (
-              <span className="text-[11px] text-stoneWarm font-medium">
+              <span className="text-2xs text-stoneWarm font-medium">
                 {primaryMeta.academicSession} · {primaryMeta.academicLevel}
               </span>
             ) : null}
@@ -477,7 +477,7 @@ export function CourseSuggestionsPanel({
           <button
             type="button"
             onClick={() => setProposalOpen((prev) => !prev)}
-            className="px-3.5 py-1.5 rounded-full bg-oatSoft hover:bg-oat text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-oatSoft hover:bg-oat text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer"
           >
             {proposalOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             <span>{proposalOpen ? 'Close' : 'Add missing course'}</span>
@@ -495,7 +495,7 @@ export function CourseSuggestionsPanel({
       </div>
 
       {/* Clear distinction between student confirmation and catalogue provenance */}
-      <div className="p-3 rounded-xl bg-body/80 border border-stoneWarm/15 flex items-start gap-2.5 text-[11px] text-slateWarm leading-relaxed">
+      <div className="p-3 rounded-xl bg-body/80 border border-stoneWarm/15 flex items-start gap-3 text-2xs text-slateWarm leading-relaxed">
         <Info className="w-3.5 h-3.5 text-wine shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <strong className="font-semibold text-ink">Likely vs Confirmed</strong> tracks your
@@ -509,7 +509,7 @@ export function CourseSuggestionsPanel({
 
       {hasBothSemesters ? (
         <div
-          className="inline-flex flex-wrap bg-oat p-0.5 rounded-full text-[11px] font-semibold"
+          className="inline-flex flex-wrap bg-oat p-0.5 rounded-2xl sm:rounded-full text-2xs font-semibold"
           role="group"
           aria-label="Filter likely courses by semester"
         >
@@ -585,7 +585,7 @@ export function CourseSuggestionsPanel({
           ) : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="proposal-code" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="proposal-code" className="block text-2xs font-semibold text-ink mb-1">
                 Course code
               </label>
               <input
@@ -600,7 +600,7 @@ export function CourseSuggestionsPanel({
               />
             </div>
             <div>
-              <label htmlFor="proposal-title" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="proposal-title" className="block text-2xs font-semibold text-ink mb-1">
                 Course title
               </label>
               <input
@@ -617,7 +617,7 @@ export function CourseSuggestionsPanel({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="proposal-level" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="proposal-level" className="block text-2xs font-semibold text-ink mb-1">
                 Level
               </label>
               <select
@@ -634,7 +634,7 @@ export function CourseSuggestionsPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="proposal-sem" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="proposal-sem" className="block text-2xs font-semibold text-ink mb-1">
                 Semester
               </label>
               <select
@@ -648,7 +648,7 @@ export function CourseSuggestionsPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="proposal-units" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="proposal-units" className="block text-2xs font-semibold text-ink mb-1">
                 Units
               </label>
               <select
@@ -717,7 +717,7 @@ export function CourseSuggestionsPanel({
           ) : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="flag-signal-type" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="flag-signal-type" className="block text-2xs font-semibold text-ink mb-1">
                 What looks wrong?
               </label>
               <select
@@ -734,7 +734,7 @@ export function CourseSuggestionsPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="flag-note" className="block text-[11px] font-semibold text-ink mb-1">
+              <label htmlFor="flag-note" className="block text-2xs font-semibold text-ink mb-1">
                 Short explanation (min 5 chars)
               </label>
               <input
@@ -778,13 +778,13 @@ export function CourseSuggestionsPanel({
       ) : (
         <div className="space-y-5">
           {semesterSections.map((section) => (
-            <div key={section.semester} className="space-y-2.5">
+            <div key={section.semester} className="space-y-3">
               {semesterSections.length > 1 || !compact ? (
                 <div className="flex items-center justify-between gap-2 pb-1 border-b border-stoneWarm/15">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                  <h3 className="text-xs font-bold text-ink">
                     {section.label}
                   </h3>
-                  <span className="text-[11px] text-stoneWarm font-medium">
+                  <span className="text-2xs text-stoneWarm font-medium">
                     {section.items.length}{' '}
                     {section.items.length === 1 ? 'course' : 'courses'} · {section.totalUnits}{' '}
                     {section.totalUnits === 1 ? 'unit' : 'units'}
@@ -805,7 +805,7 @@ export function CourseSuggestionsPanel({
                     return (
                       <div
                         key={item.courseOfferingId}
-                        className={`p-3.5 rounded-2xl border transition-colors flex flex-col justify-between gap-3 min-w-0 ${
+                        className={`p-4 rounded-2xl border transition-colors flex flex-col justify-between gap-3 min-w-0 ${
                           item.isConfirmedByMe
                             ? 'bg-emerald-50/40 border-emerald-200/70'
                             : isSelected
@@ -813,14 +813,14 @@ export function CourseSuggestionsPanel({
                               : 'bg-body/70 border-stoneWarm/15 hover:border-stoneWarm/30'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2.5 min-w-0">
+                        <div className="flex items-start justify-between gap-3 min-w-0">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-mono text-xs font-bold text-ink">
                                 {item.courseCode}
                               </span>
                               <span
-                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                className={`text-2xs font-semibold px-2 py-0.5 rounded-full border ${
                                   item.isConfirmedByMe
                                     ? 'bg-emerald-100/80 border-emerald-300 text-emerald-900'
                                     : 'bg-white border-stoneWarm/20 text-slateWarm'
@@ -830,7 +830,7 @@ export function CourseSuggestionsPanel({
                               </span>
                               <span
                                 title={verificationMeta.description}
-                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${verificationMeta.className}`}
+                                className={`text-2xs font-semibold px-2 py-0.5 rounded-full ${verificationMeta.className}`}
                               >
                                 {verificationMeta.label}
                               </span>
@@ -838,13 +838,13 @@ export function CourseSuggestionsPanel({
                             <p className="text-xs font-medium text-ink leading-snug break-words">
                               {item.title}
                             </p>
-                            <div className="flex items-center gap-2 flex-wrap text-[11px] text-stoneWarm">
+                            <div className="flex items-center gap-2 flex-wrap text-2xs text-stoneWarm">
                               <span>
                                 {item.semester === 'first' ? 'First Semester' : 'Second Semester'} ·{' '}
                                 {item.units} {item.units === 1 ? 'unit' : 'units'}
                               </span>
                               {item.isMostStudentsTaking && item.mostStudentsLabel ? (
-                                <span className="inline-flex px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[10px] font-semibold">
+                                <span className="inline-flex px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-semibold">
                                   {item.mostStudentsLabel}
                                 </span>
                               ) : null}
@@ -891,7 +891,7 @@ export function CourseSuggestionsPanel({
                               type="button"
                               disabled={confirming || isBusyThis}
                               onClick={() => void handleToggleItem(item)}
-                              className="text-[11px] font-semibold text-slateWarm hover:text-wine cursor-pointer disabled:opacity-50"
+                              className="text-2xs font-semibold text-slateWarm hover:text-wine cursor-pointer disabled:opacity-50"
                             >
                               {isBusyThis ? 'Removing...' : 'Remove from my courses'}
                             </button>
@@ -900,7 +900,7 @@ export function CourseSuggestionsPanel({
                               type="button"
                               disabled={confirming || isBusyThis}
                               onClick={() => void handleConfirmSingle(item)}
-                              className="px-3 py-1 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1 rounded-full bg-wineSoft hover:bg-wine hover:text-white text-wineSoftInk text-2xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                             >
                               {isBusyThis ? 'Confirming...' : "Confirm — I'm taking this"}
                             </button>
@@ -914,7 +914,7 @@ export function CourseSuggestionsPanel({
                               setFlagNote('');
                               setFlagError(null);
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] text-stoneWarm hover:text-ink cursor-pointer"
+                            className="inline-flex items-center gap-1 text-2xs text-stoneWarm hover:text-ink cursor-pointer"
                             aria-label={`Report incorrect info for ${item.courseCode}`}
                           >
                             <Flag className="w-3 h-3" />

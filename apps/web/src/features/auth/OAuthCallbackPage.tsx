@@ -70,14 +70,14 @@ export function OAuthCallbackPage() {
             <button
               type="button"
               onClick={() => void refreshProfile()}
-              className="px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+              className="px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
             >
               Retry loading account
             </button>
           ) : null}
           <Link
             to="/auth/login"
-            className="px-5 py-2.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
+            className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
           >
             Back to Log in
           </Link>

@@ -820,7 +820,7 @@ export function StudyTimerPage() {
       {/* Flip-style Split-Tile Clock */}
       <section className="card-float p-6 sm:p-10 text-center space-y-6 bg-white">
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-wineSoft text-wineSoftInk text-xs font-semibold">
             {viewMode === 'stopwatch' ? (
               <>
                 <TimerIcon size={14} aria-hidden="true" />
@@ -847,25 +847,25 @@ export function StudyTimerPage() {
           </div>
           {viewMode === 'scheduled' && activeTimer ? (
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusBadge(activeTimer.status).className}`}
+              className={`px-3 py-1 rounded-full text-2xs font-semibold ${getStatusBadge(activeTimer.status).className}`}
             >
               {getStatusBadge(activeTimer.status).label}
             </span>
           ) : null}
         </div>
 
-        <div className="flex items-center justify-center gap-2.5 sm:gap-5" aria-live="off">
+        <div className="flex items-center justify-center gap-3 sm:gap-5" aria-live="off">
           {[
             { value: hh, label: 'Hours' },
             { value: mm, label: 'Minutes' },
             { value: ss, label: 'Seconds' }
           ].map((part, idx) => (
-            <div key={part.label} className="flex items-center gap-2.5 sm:gap-5">
+            <div key={part.label} className="flex items-center gap-3 sm:gap-5">
               <div className="flex flex-col items-center gap-2">
                 <div className="flip-tile w-20 h-20 sm:w-32 sm:h-32 rounded-2xl flex items-center justify-center font-mono text-3xl sm:text-6xl font-bold text-white tracking-tight">
                   {part.value}
                 </div>
-                <span className="text-[11px] uppercase tracking-wider font-semibold text-stoneWarm">
+                <span className="text-2xs font-semibold text-stoneWarm">
                   {part.label}
                 </span>
               </div>
@@ -878,7 +878,7 @@ export function StudyTimerPage() {
 
         {/* Study Block Progress & Continuity Summary */}
         {viewMode === 'scheduled' && activeTimer && activeTimerDisplay ? (
-          <div className="max-w-xl mx-auto space-y-2.5">
+          <div className="max-w-xl mx-auto space-y-3">
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slateWarm">
               <span>
                 Elapsed:{' '}
@@ -931,7 +931,7 @@ export function StudyTimerPage() {
           <div className="max-w-xs mx-auto text-left">
             <label
               htmlFor="stopwatch-course-select"
-              className="block text-[11px] font-semibold text-slateWarm mb-1"
+              className="block text-2xs font-semibold text-slateWarm mb-1"
             >
               Tag session to a course (optional)
             </label>
@@ -943,7 +943,7 @@ export function StudyTimerPage() {
               onChange={(e) =>
                 setStopwatch((prev) => ({ ...prev, courseOfferingId: e.target.value }))
               }
-              className="w-full px-3.5 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
+              className="w-full px-4 py-2 rounded-xl bg-body border border-divider text-xs text-ink focus:outline-none focus:border-wine"
             >
               <option value="">General Study (Open Stopwatch)</option>
               {enrolledCoursesWithProgress.map((course) => (
@@ -965,7 +965,7 @@ export function StudyTimerPage() {
                     type="button"
                     disabled={actionBusy !== null}
                     onClick={() => void handlePauseTimer(activeTimer)}
-                    className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
+                    className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
                   >
                     <Pause size={16} aria-hidden="true" />
                     <span>Pause</span>
@@ -975,7 +975,7 @@ export function StudyTimerPage() {
                     type="button"
                     disabled={actionBusy !== null}
                     onClick={() => void handleStartOrResume(activeTimer)}
-                    className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
+                    className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
                   >
                     <Play size={16} aria-hidden="true" />
                     <span>
@@ -1070,7 +1070,7 @@ export function StudyTimerPage() {
                 type="button"
                 disabled={actionBusy !== null}
                 onClick={handleToggleStopwatch}
-                className="px-7 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
+                className="px-8 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
               >
                 {stopwatch.running ? (
                   <Pause size={16} aria-hidden="true" />
@@ -1148,7 +1148,7 @@ export function StudyTimerPage() {
               <span>{showAddForm ? 'Close Form' : 'Schedule Study Block'}</span>
             </button>
           ) : (
-            <span className="px-3.5 py-1.5 rounded-full bg-oat text-xs font-semibold text-slateWarm">
+            <span className="px-4 py-1.5 rounded-full bg-oat text-xs font-semibold text-slateWarm">
               Maximum 5 of 5 study blocks allocated
             </span>
           )}
@@ -1156,7 +1156,7 @@ export function StudyTimerPage() {
 
         {showAddForm ? (
           enrolledCoursesWithProgress.length === 0 && !coursesLoading ? (
-            <div className="card-float p-6 text-center space-y-2.5">
+            <div className="card-float p-6 text-center space-y-3">
               <p className="text-sm font-bold text-ink">Enroll in a course first</p>
               <p className="text-xs text-slateWarm max-w-md mx-auto">
                 Scheduled study blocks link directly to your enrolled courses so your study hours roll up accurately in Analytics.
@@ -1187,7 +1187,7 @@ export function StudyTimerPage() {
                     required
                     value={createCourseId}
                     onChange={(e) => setCreateCourseId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
                   >
                     {enrolledCoursesWithProgress.map((course) => (
                       <option key={course.courseOfferingId} value={course.courseOfferingId}>
@@ -1209,7 +1209,7 @@ export function StudyTimerPage() {
                     value={createName}
                     onChange={(e) => setCreateName(e.target.value)}
                     placeholder="e.g. Recursion & Past Questions"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                    className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
                   />
                 </div>
               </div>
@@ -1230,7 +1230,7 @@ export function StudyTimerPage() {
                       setCreateDateWat(nextDate);
                       setCreateError(null);
                     }}
-                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+                    className="w-full min-h-11 px-4 py-3 rounded-xl bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
                   />
                 </div>
 
@@ -1335,7 +1335,7 @@ export function StudyTimerPage() {
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
             >
               <Plus size={14} aria-hidden="true" />
               <span>Schedule Your First Study Block</span>
@@ -1367,10 +1367,10 @@ export function StudyTimerPage() {
                     className="text-left w-full cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold uppercase tracking-wider text-wine">
+                      <span className="font-mono text-xs font-bold text-wine">
                         {timer.courseCode}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge.className}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-2xs font-semibold ${badge.className}`}>
                         {badge.label}
                       </span>
                     </div>
@@ -1378,13 +1378,13 @@ export function StudyTimerPage() {
                       {timer.name ?? timer.courseTitle}
                     </h3>
                     {timer.scheduledStartTime && timer.scheduledEndTime ? (
-                      <p className="text-[11px] font-medium text-wine mt-0.5">
+                      <p className="text-2xs font-medium text-wine mt-0.5">
                         {formatBlockDateLabel(timer.scheduledDateWat, todayWat)} ·{' '}
                         {timer.scheduledStartTime} – {timer.scheduledEndTime} ·{' '}
                         {formatMinutesReadable(timer.allocatedMinutes)} planned
                       </p>
                     ) : (
-                      <p className="text-[11px] text-stoneWarm mt-0.5">
+                      <p className="text-2xs text-stoneWarm mt-0.5">
                         {formatMinutesReadable(timer.allocatedMinutes)} planned
                       </p>
                     )}
@@ -1491,7 +1491,7 @@ export function StudyTimerPage() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder={editingTimer.courseTitle}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-sm focus:outline-none focus:border-wine"
                 />
               </div>
 
@@ -1508,7 +1508,7 @@ export function StudyTimerPage() {
                     setEditDateWat(e.target.value || todayWat);
                     setEditError(null);
                   }}
-                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
+                  className="w-full min-h-11 px-4 py-3 rounded-xl bg-body border border-divider text-xs font-semibold text-ink focus:outline-none focus:border-wine"
                 />
               </div>
 

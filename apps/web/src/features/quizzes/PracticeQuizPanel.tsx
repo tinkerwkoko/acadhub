@@ -363,7 +363,7 @@ export function PracticeQuizPanel({
 
         <div className="card-float p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-wine">
+            <span className="text-2xs font-semibold text-wine">
               {reviewedAttempt.courseCode} · Graded server-side
             </span>
             <h2 className="mt-1 font-serif text-xl sm:text-2xl font-semibold text-ink">
@@ -404,7 +404,7 @@ export function PracticeQuizPanel({
           {(reviewedAttempt.review ?? []).map((item, idx) => (
             <article key={item.questionId} className="card-float p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-3">
                   {item.isCorrect ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   ) : (
@@ -423,13 +423,13 @@ export function PracticeQuizPanel({
                         prev === item.questionId ? null : item.questionId
                       )
                     }
-                    className="text-[11px] font-medium text-stoneWarm hover:text-wine inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="text-2xs font-medium text-stoneWarm hover:text-wine inline-flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Flag className="w-3 h-3" />
                     Flag
                   </button>
                 ) : (
-                  <span className="text-[11px] text-stoneWarm shrink-0">Flagged</span>
+                  <span className="text-2xs text-stoneWarm shrink-0">Flagged</span>
                 )}
               </div>
 
@@ -450,11 +450,11 @@ export function PracticeQuizPanel({
                     >
                       <span>{opt}</span>
                       {isCorrectOpt ? (
-                        <span className="text-[10px] uppercase tracking-wide text-emerald-700">
+                        <span className="text-2xs text-emerald-700">
                           Correct answer
                         </span>
                       ) : isPickedOpt ? (
-                        <span className="text-[10px] uppercase tracking-wide text-wine">
+                        <span className="text-2xs text-wine">
                           Your answer
                         </span>
                       ) : null}
@@ -475,7 +475,7 @@ export function PracticeQuizPanel({
                   <select
                     value={flagReason}
                     onChange={(e) => setFlagReason(e.target.value as QuizFlagReason)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white border border-stoneWarm/25 text-xs text-ink"
+                    className="px-3 py-1.5 rounded-lg bg-white border border-stoneWarm/25 text-xs text-ink"
                   >
                     {FLAG_REASON_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -493,7 +493,7 @@ export function PracticeQuizPanel({
                   <button
                     type="button"
                     onClick={() => setFlaggingQuestionId(null)}
-                    className="px-2.5 py-1.5 text-xs text-slateWarm cursor-pointer"
+                    className="px-3 py-1.5 text-xs text-slateWarm cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -530,7 +530,7 @@ export function PracticeQuizPanel({
 
         <div className="card-float p-5 sm:p-6 space-y-5">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-wine">
+            <span className="text-2xs font-semibold text-wine">
               {activeDetail.quiz.courseCode}
             </span>
             <h2 className="mt-1 font-serif text-xl font-semibold text-ink">
@@ -597,7 +597,7 @@ export function PracticeQuizPanel({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSubmitAttempt()}
-                  className="px-6 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? 'Grading attempt...' : 'Submit quiz for grading'}
                 </button>
@@ -695,11 +695,11 @@ export function PracticeQuizPanel({
         <div className="card-float p-6 space-y-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-wine">
+              <span className="text-2xs font-semibold text-wine">
                 {activeDetail.quiz.courseCode}
               </span>
               {activeDetail.quiz.topicTitle ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-oat text-[11px] font-medium text-ink">
+                <span className="px-3 py-0.5 rounded-full bg-oat text-2xs font-medium text-ink">
                   {activeDetail.quiz.topicTitle}
                 </span>
               ) : null}
@@ -727,7 +727,7 @@ export function PracticeQuizPanel({
               type="button"
               disabled={detailLoading || activeDetail.quiz.questionCount === 0}
               onClick={() => void startOrResumeAttempt(activeDetail.quiz.id)}
-              className="px-6 py-2.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-6 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Play className="w-4 h-4" />
               {activeDetail.quiz.inProgressAttemptId ? 'Resume attempt' : 'Start practice quiz'}
@@ -740,14 +740,14 @@ export function PracticeQuizPanel({
             <h3 className="font-serif text-base font-semibold text-ink">Past attempts</h3>
             <div className="divide-y divide-stoneWarm/15">
               {activeDetail.previousAttempts.map((att) => (
-                <div key={att.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div key={att.id} className="py-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold text-ink">
                       {att.status === 'submitted'
                         ? `${att.percentage ?? 0}% (${att.score ?? 0}/${att.totalQuestions})`
                         : 'In progress'}
                     </p>
-                    <p className="text-[11px] text-stoneWarm">
+                    <p className="text-2xs text-stoneWarm">
                       {att.submittedAt
                         ? `Submitted ${formatShortDate(att.submittedAt)}`
                         : `Started ${formatShortDate(att.startedAt)}`}
@@ -757,7 +757,7 @@ export function PracticeQuizPanel({
                     <button
                       type="button"
                       onClick={() => void handleOpenPastAttempt(att.id)}
-                      className="px-3.5 py-1.5 rounded-full bg-oatSoft hover:bg-oat text-xs font-semibold text-ink cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-oatSoft hover:bg-oat text-xs font-semibold text-ink cursor-pointer"
                     >
                       View review
                     </button>
@@ -765,7 +765,7 @@ export function PracticeQuizPanel({
                     <button
                       type="button"
                       onClick={() => void startOrResumeAttempt(activeDetail.quiz.id)}
-                      className="px-3.5 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-wine text-white text-xs font-semibold cursor-pointer"
                     >
                       Resume
                     </button>
@@ -806,9 +806,9 @@ export function PracticeQuizPanel({
 
       {/* Topic performance breakdown (only shown when real attempts >= 2 questions per topic) */}
       {progress && progress.topicPerformance.length > 0 ? (
-        <div className="card-float p-4 space-y-2.5">
+        <div className="card-float p-4 space-y-3">
           <p className="text-xs font-semibold text-ink">Topic accuracy (server-verified)</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {progress.topicPerformance.slice(0, 6).map((tp) => (
               <div
                 key={tp.topicId}
@@ -816,7 +816,7 @@ export function PracticeQuizPanel({
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-ink truncate">{tp.topicTitle}</p>
-                  <p className="text-[11px] text-stoneWarm">
+                  <p className="text-2xs text-stoneWarm">
                     {tp.courseCode} · {tp.correctCount}/{tp.answeredCount} correct
                   </p>
                 </div>
@@ -826,14 +826,14 @@ export function PracticeQuizPanel({
           </div>
         </div>
       ) : progress && progress.totalSubmittedAttempts > 0 ? (
-        <p className="text-[11px] text-stoneWarm px-1">
+        <p className="text-2xs text-stoneWarm px-1">
           Topic-level accuracy appears once you answer at least 2 questions in a topic.
         </p>
       ) : null}
 
       {/* Course & Topic Filters */}
       {(!courseSlug && availableCourses.length > 1) || availableTopicOptions.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           {!courseSlug && availableCourses.length > 1 ? (
             <select
               aria-label="Filter quizzes by course"
@@ -879,7 +879,7 @@ export function PracticeQuizPanel({
       {error ? (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink"
+          className="p-4 rounded-xl bg-oatSoft border border-wine/25 text-xs text-ink"
         >
           {error}
         </div>
@@ -891,7 +891,7 @@ export function PracticeQuizPanel({
           <div className="card-float p-5 h-36 animate-pulse bg-oat/30" />
         </div>
       ) : quizzes.length === 0 ? (
-        <div className="card-float p-7 text-center space-y-2">
+        <div className="card-float p-8 text-center space-y-2">
           <HelpCircle className="w-6 h-6 text-stoneWarm mx-auto" />
           <p className="text-sm font-semibold text-ink">No practice quizzes available here yet</p>
           <p className="text-xs text-slateWarm max-w-md mx-auto">
@@ -904,14 +904,14 @@ export function PracticeQuizPanel({
             <article key={quiz.id} className="card-float p-5 flex flex-col justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-bold text-wine">{quiz.courseCode}</span>
+                  <span className="text-2xs font-bold text-wine">{quiz.courseCode}</span>
                   {quiz.topicTitle ? (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-oat text-ink">
+                    <span className="text-2xs font-semibold px-2 py-0.5 rounded-full bg-oat text-ink">
                       {quiz.topicTitle}
                     </span>
                   ) : null}
                   {quiz.inProgressAttemptId ? (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                    <span className="text-2xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
                       In progress
                     </span>
                   ) : null}
@@ -923,7 +923,7 @@ export function PracticeQuizPanel({
               </div>
 
               <div className="flex items-center justify-between gap-3 pt-2 border-t border-stoneWarm/15">
-                <div className="text-[11px] text-stoneWarm space-y-0.5">
+                <div className="text-2xs text-stoneWarm space-y-0.5">
                   <p>{quiz.questionCount} questions</p>
                   {quiz.bestPercentage !== null ? (
                     <p className="text-ink font-semibold">

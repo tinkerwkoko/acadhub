@@ -174,21 +174,21 @@ export function PodFileViewerModal({
         className={`bg-white shadow-2xl flex flex-col overflow-hidden motion-reduce:transition-none ${
           isFullScreen
             ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0'
-            : 'w-full max-w-4xl max-h-[90vh] rounded-3xl border border-divider/60'
+            : 'w-full max-w-4xl max-h-[90vh] rounded-2xl border border-divider/60'
         }`}
       >
         {/* Viewer Header */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-4 sm:py-4 border-b border-divider/60 bg-body/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-[11px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-wineSoft text-wineSoftInk text-2xs font-bold">
                 {typeLabel}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-stoneWarm">
+              <span className="inline-flex items-center gap-1 text-2xs font-semibold text-stoneWarm">
                 <Lock size={11} aria-hidden="true" />
                 <span>Private to {podName}</span>
               </span>
-              <span className="text-[11px] text-stoneWarm">
+              <span className="text-2xs text-stoneWarm">
                 · {formatBytesReadable(file.fileSizeBytes)}
               </span>
             </div>
@@ -198,7 +198,7 @@ export function PodFileViewerModal({
             >
               {file.title}
             </h2>
-            <p className="text-[11px] font-mono text-stoneWarm truncate">
+            <p className="text-2xs font-mono text-stoneWarm truncate">
               {file.originalFilename} · Shared by {file.uploadedBy.fullName}
             </p>
           </div>
@@ -209,7 +209,7 @@ export function PodFileViewerModal({
               aria-pressed={isFullScreen}
               aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
               onClick={() => setIsFullScreen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer"
             >
               {isFullScreen ? (
                 <>
@@ -229,7 +229,7 @@ export function PodFileViewerModal({
                 type="button"
                 disabled={isSavingOffline || isSavedOffline}
                 onClick={() => onSaveOffline(file)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 <HardDrive size={12} aria-hidden="true" />
                 <span>
@@ -246,7 +246,7 @@ export function PodFileViewerModal({
               <button
                 type="button"
                 onClick={() => onDownload(file)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
               >
                 <Download size={12} aria-hidden="true" />
                 <span>Download Original</span>
@@ -319,7 +319,7 @@ export function PodFileViewerModal({
           ) : content?.kind === 'image' && imageObjectUrl ? (
             <div className="space-y-3" onContextMenu={(e) => e.preventDefault()}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-slateWarm">
+                <span className="text-2xs text-slateWarm">
                   Authenticated private image preview · Short-lived session access
                 </span>
                 <div className="inline-flex items-center gap-1 bg-oat px-2 py-1 rounded-full text-xs font-semibold text-ink">
@@ -366,12 +366,12 @@ export function PodFileViewerModal({
                 isFullScreen ? 'max-w-4xl mx-auto p-5 sm:p-8' : 'p-5'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stoneWarm pb-2 border-b border-divider/50">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-stoneWarm pb-2 border-b border-divider/50">
                 <span>Plain text preview (read-only)</span>
                 <span className="font-mono truncate">{file.originalFilename}</span>
               </div>
               <pre
-                className={`whitespace-pre-wrap break-words font-mono text-xs sm:text-[13px] text-ink leading-relaxed overflow-y-auto ${
+                className={`whitespace-pre-wrap break-words font-mono text-xs sm:text-xs text-ink leading-relaxed overflow-y-auto ${
                   isFullScreen ? 'max-h-[calc(100dvh-195px)]' : 'max-h-[62vh]'
                 }`}
               >
