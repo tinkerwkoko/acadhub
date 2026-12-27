@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { AuthFrame, PapersWaiting } from './AuthFrame';
 import { useSession } from '../../context/SessionContext';
 import { isApiConfigured } from '../../lib/apiClient';
 import { resolvePostAuthDestination } from '../../lib/navigationGuards';
@@ -58,45 +59,32 @@ export function OAuthCallbackPage() {
 
   if (callbackError || profileError) {
     return (
-      <div className="card-float p-8 sm:p-10 text-center space-y-4">
-        <h1 className="font-serif text-2xl font-semibold text-ink">
-          Unable to finish Google sign-in
-        </h1>
-        <p role="alert" className="text-xs text-slateWarm">
+      <AuthFrame aside={<PapersWaiting />}>
+        <h1 className="t-title text-oxblood">Google sign-in did not finish</h1>
+        <p role="alert" className="auth-note mt-5">
           {callbackError ?? profileError}
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <div className="mt-6 flex flex-wrap items-center gap-3">
           {profileError && isAuthenticated ? (
-            <button
-              type="button"
-              onClick={() => void refreshProfile()}
-              className="px-5 py-3 rounded-full bg-wine hover:bg-wineHover text-white text-xs font-semibold cursor-pointer"
-            >
-              Retry loading account
+            <button type="button" onClick={() => void refreshProfile()} className="btn btn-primary">
+              Try again
             </button>
           ) : null}
-          <Link
-            to="/auth/login"
-            className="px-5 py-3 rounded-full bg-oat hover:bg-divider text-ink text-xs font-semibold"
-          >
-            Back to Log in
+          <Link to="/auth/login" className="btn btn-quiet">
+            Back to log in
           </Link>
         </div>
-      </div>
+      </AuthFrame>
     );
   }
 
   return (
-    <div role="status" aria-live="polite" className="card-float p-10 text-center space-y-4">
-      <div className="w-8 h-8 mx-auto rounded-full border-2 border-wine/30 border-t-wine animate-spin motion-reduce:animate-none" />
-      <div>
-        <h1 className="font-serif text-2xl font-semibold text-ink">
-          Completing Google sign-in...
-        </h1>
-        <p className="mt-1.5 text-xs text-slateWarm">
-          Verifying your session and loading your account.
-        </p>
+    <AuthFrame aside={<PapersWaiting />}>
+      <div role="status" aria-live="polite">
+        <span className="block size-10 animate-spin rounded-full border-4 border-wineSoft border-t-wine motion-reduce:animate-none" />
+        <h1 className="t-title mt-6 text-oxblood">Signing you in…</h1>
+        <p className="mt-3 text-slateWarm">This takes a moment.</p>
       </div>
-    </div>
+    </AuthFrame>
   );
 }

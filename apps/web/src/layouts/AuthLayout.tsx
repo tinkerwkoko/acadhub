@@ -7,7 +7,26 @@ interface AuthLayoutProps {
   maxWidthClass?: string;
 }
 
+/** Sign up, log in and the pages between them look like the website, not the app. */
+function SignInShell() {
+  return (
+    <div className="site auth flex min-h-screen flex-col bg-body text-ink">
+      <header className="page flex items-center justify-between gap-4 py-3 lg:py-4">
+        <BrandLink />
+        <Link to="/faq" className="inline-flex min-h-11 items-center font-semibold text-slateWarm transition-colors hover:text-ink">
+          Need help?
+        </Link>
+      </header>
+      <main className="flex flex-1 flex-col">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
 export function AuthLayout({ variant = 'auth', maxWidthClass = 'max-w-[560px]' }: AuthLayoutProps) {
+  if (variant === 'auth') return <SignInShell />;
+
   return (
     <div className="min-h-screen bg-body flex flex-col justify-between relative overflow-hidden">
       <div className="w-full max-w-[1360px] mx-auto px-6 py-6 flex items-center justify-between relative z-20">
@@ -18,7 +37,7 @@ export function AuthLayout({ variant = 'auth', maxWidthClass = 'max-w-[560px]' }
       </div>
 
       <div className="relative flex-1 flex items-center justify-center px-5 py-10">
-        <FloatingInkField variant={variant} />
+        <FloatingInkField />
         <div className={`relative z-10 w-full ${maxWidthClass} step-enter`}>
           <Outlet />
         </div>

@@ -1,10 +1,5 @@
-interface FloatingInkFieldProps {
-  variant?: 'auth' | 'onboarding';
-}
-
-export function FloatingInkField({ variant = 'auth' }: FloatingInkFieldProps) {
-  const rightIllus = variant === 'auth' ? '/illustrations/partners.webp' : '/illustrations/quizzes.webp';
-
+/** Drawings around the onboarding steps. */
+export function FloatingInkField() {
   return (
     <div className="hidden lg:block pointer-events-none select-none absolute inset-0 max-w-[1380px] mx-auto overflow-hidden">
       {/* Upper-Left Balanced Editorial Illustration */}
@@ -44,7 +39,7 @@ export function FloatingInkField({ variant = 'auth' }: FloatingInkFieldProps) {
       </svg>
       {/* Lower-Right Balanced Editorial Illustration */}
       <img
-        src={rightIllus}
+        src="/illustrations/quizzes.webp"
         alt=""
         className="float-slow absolute bottom-[12%] right-[6%] w-36 illus-blend opacity-85"
       />
