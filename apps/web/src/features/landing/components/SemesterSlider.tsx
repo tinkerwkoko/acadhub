@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
-import { LAST_STAGE, wheelTarget } from './semesterScroll';
+import { ArrowRight, Pause, Play } from 'lucide-react';
 import { StepScene, type SceneKind } from './StepScene';
 
 const STAGES: { when: string; feeling: string; title: string; body: string; to: string; cta: string; scene: SceneKind }[] = [
@@ -43,178 +42,127 @@ const STAGES: { when: string; feeling: string; title: string; body: string; to: 
   }
 ];
 
-/** Matches the .semester-track rule in tokens.css: very short or very tall windows get the section without pinning. */
-const PINS = '(min-height: 600px) and (max-height: 1800px)';
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LAST = STAGES.length - 1;
 
 /**
- * The four steps as a carousel. The cards hold still while the page scrolls behind them, and each turn of
- * the wheel brings in the next one. The week buttons, sideways swipes and tapping a card move the same scroll position.
+ * The four steps, told like a story: once the section is in view the week bars fill and the cards move on by
+ * themselves, once through. Touching anything hands over control. The page itself always scrolls normally.
  */
 export function SemesterSlider() {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [value, setValue] = useState(0);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const at = Math.round(value);
+  const rowRef = useRef<HTMLOListElement>(null);
+  const [at, setAt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [seen, setSeen] = useState(false);
 
-  const measure = useCallback(() => {
-    const track = trackRef.current;
-    if (!track || !window.matchMedia(PINS).matches) return null;
-    const pane = track.firstElementChild as HTMLElement;
-    const { paddingTop, paddingBottom } = getComputedStyle(track);
-    const above = parseFloat(paddingTop);
-    return {
-      start: track.getBoundingClientRect().top + window.scrollY + above - parseFloat(getComputedStyle(pane).top),
-      step: (track.offsetHeight - above - parseFloat(paddingBottom) - pane.offsetHeight) / LAST_STAGE
-    };
+  /** Where the row must be scrolled to for each card to sit in the middle, or against the end of the row. */
+  const stops = useCallback(() => {
+    const row = rowRef.current;
+    if (!row) return [];
+    const max = row.scrollWidth - row.clientWidth;
+    return Array.from(row.children, (card) => {
+      const el = card as HTMLElement;
+      return Math.min(max, Math.max(0, el.offsetLeft - row.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2));
+    });
   }, []);
 
-  const go = useCallback(
-    (to: number, behavior: ScrollBehavior = 'smooth') => {
-      const m = measure();
-      if (m) window.scrollTo({ top: m.start + to * m.step, behavior });
-      else setValue(to);
-    },
-    [measure]
-  );
+  const go = (to: number) => rowRef.current?.scrollTo({ left: stops()[to], behavior: calm() ? 'auto' : 'smooth' });
+
+  const follow = () => {
+    const left = rowRef.current?.scrollLeft ?? 0;
+    const gaps = stops().map((stop) => Math.abs(stop - left));
+    setAt(gaps.indexOf(Math.min(...gaps)));
+  };
 
   useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let steppedAt = -Infinity;
-    let lastAt = -Infinity;
-    let lastSize = 0;
+    const row = rowRef.current;
+    if (!row) return;
+    if (!calm()) setPlaying(true);
+    const view = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), { threshold: 0.6 });
+    view.observe(row);
+    return () => view.disconnect();
+  }, []);
 
-    const root = document.documentElement;
-    let holding = 0;
-    const release = () => {
-      window.clearTimeout(holding);
-      root.style.overflow = '';
-      root.style.scrollbarGutter = '';
-    };
-    const hold = () => {
-      release();
-      root.style.scrollbarGutter = 'stable';
-      root.style.overflow = 'hidden';
-      holding = window.setTimeout(release, 900);
-    };
-
-    const follow = () => {
-      const m = measure();
-      if (m) setValue(Math.min(LAST_STAGE, Math.max(0, (window.scrollY - m.start) / m.step)));
-    };
-
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      const m = measure();
-      if (!m) return;
-      const delta = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? window.innerHeight : 1);
-      const size = Math.abs(delta);
-      const since = e.timeStamp - steppedAt;
-      // A trackpad keeps sending ever smaller events after the fingers lift. They belong to the last step.
-      const coasting = since < 3000 && e.timeStamp - lastAt < 120 && size <= lastSize * 1.2 && (since < 1100 || size < 12);
-      lastAt = e.timeStamp;
-      lastSize = size;
-      if (since < 650 || coasting) {
-        e.preventDefault();
-        return;
-      }
-      const target = wheelTarget(window.scrollY, delta, m.start, m.step);
-      if (target === null) return;
-      e.preventDefault();
-      steppedAt = e.timeStamp;
-      // Browsers will not let a page stop a swipe that began further up, so hold the page itself for a moment.
-      if (!e.cancelable) hold();
-      go(target);
-    };
-
-    // Only listen while the section is close, so the rest of the page scrolls untouched.
-    const near = new IntersectionObserver(
-      ([entry]) => {
-        window.removeEventListener('wheel', wheel);
-        window.removeEventListener('scroll', follow);
-        if (!entry?.isIntersecting) return;
-        follow();
-        window.addEventListener('scroll', follow, { passive: true });
-        if (!calm) window.addEventListener('wheel', wheel, { passive: false });
-      },
-      { rootMargin: '50% 0px' }
-    );
-    near.observe(track);
-    return () => {
-      release();
-      near.disconnect();
-      window.removeEventListener('wheel', wheel);
-      window.removeEventListener('scroll', follow);
-    };
-  }, [go, measure]);
+  const take = () => setPlaying(false);
 
   return (
-    <div ref={trackRef} className="semester-track">
-      <div className="semester-pane page">
-        <h2 id="semester-heading" className="t-title">
-          From week one to exam week
-        </h2>
+    <div>
+      <div className="page">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="semester-heading" className="t-title">
+            From week one to exam week
+          </h2>
+          <button
+            type="button"
+            aria-label={playing ? 'Pause the weeks' : 'Play the weeks'}
+            onClick={() => {
+              if (!playing && at === LAST) go(0);
+              setPlaying(!playing);
+            }}
+            className="grid motion-reduce:hidden size-11 shrink-0 place-items-center rounded-full bg-oat hover:bg-oatDeep transition-colors cursor-pointer"
+          >
+            {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+          </button>
+        </div>
         <div role="group" aria-label="Weeks" className="mt-4 lg:mt-6 grid grid-cols-4 gap-2 sm:gap-4">
           {STAGES.map((stage, i) => (
             <button
               key={stage.when}
               type="button"
               aria-pressed={i === at}
-              onClick={() => go(i)}
+              onClick={() => {
+                take();
+                go(i);
+              }}
               className={`min-h-11 pt-3 text-left text-sm sm:text-base cursor-pointer transition-colors ${i === at ? 'font-semibold text-ink' : 'text-slateWarm hover:text-ink'}`}
             >
               <span aria-hidden="true" className="mb-2 block h-1 overflow-hidden rounded-full bg-oatDeep">
-                <span className="block h-full rounded-full bg-wine" style={{ width: `${Math.min(1, Math.max(0, value - i + 1)) * 100}%` }} />
+                {i > at ? null : (
+                  <span
+                    key={String(playing && i === at)}
+                    className={`block h-full rounded-full bg-wine ${playing && i === at ? 'story-fill' : ''}`}
+                    style={{ animationPlayState: seen ? 'running' : 'paused' }}
+                    onAnimationEnd={() => (at === LAST ? take() : go(at + 1))}
+                  />
+                )}
               </span>
               {stage.when}
             </button>
           ))}
         </div>
-
-        <ol
-          className="semester-cards mt-4 lg:mt-6"
-          style={{ '--at': value } as React.CSSProperties}
-          onTouchStart={(e) => {
-            const t = e.touches[0];
-            swipe.current = t ? { x: t.clientX, y: t.clientY } : null;
-          }}
-          onTouchEnd={(e) => {
-            const from = swipe.current;
-            const t = e.changedTouches[0];
-            swipe.current = null;
-            if (!from || !t) return;
-            const dx = t.clientX - from.x;
-            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(t.clientY - from.y) * 1.5) return;
-            go(Math.min(LAST_STAGE, Math.max(0, at + (dx < 0 ? 1 : -1))));
-          }}
-        >
-          {STAGES.map((stage, i) => (
-            <li
-              key={stage.when}
-              aria-current={i === at ? 'step' : undefined}
-              onClick={i === at ? undefined : () => go(i)}
-              className={`semester-card ${i % 2 ? 'bg-wineSoft' : 'bg-oat'} ${i === at ? '' : 'cursor-pointer'}`}
-            >
-              {/* Cards at the side are a peek: tapping one brings it in, and its link stays out of reach until then. */}
-              <div inert={i !== at} className="grid h-full grid-cols-1 md:grid-cols-2 content-center items-center gap-4 lg:gap-12 p-5 sm:p-8 lg:px-12 lg:py-10">
-                <div>
-                  <p className="text-base text-slateWarm">{stage.feeling}</p>
-                  <h3 className="t-heading mt-2">{stage.title}</h3>
-                  <p className="t-body mt-3">{stage.body}</p>
-                  <Link to={stage.to} className="link-arrow mt-2">
-                    {stage.cta}
-                    <ArrowRight size={18} aria-hidden="true" />
-                  </Link>
-                </div>
-                <div className="semester-scene">
-                  <StepScene kind={stage.scene} />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
       </div>
+
+      <ol
+        ref={rowRef}
+        className="semester-cards mt-4 lg:mt-6"
+        onScroll={follow}
+        onPointerDown={take}
+        onFocus={take}
+        onWheel={(e) => Math.abs(e.deltaX) > Math.abs(e.deltaY) && take()}
+      >
+        {STAGES.map((stage, i) => (
+          <li
+            key={stage.when}
+            aria-current={i === at ? 'step' : undefined}
+            onClick={i === at ? undefined : () => go(i)}
+            className={`semester-card ${i % 2 ? 'bg-wineSoft' : 'bg-oat'} ${i === at ? '' : 'cursor-pointer'}`}
+          >
+            {/* Cards at the side are a peek: tapping one brings it in, and its link stays out of reach until then. */}
+            <div inert={i !== at} className="grid h-full grid-cols-1 md:grid-cols-2 content-center items-center gap-4 lg:gap-12 p-5 sm:p-8 lg:px-12 lg:py-10">
+              <div>
+                <p className="text-base text-slateWarm">{stage.feeling}</p>
+                <h3 className="t-heading mt-2">{stage.title}</h3>
+                <p className="t-body mt-3">{stage.body}</p>
+                <Link to={stage.to} className="link-arrow mt-2">
+                  {stage.cta}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </Link>
+              </div>
+              <StepScene kind={stage.scene} />
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

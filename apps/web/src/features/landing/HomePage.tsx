@@ -101,7 +101,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="bg-white" aria-labelledby="semester-heading">
+      <section className="slab bg-white" aria-labelledby="semester-heading">
         <SemesterSlider />
       </section>
 
