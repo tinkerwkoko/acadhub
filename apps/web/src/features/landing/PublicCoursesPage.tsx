@@ -4,7 +4,6 @@ import { Search } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
 import { INITIAL_COURSES } from '../../lib/seedData';
 import { CourseCards } from './components/CourseCards';
-import { CourseShelf } from './components/CourseShelf';
 import { Segments } from './components/Segments';
 
 const TRACKS = [
@@ -39,16 +38,8 @@ export function PublicCoursesPage() {
 
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-oat">
-        <svg aria-hidden="true" viewBox="0 0 1440 640" preserveAspectRatio="xMidYMid slice" className="pressed">
-          <circle cx="170" cy="190" r="92" />
-          <circle cx="170" cy="190" r="66" className="pressed-line" />
-          <path d="M232 258 L250 240 L336 326 A13 13 0 0 1 318 344 Z" />
-          <path d="M1210 150 L1390 118 L1418 280 L1238 312 Z" />
-          <path className="pressed-line" d="M1238 178 L1364 156 M1243 206 L1340 189 M1248 234 L1374 212 M1253 262 L1320 250" />
-          <path className="pressed-line" strokeDasharray="1 12" d="M350 350 C440 420 560 300 500 250 C450 210 400 290 470 330 C640 420 960 60 1190 200" />
-        </svg>
-        <div className="page relative pt-12 text-center lg:pt-16">
+      <section className="bg-oat">
+        <div className="page pb-28 pt-14 text-center lg:pb-36 lg:pt-24">
           <h1 className="t-page text-oxblood rise-in">Which course is stressing you?</h1>
           <p className="mx-auto mt-5 max-w-[46ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
             Pick a course, then log in to open its topic checklist, past papers and practice quizzes.
@@ -81,14 +72,13 @@ export function PublicCoursesPage() {
             </div>
           </form>
         </div>
-        <CourseShelf courses={INITIAL_COURSES} matches={filtered} searching={Boolean(needle) || track !== 'all' || level !== 'all'} onPick={setQuery} />
       </section>
 
-      <section ref={listRef} className="slab slab-lift scroll-mt-16 bg-body !pt-12 lg:!pt-16" aria-label="Course list">
+      <section ref={listRef} className="slab slab-lift scroll-mt-16 bg-body !pt-14 lg:!pt-20" aria-label="Course list">
         <div className="page">
           <div className="mb-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <p role="status" className="t-heading">
-              {filtered.length ? `${count} ${needle ? (filtered.length === 1 ? 'matches' : 'match') : 'on the shelf'}` : 'Nothing on the shelf'}
+              {filtered.length ? `${count} ${needle ? (filtered.length === 1 ? 'matches' : 'match') : 'to pick from'}` : 'No match yet'}
             </p>
             <div className="flex flex-col items-start gap-3 sm:flex-row">
               <Segments label="Track" options={TRACKS} value={track} onChange={setTrack} />
