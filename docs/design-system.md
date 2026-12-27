@@ -94,6 +94,7 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Logo:** `BrandLink` goes to the home page; on the home page it scrolls to the top.
 - **Pods & Matching:** `MatchUp` shows you and an example coursemate as two halves of a card; each shared course, time or style pulls them closer. `PrivacyCard` shows what a coursemate sees before and after you both accept. Match on what the app really uses: shared courses first, then study style and preferred time. No percentages.
 - **How It Works:** `FirstNight` is the four steps as something to do, and the course picked first carries through. `LifeHappens` shows a quiz being left and resumed. `TierSlider` uses the app's own `calculateStudyTier`. Do not mention an exam mode anywhere: the app has none.
+- **FAQ:** `AskThread` is the questions as a chat, by topic. Answers may describe planned features only if they are on the before-launch list in the roadmap. `MessageForm` sends to the real inbox and is the target of `/faq#message`.
 - **Pricing:** `Receipt` prints each plan, `PlusCheck` says whether Free is enough, `PayMonths` compares paying once and auto-renew. Prices and limits come from `ACADHUB_CONFIG`. Student Plus is not on sale yet, so write about it as after the pilot.
 - **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.

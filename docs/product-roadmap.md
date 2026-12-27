@@ -235,12 +235,14 @@ Recheck each item in current code before fixing; do not spin up separate micro-P
 
 ### App gaps found while rebuilding the public website
 
-Noted for the app phase. None of these is started. The website must not promise them until they work.
+Noted for the app phase. None of these is started. The website is written for the finished product, so anything marked **Before launch** is already described there and must work before the site goes live.
 
-- **Semester breaks (product decision):** once a semester is over, inactivity must not lower a student's Study Tier. Today `calculateStudyTier` always counts the last four weeks, so a holiday drops everyone. `academic_calendar_events` already has `semester_start` and `semester_end` to build on.
-- **AI notes and quizzes:** the `ai-generate` function exists, but no student screen calls it. The home page, pricing, FAQ and terms still mention it.
+- **Before launch. Semester breaks (product decision):** once a semester is over, inactivity must not lower a student's Study Tier. Today `calculateStudyTier` always counts the last four weeks, so a holiday drops everyone. `academic_calendar_events` already has `semester_start` and `semester_end` to build on.
+- **Before launch. AI notes and quizzes:** the `ai-generate` function exists, but no student screen calls it. The home page, pricing, FAQ and terms still mention it.
 - **Student Plus:** no checkout, and the Free limit on offline past questions (`freePastQuestionCourseAllowance`) is not enforced. The plan is inactive during the pilot.
 - **Exam Mode:** never built, so its mentions were removed from the website. Quizzes do save as you go and resume.
+- **Before launch. Reporting:** `ReportContentModal` and `/api/v1/reports` exist, but no screen opens the report window, so students cannot report a person or a message. They can remove and block a partner, and report wrong course details. The FAQ says a report never tells the other person who sent it.
+- **Before launch. Wrong quiz answers and notes:** the API can flag a question and hide it after three flags, but the quiz screen has no button for it.
 - **Idle pods:** `podInactivityArchiveDays` is set to 30, but nothing uses it.
 - **Swipe to reply:** not built. Replies work from a button.
 - **New material alerts:** students are not told when a material is published for their course.

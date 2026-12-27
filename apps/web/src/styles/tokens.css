@@ -649,6 +649,14 @@ li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
 @media (min-width: 640px) { .receipt { padding-inline: 28px; } }
 @media (prefers-reduced-motion: reduce) { .receipt { animation: none; } }
 
+/* FAQ: questions on the right like your own messages, replies on the left. */
+.ask { max-width: 88%; padding: 14px 20px; border-radius: 22px 22px 6px 22px; background: var(--color-wineSoft); font-size: 1.0625rem; font-weight: 600; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color 200ms var(--ease-standard), color 200ms var(--ease-standard); }
+.ask:hover { background: var(--color-wineMuted); }
+.ask[aria-expanded='true'] { background: var(--color-wine); color: #fff; }
+.reply { width: fit-content; max-width: min(88%, 56ch); margin-top: 10px; padding: 16px 20px; border-radius: 22px 22px 22px 6px; background: #fff; box-shadow: var(--shadow-card); line-height: 1.6; transform-origin: 0 100%; animation: reply 420ms var(--ease-land) both; }
+@keyframes reply { from { opacity: 0; transform: translateY(10px) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .reply { animation: none; } }
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
