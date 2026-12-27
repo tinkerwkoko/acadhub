@@ -1,8 +1,12 @@
 // Supabase Edge Function: delete-account
-// Self-serve NDPA permanent account deletion (deletes auth user + cascades all user data).
+// Self-serve NDPA permanent account deletion: removes private pod files from R2, then deletes
+// the auth user and cascades all user data.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { POD_FILE_SOURCES, removePodFilesForAccount } from '../_shared/podFileCleanup.ts';
+
+const FILE_BATCH_SIZE = 100;
 
 Deno.serve(async (req) => {
   const CORS_HEADERS = buildCorsHeaders(req);
@@ -33,6 +37,47 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey);
+
+    // No default base URL: signing against the wrong environment could report files as deleted
+    // while the real objects remain.
+    const mediaBaseUrl = (Deno.env.get('ACADHUB_MEDIA_BASE_URL') ?? '').trim();
+    const signingSecret = (Deno.env.get('R2_MEDIA_SIGNING_SECRET') ?? '').trim();
+
+    const mediaConfig =
+      mediaBaseUrl && signingSecret ? { baseUrl: mediaBaseUrl, signingSecret } : null;
+
+    try {
+      for (const { table, userColumn } of POD_FILE_SOURCES) {
+        await removePodFilesForAccount(
+          {
+            async listRemaining() {
+              const { data, error } = await admin
+                .from(table)
+                .select('id, storage_object_key, course_pods!inner(created_by)')
+                .eq(userColumn, user.id)
+                .limit(FILE_BATCH_SIZE);
+              if (error) throw error;
+              return (data ?? []).map((row: { id: string; storage_object_key: string }) => ({
+                id: row.id,
+                storageObjectKey: row.storage_object_key
+              }));
+            },
+            async deleteRecords(ids) {
+              const { error } = await admin.from(table).delete().in('id', ids);
+              if (error) throw error;
+            }
+          },
+          mediaConfig
+        );
+      }
+    } catch (err) {
+      console.error('delete-account file cleanup error:', err);
+      return Response.json(
+        { error: 'Your files could not be removed, so your account was not deleted. Please try again.' },
+        { status: 503, headers: CORS_HEADERS }
+      );
+    }
+
     const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
     if (deleteErr) {
       return Response.json({ error: deleteErr.message }, { status: 500, headers: CORS_HEADERS });

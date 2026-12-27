@@ -929,7 +929,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       await executeSupabaseSignOut(supabase.auth, 'local');
     } catch (err) {
       setSuppressNextRedirect(false);
-      return { ok: false, error: err instanceof Error ? err.message : 'Unable to delete account' };
+      console.error('Account deletion failed:', err);
+      return {
+        ok: false,
+        error: 'We could not confirm that your account was deleted. Please try again.'
+      };
     }
 
     coordinator.markAccountDeleted();

@@ -76,6 +76,8 @@ supabase functions deploy paystack-webhook
 
 Configure `R2_MEDIA_SIGNING_SECRET`, `PAYSTACK_SECRET_KEY`, and `GEMINI_API_KEY` as secrets in Supabase and Cloudflare before production launch.
 
+The `delete-account` Edge Function also needs `ACADHUB_MEDIA_BASE_URL` set to the web origin of the same environment (for example `https://staging.acadhub.study` on staging), and `R2_MEDIA_SIGNING_SECRET` must match that environment's Worker. Without them, accounts with pod files are kept and the student is asked to retry, so files are never orphaned.
+
 ## Deployment (Cloudflare Workers + R2)
 
 This project deploys as a **Cloudflare Worker with Static Assets** (not legacy Cloudflare Pages) with a native R2 binding (`MEDIA_BUCKET`) for private watermarked past papers and compressed pod voice notes:
