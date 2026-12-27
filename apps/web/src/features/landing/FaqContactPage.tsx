@@ -89,7 +89,6 @@ export function FaqContactPage() {
     <>
       <PageIntro
         title="Got questions? Ask away."
-        buddies={[['clock', 'happy'], ['mug', 'happy'], ['paper', 'worried']]}
       />
       <section className="slab slab-lift bg-body">
       <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">

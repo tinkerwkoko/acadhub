@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Buddy, type BuddyKind, type BuddyMood } from './Buddy';
+import { BookOpen, Cookie, Moon, Timer, User } from 'lucide-react';
 
-const SEATS: { kind: BuddyKind; mood: BuddyMood; role: string }[] = [
-  { kind: 'bag', mood: 'happy', role: 'You' },
-  { kind: 'mug', mood: 'sleepy', role: 'The night reader' },
-  { kind: 'clock', mood: 'shock', role: 'The timekeeper' },
-  { kind: 'book', mood: 'smug', role: 'The one who read ahead' },
-  { kind: 'jollof', mood: 'happy', role: 'The snack plug' }
+const SEATS = [
+  { icon: User, color: 'bg-wine text-white', role: 'You' },
+  { icon: Moon, color: 'bg-oxblood text-white', role: 'The night reader' },
+  { icon: Timer, color: 'bg-wineMuted text-oxblood', role: 'The timekeeper' },
+  { icon: BookOpen, color: 'bg-oatDeep text-oxblood', role: 'The one who read ahead' },
+  { icon: Cookie, color: 'bg-wineSoft text-wine', role: 'The snack plug' }
 ];
 
 /** Fill the five seats of a Course Pod. The fifth closes it, as in the app. */
@@ -19,9 +19,13 @@ export function PodTable() {
       <ul className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 xl:grid-cols-5 gap-x-3 gap-y-5">
         {SEATS.map((seat, i) => (
           <li key={seat.role} className="flex flex-col items-center text-center">
-            <span className="grid aspect-square w-full max-w-36 place-items-center rounded-full bg-wine/8">
-              {i < filled ? <Buddy kind={seat.kind} mood={full ? 'happy' : seat.mood} className={`w-[84%] aspect-square ${full ? 'hop' : 'pop-in'}`} /> : null}
-            </span>
+            {i < filled ? (
+              <span className={`pop-in grid aspect-square w-full max-w-28 place-items-center rounded-full ${seat.color}`}>
+                <seat.icon aria-hidden="true" className="size-2/5" strokeWidth={1.75} />
+              </span>
+            ) : (
+              <span className="aspect-square w-full max-w-28 rounded-full border-2 border-dashed border-wineMuted" />
+            )}
             <span className={`mt-2 min-h-10 text-sm font-bold ${i < filled ? '' : 'opacity-75'}`}>{i < filled ? seat.role : 'Empty seat'}</span>
           </li>
         ))}

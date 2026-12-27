@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import { ScrollReveal } from '../../components/ScrollReveal';
-import { Buddy } from './components/Buddy';
 import { PageIntro } from './components/PageIntro';
 
 const STEPS = [
@@ -23,13 +22,19 @@ export function HowItWorksPage() {
       <PageIntro
         title="From week one to exam week in four steps."
         lead="Everything adapts to your institution, programme, level and courses, so you spend less time chasing files and more time studying with people who match your grit."
-        buddies={[['clock', 'happy'], ['puff', 'happy'], ['mug', 'sleepy']]}
       />
       <section className="slab slab-lift bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-start">
-          <div className="lg:col-span-5 lg:sticky lg:top-28">
+          <div className="lg:col-span-5 lg:sticky lg:top-28 bg-body">
             <h2 className="t-title">The short version</h2>
-            <Buddy kind="calc" mood="smug" className="wobble mt-8 w-40 lg:w-64 aspect-square" />
+            <img
+              src="/illustrations/quizzes.webp"
+              width={640}
+              height={603}
+              loading="lazy"
+              alt="A student ticking answers on a practice paper"
+              className="illus-blend mt-8 h-auto w-full max-w-[380px]"
+            />
           </div>
           <ScrollReveal as="ol" effect="stagger" className="lg:col-span-6 lg:col-start-7">
             {STEPS.map((step, i) => (

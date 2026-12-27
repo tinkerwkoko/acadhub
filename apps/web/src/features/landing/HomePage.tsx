@@ -4,40 +4,16 @@ import { ArrowRight, Check } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
 import { trackVisitorEvent } from '../../lib/analyticsClient';
 import { INITIAL_COURSES } from '../../lib/seedData';
-import { BuddyPile } from './components/BuddyPile';
-import { CourseCards, TrackToggle } from './components/CourseCards';
+import { TrackToggle } from './components/CourseCards';
 import { CourseFinder } from './components/CourseFinder';
+import { CoursePicker } from './components/CoursePicker';
 import { FlipStopwatch } from './components/FlipStopwatch';
+import { MaterialsShelf } from './components/MaterialsShelf';
+import { PaperFan } from './components/Papers';
 import { PodTable } from './components/PodTable';
 import { SampleQuestion } from './components/SampleQuestion';
+import { SemesterSlider } from './components/SemesterSlider';
 import { StudentWall } from './components/StudentWall';
-
-const STEPS = [
-  {
-    title: 'Pick your courses',
-    body: 'Choose your level and track. Your shelf and matching pool are ready in under two minutes.',
-    to: '/courses',
-    cta: 'Explore courses'
-  },
-  {
-    title: 'Save your materials',
-    body: 'Handouts, topic checklists and past questions sit under their course code, offline for 60 days.',
-    to: '/how-it-works',
-    cta: 'See how it works'
-  },
-  {
-    title: 'Find your people',
-    body: 'Match 1-to-1 with a reliable coursemate, or join a Course Pod of up to five.',
-    to: '/pods-matching',
-    cta: 'How matching works'
-  },
-  {
-    title: 'Walk in prepared',
-    body: 'Test yourself in Study Mode or Humane Exam Mode, and watch your consistency grow.',
-    to: '/auth/signup',
-    cta: 'Start free'
-  }
-];
 
 const PLANS = [
   {
@@ -81,63 +57,58 @@ export function HomePage() {
 
   return (
     <>
-      <section className="home-hero relative overflow-hidden bg-oat">
-        <div className="home-hero-copy page pt-10 sm:pt-14 lg:pt-16 pb-[250px] sm:pb-[210px] lg:pb-[236px] text-center">
+      <section className="relative isolate overflow-hidden bg-oat">
+        <div className="page pt-10 sm:pt-14 lg:pt-16 pb-8 lg:pb-10 text-center">
           <h1 className="t-mega rise-in">
             Your whole semester, <br className="hidden sm:block" />
             <span className="text-wine">minus the wahala.</span>
           </h1>
-          <p className="mx-auto home-hero-lead mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
+          <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
             Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
           </p>
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
             <CourseFinder />
           </div>
         </div>
-        {/* Ends where the next section begins to overlap, so the pile lands on its edge. */}
-        <div className="absolute inset-x-0 top-0 bottom-12 pointer-events-none [&>button]:pointer-events-auto">
-          <BuddyPile />
-        </div>
+        <PaperFan />
       </section>
 
-      <section className="slab slab-lift bg-white" aria-labelledby="steps-heading">
-        <div className="page">
-          <h2 id="steps-heading" className="t-title max-w-[24ch]">
-            From week one to exam week
-          </h2>
-          <ScrollReveal className="mt-10 lg:mt-14">
-            <div aria-hidden="true" className="hidden lg:block h-0.5 rounded-full bg-wineMuted draw-line" />
-            <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8">
-              {STEPS.map((step, i) => (
-                <li key={step.title} className="relative flex flex-col border-t-2 border-wineMuted lg:border-t-0 pt-6 pb-8 lg:pb-0">
-                  <span
-                    aria-hidden="true"
-                    className={`seat absolute -top-[9px] left-0 size-4 rounded-full border-[3px] border-wine ${i === STEPS.length - 1 ? 'bg-wine' : 'bg-white'}`}
-                    style={{ animationDelay: `${i * 240}ms` }}
-                  />
-                  <h3 className="t-subheading">{step.title}</h3>
-                  <p className="t-body mt-2 flex-1">{step.body}</p>
-                  <Link to={step.to} className="link-arrow mt-2 self-start">
-                    {step.cta}
-                    <ArrowRight size={18} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </ScrollReveal>
-        </div>
+      <section className="slab-lift bg-white" aria-labelledby="semester-heading">
+        <SemesterSlider />
       </section>
 
       <section className="slab bg-body">
+        <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
+          <ScrollReveal className="lg:col-span-5">
+            <h2 className="t-title">Past questions and course materials, from day one</h2>
+            <p className="mt-4 max-w-[44ch] text-lg">
+              Add your courses in week one and each gets its own shelf. Past questions, lecture notes and handouts appear there as
+              soon as we have checked and published them, all semester long.
+            </p>
+            <p className="mt-4 max-w-[44ch] text-lg">No scrolling through group chats. No PDF for the wrong course.</p>
+            <Link to="/auth/signup" className="btn btn-primary mt-8">
+              Set up my courses
+            </Link>
+          </ScrollReveal>
+          <ScrollReveal delayMs={120} className="lg:col-span-6 lg:col-start-7">
+            <MaterialsShelf />
+          </ScrollReveal>
+        </div>
+      </section>
+
+      <section className="slab bg-white">
         <div className="page">
           <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-10">
-            <h2 className="t-title max-w-[18ch]">Start from your exact course</h2>
+            <div>
+              <h2 className="t-title max-w-[18ch]">Start from your exact course</h2>
+              <p className="mt-3 text-lg text-slateWarm">Pick one to see what is inside.</p>
+            </div>
             <TrackToggle value={track} onChange={setTrack} />
           </ScrollReveal>
           <ScrollReveal>
-            <CourseCards courses={INITIAL_COURSES.filter((c) => c.programme === track)} perPage={3} />
+            <CoursePicker key={track} courses={INITIAL_COURSES.filter((c) => c.programme === track)} />
           </ScrollReveal>
-          <p className="mt-4 text-center">
+          <p className="mt-6">
             <Link to="/courses" className="link-arrow">
               See every course <ArrowRight size={18} aria-hidden="true" />
             </Link>
@@ -183,7 +154,7 @@ export function HomePage() {
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Your hours count. Nobody ranks them.</h2>
             <p className="mt-4 max-w-[44ch] text-lg">
-              Wake the clock and start reading. Your Study Tier follows your consistency over four weeks, never your grades, and it
+              Start the clock and read. Your Study Tier follows your consistency over four weeks, never your grades, and it
               stays off any public leaderboard.
             </p>
           </ScrollReveal>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { Buddy } from './Buddy';
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -31,12 +30,6 @@ export function FlipStopwatch() {
 
   return (
     <div className="relative">
-      <Buddy
-        key={String(running)}
-        kind="clock"
-        mood={running ? 'happy' : 'sleepy'}
-        className={`mx-auto -mb-3 w-28 lg:w-36 aspect-square ${running ? 'hop' : 'wobble'}`}
-      />
       <div role="timer" aria-label={parts.map((p) => `${Number(p.value)} ${p.label}`).join(', ')} className="grid grid-cols-3 gap-2 sm:gap-4">
         {parts.map((part) => (
           <div key={part.label} aria-hidden="true">

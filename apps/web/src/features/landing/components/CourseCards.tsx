@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { CourseItem } from '../../../lib/seedData';
-import { pageWindow } from './pagination';
+import { Pager } from './Pager';
 
 /** Course cards, one page at a time, so the list stays tidy however many courses there are. */
 export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPage: number }) {
@@ -58,34 +58,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
           ? <li aria-hidden="true" className="hidden lg:block min-h-[290px]" />
           : null}
       </ul>
-      {pages > 1 ? (
-        <nav aria-label="Course pages" className="mt-8 flex flex-wrap items-center justify-center gap-2">
-          <button type="button" aria-label="Previous page" disabled={current === 1} onClick={() => go(current - 1)} className="pager">
-            <ArrowLeft size={18} aria-hidden="true" />
-          </button>
-          {pageWindow(current, pages).map((p, i) =>
-            p === 'gap' ? (
-              <span key={`gap-${i}`} aria-hidden="true" className="px-1 text-slateWarm">
-                …
-              </span>
-            ) : (
-              <button
-                key={p}
-                type="button"
-                aria-label={`Page ${p}`}
-                aria-current={p === current ? 'page' : undefined}
-                onClick={() => go(p)}
-                className="pager"
-              >
-                {p}
-              </button>
-            )
-          )}
-          <button type="button" aria-label="Next page" disabled={current === pages} onClick={() => go(current + 1)} className="pager">
-            <ArrowRight size={18} aria-hidden="true" />
-          </button>
-        </nav>
-      ) : null}
+      <Pager current={current} pages={pages} onGo={go} />
       <p role="status" className="mt-3 text-center text-sm text-slateWarm">
         {courses.length === 0 ? '' : `Showing ${start + 1} to ${start + shown.length} of ${courses.length} courses`}
       </p>

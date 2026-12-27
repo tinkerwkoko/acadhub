@@ -31,7 +31,7 @@ export function PublicPodsPage() {
       <PageIntro
         title="Study with people who actually show up."
         lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
-        buddies={[['mug', 'happy'], ['jollof', 'happy'], ['puff', 'smug']]}
+        image={{ src: '/illustrations/partners.webp', width: 769, height: 678, alt: 'Two students working through a notebook together' }}
       >
         <div className="flex flex-wrap gap-3">
           <Link to="/app/pods-partners" className="btn btn-primary">

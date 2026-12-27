@@ -75,11 +75,12 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 
 - **Colour:** ivory, white and oat carry every page. `wine` is for buttons, links, the logo and small highlights, never a full-width background. `oatDeep` is the footer. Do not add another hue. The green `emerald` steps are for a right answer only.
 - **Header:** a solid ivory bar with a hairline under it, the same on every page.
-- **Section height:** sections are as tall as their content. Nothing fills or pins the window.
-- **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top the characters stand on.
-- **Characters:** `Buddy` draws nine study characters in brand colours with five moods. The face is small and close-set and always sits on a light area. They react to what the visitor does; use them to show a feeling, not to fill a gap.
-- **Play:** `BuddyPile` appears on the home page only, drops in once per visit, and is hidden from screen readers. A sideways drag grabs a character; an up or down swipe scrolls the page. On other pages the characters stand still.
-- **Courses:** `CourseCards` shows one page at a time and shortens the page list as the catalogue grows.
+- **Section height:** sections are as tall as their content. Only the steps section holds still while scrolling; pin at most one section per page.
+- **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
+- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
+- **Steps section:** `SemesterSlider` moves one step per scroll: Week 1, Week 4, Week 8, Exam week. Touch, keyboard and the week buttons follow the scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
+- **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
+- **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
 ## Checks before merging UI work

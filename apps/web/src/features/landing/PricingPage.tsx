@@ -17,7 +17,6 @@ export function PricingPage() {
       <PageIntro
         title="Free core tools forever. ₦500 a month if you want more."
         lead="Everything is free during our opening pilot. After it, choose optional auto-renew or pay one month at a time through Paystack."
-        buddies={[['puff', 'smug'], ['calc', 'happy'], ['eraser', 'happy']]}
       >
         <Link to="/auth/signup" className="btn btn-primary">
           Get started free

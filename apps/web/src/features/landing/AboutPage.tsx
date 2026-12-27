@@ -14,7 +14,7 @@ export function AboutPage() {
       <PageIntro
         title="Built around how university semesters actually unfold."
         lead="AcadHub started from a simple truth: motivated students lose momentum chasing scattered PDFs across group chats, guessing which past questions match their syllabus, and studying alone on unreliable networks."
-        buddies={[['paper', 'worried'], ['book', 'smug'], ['eraser', 'happy']]}
+        image={{ src: '/illustrations/hero-study.webp', width: 660, height: 592, alt: 'A student working at a desk with a laptop and a stack of course books' }}
       />
       <section className="slab slab-lift bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">

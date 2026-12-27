@@ -27,7 +27,6 @@ export function PublicCoursesPage() {
       <PageIntro
         title="Every course, by level and track."
         lead="Pick a course, then log in to open its topic checklist, past papers and practice quizzes."
-        buddies={[['eraser', 'happy'], ['book', 'smug'], ['clock', 'shock']]}
       />
       <section className="slab slab-lift bg-body">
         <div className="page">

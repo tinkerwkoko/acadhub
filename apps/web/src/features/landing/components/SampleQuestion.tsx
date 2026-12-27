@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
-import { Buddy } from './Buddy';
 
 const QUESTIONS = [
   {
@@ -46,7 +45,6 @@ export function SampleQuestion() {
   if (!question) {
     return (
       <div className="pop-in rounded-[32px] bg-white p-8 text-center shadow-[var(--shadow-card)]">
-        <Buddy kind="book" mood={score > 1 ? 'smug' : 'happy'} className="wobble mx-auto w-36 aspect-square" />
         <h3 className="t-heading mt-4">
           {score} out of {QUESTIONS.length}
         </h3>
@@ -71,12 +69,6 @@ export function SampleQuestion() {
   const correct = picked === question.answer;
   return (
     <div className="relative rounded-[32px] bg-white p-6 sm:p-8 shadow-[var(--shadow-card)]">
-      <Buddy
-        key={picked ?? 'waiting'}
-        kind="calc"
-        mood={picked === null ? 'smug' : correct ? 'happy' : 'shock'}
-        className={`absolute -top-14 right-6 w-24 aspect-square ${picked === null ? '' : correct ? 'hop' : 'shiver'}`}
-      />
       {correct ? (
         <span key={at} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/3">
           {Array.from({ length: 22 }, (_, i) => (
@@ -98,7 +90,7 @@ export function SampleQuestion() {
       <p className="text-sm font-bold text-wine">
         Question {at + 1} of {QUESTIONS.length}
       </p>
-      <h3 className="mt-2 pr-16 sm:pr-24 text-xl leading-7 font-bold" id="sample-question">
+      <h3 className="mt-2 text-xl leading-7 font-bold" id="sample-question">
         {question.ask}
       </h3>
       <div role="group" aria-labelledby="sample-question" className="mt-6 grid gap-2">

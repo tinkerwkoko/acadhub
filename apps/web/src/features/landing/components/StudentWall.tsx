@@ -1,7 +1,6 @@
 import { Link } from 'react-router';
 import { ScrollReveal } from '../../../components/ScrollReveal';
 import { TESTIMONIALS } from '../testimonials';
-import { Buddy } from './Buddy';
 
 const NOTES = [
   { start: 'The course that nearly finished me was', color: 'bg-body', turn: '-rotate-3' },
@@ -49,12 +48,11 @@ export function StudentWall() {
           );
         })}
       </ScrollReveal>
-      <div className="mt-12 flex items-center justify-center gap-4">
-        <Buddy kind="paper" mood="happy" className="wobble w-20 aspect-square" />
+      <p className="mt-12 text-center">
         <Link to="/faq#message" className="btn btn-primary">
           Write us a note
         </Link>
-      </div>
+      </p>
     </div>
   );
 }
