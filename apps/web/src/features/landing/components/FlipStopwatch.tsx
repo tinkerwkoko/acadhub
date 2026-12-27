@@ -5,7 +5,7 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/** A real stopwatch in the browser. It never saves, and says so beside it. */
+/** A real stopwatch in the browser. Nothing is saved. */
 export function FlipStopwatch() {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [running, setRunning] = useState(false);
@@ -64,7 +64,6 @@ export function FlipStopwatch() {
             Reset
           </button>
         ) : null}
-        <p className="text-sm text-slateWarm">This one is just for trying. Sign in to save your sessions.</p>
       </div>
     </div>
   );

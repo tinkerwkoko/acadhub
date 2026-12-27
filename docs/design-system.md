@@ -29,13 +29,13 @@ One scale, in px: **2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96**.
 
 ## Type
 
-Fraunces for headings, Plus Jakarta Sans for everything else. Website headlines use "Fraunces Soft", one heavy rounded cut of the same face. Both are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ.
+The **website** uses Anybody for headings and Reddit Sans for everything else, set by the `.site` wrapper. The **app** uses Fraunces and Plus Jakarta Sans. All four are self-hosted, work offline, and include ₦ and the Yoruba letters ẹ, ọ and ṣ. Avoid soft, heavy serifs on the website: next to the cream background they look like a template.
 
 | Class | Size | Use |
 | --- | --- | --- |
-| `t-mega` | 46 to 96 | Home page headline and prices |
-| `t-title` | 36 to 64 | Page title, website section heading |
-| `t-heading` | 28 to 40 | Smaller section heading |
+| `t-mega` | 42 to 92 | Home page headline and prices |
+| `t-title` | 32 to 56 | Page title, website section heading |
+| `t-heading` | 26 to 36 on the website, 28 to 40 in the app | Smaller section heading |
 | `t-subheading` | 22 | Item heading |
 | `t-lead` | 18 | Opening paragraph |
 | `t-body` | 16 | Public page copy |
@@ -81,6 +81,8 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Steps section:** `SemesterSlider` is a card carousel that moves one card per scroll: Week 1, Week 4, Week 8, Exam week. Arrows, sideways swipes and tapping a side card move the same scroll position. Reduced motion keeps ordinary scrolling, and windows under 600px or over 1800px tall skip the pinning.
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
+- **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
+- **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 
 ## Checks before merging UI work

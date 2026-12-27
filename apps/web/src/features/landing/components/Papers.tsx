@@ -101,20 +101,22 @@ export function Paper({ kind, className = '' }: { kind: PaperKind; className?: s
   );
 }
 
-const FAN: { kind: PaperKind; place: string }[] = [
-  { kind: 'courses', place: '-rotate-6 translate-y-8 hidden md:block' },
-  { kind: 'past', place: '-rotate-3 translate-y-3' },
-  { kind: 'checklist', place: 'rotate-1 z-10' },
-  { kind: 'quiz', place: 'rotate-3 translate-y-4 hidden sm:block' },
-  { kind: 'pod', place: 'rotate-6 translate-y-9 hidden md:block' }
+const FAN: { kind: PaperKind; place: string; tilt: string }[] = [
+  { kind: 'courses', place: 'hidden md:block', tilt: '-rotate-6 translate-y-10' },
+  { kind: 'past', place: 'relative', tilt: '-rotate-3 translate-y-4' },
+  { kind: 'checklist', place: 'relative z-10', tilt: 'rotate-1' },
+  { kind: 'quiz', place: 'relative hidden sm:block', tilt: 'rotate-3 translate-y-5' },
+  { kind: 'pod', place: 'hidden md:block', tilt: 'rotate-6 translate-y-11' }
 ];
 
-/** Papers tucked behind the edge of the next section. */
+/** Papers tucked behind the edge of the next section. They slide up in turn, middle one first. */
 export function PaperFan() {
   return (
-    <div aria-hidden="true" className="flex h-[190px] lg:h-[220px] items-start justify-center text-[13px] lg:text-[15px]">
-      {FAN.map((p) => (
-        <Paper key={p.kind} kind={p.kind} className={`paper-lift -mx-1.5 min-h-[21em] ${p.place}`} />
+    <div aria-hidden="true" className="flex h-[210px] lg:h-[250px] items-start justify-center text-[14px] lg:text-[17px]">
+      {FAN.map((p, i) => (
+        <span key={p.kind} className={`deal ${p.place}`} style={{ animationDelay: `${250 + Math.abs(i - 2) * 110}ms` }}>
+          <Paper kind={p.kind} className={`paper-lift -mx-1.5 min-h-[21em] ${p.tilt}`} />
+        </span>
       ))}
     </div>
   );

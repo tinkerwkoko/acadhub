@@ -59,9 +59,16 @@ export function HomePage() {
     <>
       <section className="relative isolate overflow-hidden bg-oat">
         <div className="page pt-10 sm:pt-14 lg:pt-16 pb-8 lg:pb-10 text-center">
-          <h1 className="t-mega rise-in">
+          <h1 className="t-mega text-oxblood rise-in">
             Your whole semester, <br className="hidden sm:block" />
-            <span className="text-wine">minus the wahala.</span>
+            minus the{' '}
+            <span className="relative inline-block">
+              wahala
+              <svg aria-hidden="true" viewBox="0 0 300 40" preserveAspectRatio="none" className="strike absolute -inset-x-[4%] top-[44%] h-[0.3em] w-[108%] overflow-visible text-wineMuted">
+                <path d="M4 25 C60 12 120 30 176 17 S262 12 296 20" fill="none" stroke="currentColor" strokeWidth="0.09em" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              </svg>
+            </span>
+            .
           </h1>
           <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
             Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
@@ -133,10 +140,7 @@ export function HomePage() {
 
       <section className="slab bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
-          <ScrollReveal className="lg:col-span-7 order-2 lg:order-1">
-            <PodTable />
-          </ScrollReveal>
-          <ScrollReveal className="lg:col-span-4 lg:col-start-9 order-1 lg:order-2">
+          <ScrollReveal className="lg:col-span-4">
             <h2 className="t-title">Five seats. Everyone reads.</h2>
             <p className="mt-4 text-lg">
               A Course Pod stops at five, so nobody hides at the back. Send a voice note when someone is stuck, or pair 1-to-1 with
@@ -145,6 +149,9 @@ export function HomePage() {
             <Link to="/pods-matching" className="link-arrow mt-4">
               See pods and matching <ArrowRight size={18} aria-hidden="true" />
             </Link>
+          </ScrollReveal>
+          <ScrollReveal delayMs={120} className="lg:col-span-8">
+            <PodTable />
           </ScrollReveal>
         </div>
       </section>

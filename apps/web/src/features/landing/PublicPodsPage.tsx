@@ -63,7 +63,7 @@ export function PublicPodsPage() {
       <section className="slab bg-oat">
         <ScrollReveal className="page grid lg:grid-cols-12 gap-x-8 gap-y-8 items-center">
           <h2 className="t-title lg:col-span-4">Try filling a pod</h2>
-          <div className="lg:col-span-7 lg:col-start-6">
+          <div className="lg:col-span-8">
             <PodTable />
           </div>
         </ScrollReveal>
