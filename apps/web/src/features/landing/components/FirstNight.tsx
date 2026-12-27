@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, Check, FileText, NotebookText } from 'lucide-react';
+import { Check, FileText, NotebookText } from 'lucide-react';
+import { ScrollReveal } from '../../../components/ScrollReveal';
+import { LifeHappens } from './LifeHappens';
+import { TierSlider } from './TierSlider';
 
 const COURSES = [
   {
@@ -31,24 +34,47 @@ const COURSES = [
   }
 ];
 
-const STEPS = [
-  { name: 'Pick', title: 'Pick your courses', copy: 'Choose your level and track, then add the courses you are offering. Go on, tap one.' },
-  { name: 'Open', title: 'Open the materials', copy: 'Past questions and notes sit under their course code. Save one and it opens without data for 60 days.' },
-  { name: 'Practise', title: 'Test yourself', copy: 'Take a quiz on the topic. The answers and the reasons unlock when you submit.' },
-  { name: 'Meet', title: 'Find your people', copy: 'Join a pod for the same course, or pair up with one coursemate. Take the empty seat.' }
-];
-
 const SEATS = [0, 1, 2, 3, 4];
 
-/** The four steps as something to do. The course picked first is the one used in the other three. An example, and nothing is stored. */
+/** One stop on the line: the time, what happens, and something to try. */
+function Stop({ time, title, copy, children }: { time: string; title: string; copy: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <li className="night-stop">
+      <span aria-hidden="true" className="night-dot" />
+      <ScrollReveal className="night-row">
+        <div>
+          <p className="night-time">{time}</p>
+          <h2 className="t-title">{title}</h2>
+          <div className="mt-3 max-w-[42ch] space-y-3 text-lg leading-relaxed text-slateWarm">{copy}</div>
+        </div>
+        <div>{children}</div>
+      </ScrollReveal>
+    </li>
+  );
+}
+
+function Example({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-[28px] bg-oat p-5 sm:p-6">
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h3 className="t-subheading">{title}</h3>
+        <p className="text-sm text-slateWarm">Example</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A first night on AcadHub as a line down the page, with something to try at every stop.
+ * The course picked first is the one used after it. An example, and nothing is stored.
+ */
 export function FirstNight() {
-  const [at, setAt] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [choice, setChoice] = useState<number | null>(null);
   const [seated, setSeated] = useState(false);
   const course = COURSES[pick ?? 0]!;
-  const step = STEPS[at]!;
 
   const choose = (i: number) => {
     setPick(i);
@@ -56,16 +82,12 @@ export function FirstNight() {
     setChoice(null);
     setSeated(false);
   };
-  const restart = () => {
-    setAt(0);
-    setPick(null);
-    setSaved([]);
-    setChoice(null);
-    setSeated(false);
-  };
 
-  const screens = [
-    <ul key="pick" className="space-y-2.5">
+  return (
+    <ol className="night">
+      <Stop time="9:00 pm" title="Pick your courses" copy={<p>Choose your level and track, then add what you are offering. Go on, tap one.</p>}>
+        <Example title="Your courses">
+          <ul className="space-y-2.5">
       {COURSES.map((c, i) => (
         <li key={c.code}>
           <button type="button" aria-pressed={pick === i} onClick={() => choose(i)} className="try-row">
@@ -77,8 +99,16 @@ export function FirstNight() {
           </button>
         </li>
       ))}
-    </ul>,
-    <ul key="open" className="space-y-2.5">
+    </ul>
+        </Example>
+      </Stop>
+      <Stop
+        time="9:05 pm"
+        title="Open the materials"
+        copy={<p>Past questions and notes sit under their course code. Save one and it opens without data for 60 days.</p>}
+      >
+        <Example title={course.code}>
+          <ul className="space-y-2.5">
       {course.files.map((file, i) => {
         const on = saved.includes(i);
         const Icon = i === 0 ? FileText : NotebookText;
@@ -101,8 +131,12 @@ export function FirstNight() {
           </li>
         );
       })}
-    </ul>,
-    <div key="quiz">
+    </ul>
+        </Example>
+      </Stop>
+      <Stop time="9:40 pm" title="Test yourself" copy={<p>Take a quiz on the topic. The answers and the reasons unlock when you submit.</p>}>
+        <Example title={`${course.code} quiz`}>
+          <div>
       <p className="text-lg font-semibold leading-snug">{course.ask}</p>
       <ul className="mt-4 space-y-2">
         {course.options.map((option, i) => (
@@ -121,15 +155,32 @@ export function FirstNight() {
         ))}
       </ul>
       <p role="status" className="mt-4 min-h-[52px] text-base">
-        {choice === null ? null : (
+        {choice === null ? (
+          <span className="text-slateWarm">Pick one. Nobody is watching.</span>
+        ) : (
           <>
             <strong className="font-semibold">{choice === course.right ? 'Correct. ' : 'Not this time. '}</strong>
             {course.why}
           </>
         )}
       </p>
-    </div>,
-    <div key="meet" className="text-center">
+    </div>
+        </Example>
+      </Stop>
+      <Stop
+        time="10:10 pm"
+        title="Life happens"
+        copy={<p>Quizzes save as you go. Leave in the middle, come back later, and finish what you started.</p>}
+      >
+        <LifeHappens code={course.code} />
+      </Stop>
+      <Stop
+        time="10:30 pm"
+        title="Find your people"
+        copy={<p>Join a pod for the same course, or pair up with one coursemate. Take the empty seat.</p>}
+      >
+        <Example title={`${course.code} pod`}>
+          <div className="text-center">
       <div className="flex justify-center gap-2 sm:gap-3">
         {SEATS.map((i) =>
           i < 4 ? (
@@ -155,42 +206,20 @@ export function FirstNight() {
       </p>
       <p className="mt-1 text-slateWarm">{seated ? 'Type it, or send a voice note.' : 'Pods stop at five, so everyone gets heard.'}</p>
     </div>
-  ];
-
-  return (
-    <div>
-      <ol className="path" style={{ '--at': at } as React.CSSProperties}>
-        {STEPS.map((s, i) => (
-          <li key={s.name}>
-            <button type="button" aria-current={i === at ? 'step' : undefined} data-done={i < at} onClick={() => setAt(i)} className="path-stop">
-              <span className="path-dot">{i < at ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : i + 1}</span>
-              <span className="path-name">{s.name}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      <div className="mt-10 grid items-center gap-x-12 gap-y-7 lg:mt-14 lg:grid-cols-12">
-        <div key={at} className="step-enter lg:col-span-5 lg:self-end">
-          <h2 className="t-title">{step.title}</h2>
-          <p className="t-lead mt-4 max-w-[40ch]">{step.copy}</p>
-        </div>
-        <div className="rounded-[28px] bg-oat p-5 sm:p-8 lg:col-span-6 lg:col-start-7 lg:row-span-2 lg:row-start-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="t-subheading">{at === 0 ? 'Your courses' : course.code}</h3>
-            <p className="text-sm text-slateWarm">Example</p>
-          </div>
-          <div key={at} className="step-enter mt-5 grid min-h-[300px] content-center">
-            {screens[at]}
-          </div>
-        </div>
-        <div className="lg:col-span-5 lg:self-start">
-          <button type="button" onClick={() => (at === 3 ? restart() : setAt(at + 1))} className={`btn ${at === 3 ? 'btn-quiet' : 'btn-primary'}`}>
-            {at === 3 ? 'Start again' : 'Next step'}
-            {at === 3 ? null : <ArrowRight size={18} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-    </div>
+        </Example>
+      </Stop>
+      <Stop
+        time="Four weeks later"
+        title="Showing up is the whole score"
+        copy={
+          <>
+            <p>Put the timer on and read. Twenty minutes, and that day is in the bag. Eight days makes you Silver, twelve makes you Gold.</p>
+            <p>Just joined? Take two weeks to settle in first. And relax, your CGPA is not invited.</p>
+          </>
+        }
+      >
+        <TierSlider />
+      </Stop>
+    </ol>
   );
 }

@@ -1,58 +1,29 @@
 import { Link } from 'react-router';
-import { ScrollReveal } from '../../components/ScrollReveal';
 import { FirstNight } from './components/FirstNight';
-import { LifeHappens } from './components/LifeHappens';
-import { TierSlider } from './components/TierSlider';
 
+/** One evening from sign-up to a full pod, told as a line down the page. */
 export function HowItWorksPage() {
   return (
     <>
       <section className="bg-oat">
-        <div className="page pb-28 pt-14 text-center lg:pb-36 lg:pt-24">
-          <h1 className="mx-auto max-w-[16ch] t-page text-oxblood rise-in">Sign up tonight. <br />
-            Start reading tonight.</h1>
-          <p className="mx-auto mt-5 max-w-[46ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
-            Four steps take you from a blank screen to your courses, your materials and your people. Try them here first.
-          </p>
-          <div className="mt-8 rise-in" style={{ animationDelay: '160ms' }}>
-            <Link to="/auth/signup" className="btn btn-primary">
+        <div className="page grid items-end gap-x-12 gap-y-6 py-10 lg:grid-cols-12 lg:py-14">
+          <h1 className="t-page text-oxblood rise-in lg:col-span-7">
+            Sign up tonight. <br />
+            Start reading tonight.
+          </h1>
+          <div className="rise-in lg:col-span-5" style={{ animationDelay: '80ms' }}>
+            <p className="t-lead max-w-[40ch]">This is how your first night could go. Try each part as you scroll.</p>
+            <Link to="/auth/signup" className="btn btn-primary mt-5">
               Get started free
             </Link>
           </div>
         </div>
       </section>
 
-      <section className="slab slab-tall slab-lift bg-body" aria-label="The four steps">
-        <ScrollReveal className="page reveal-parts">
+      <section className="bg-body" aria-label="Your first night">
+        <div className="page py-10 lg:py-16">
           <FirstNight />
-        </ScrollReveal>
-      </section>
-
-      <section className="slab slab-tall bg-white">
-        <ScrollReveal className="page reveal-parts">
-          <LifeHappens>
-            <h2 className="t-title">Life happens. Your answers stay.</h2>
-            <p className="t-lead mt-4 max-w-[42ch]">
-              Quizzes save as you go. Leave in the middle, come back later, and finish what you started.
-            </p>
-          </LifeHappens>
-        </ScrollReveal>
-      </section>
-
-      <section className="slab slab-tall bg-oat">
-        <ScrollReveal className="page reveal-parts grid items-center gap-x-12 gap-y-10 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <TierSlider />
-          </div>
-          <div className="order-first lg:order-none lg:col-span-5 lg:col-start-8">
-            <h2 className="t-title">Showing up is the whole score</h2>
-            <p className="t-lead mt-4">
-              Put the timer on and read. Twenty minutes, and that day is in the bag. Eight days in four weeks makes you Silver, twelve
-              makes you Gold.
-            </p>
-            <p className="t-lead mt-4">Just joined? Take two weeks to settle in first. And relax, your CGPA is not invited.</p>
-          </div>
-        </ScrollReveal>
+        </div>
       </section>
     </>
   );

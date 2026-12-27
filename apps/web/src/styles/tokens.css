@@ -563,13 +563,12 @@ button:not(:disabled):active,
 .folder-sheet { position: absolute; z-index: 0; top: 14px; width: 48%; height: 90px; padding: 14px; border-radius: 12px; background: #fff; box-shadow: var(--shadow-card); transition: translate 420ms var(--ease-spring); }
 .folder-tab { position: relative; z-index: 1; align-self: flex-start; min-width: 38%; padding: 10px 22px 6px; border-radius: 18px 18px 0 0; background: var(--fold); font-size: 1rem; font-weight: 600; }
 .folder-body { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 188px; padding: 18px 22px 20px; border-radius: 0 24px 24px 24px; background: var(--fold); }
+@media (max-width: 639px) { .folder-body { min-height: 136px; gap: 20px; } }
 .folder:hover { translate: 0 -4px; }
 .folder:hover .folder-sheet { translate: 0 -20px; }
 .folder:hover .folder-sheet:first-child { translate: 0 -30px; }
 
 /* The request slip beside "Not seeing yours?". */
-.slip { position: relative; padding: 28px; border-radius: 24px; background: var(--color-oat); box-shadow: var(--shadow-card); rotate: 2deg; }
-.slip-line { display: flex; align-items: baseline; gap: 12px; padding-block: 14px; border-bottom: 2px dotted var(--color-stoneWarm); }
 
 /* Pods page: two halves of one card. Shared answers close the gap until they join. */
 .pick { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--color-oat); font-size: 0.9375rem; font-weight: 600; cursor: pointer; transition: background-color 200ms var(--ease-standard), color 200ms var(--ease-standard); }
@@ -595,17 +594,6 @@ button:not(:disabled):active,
 @media (prefers-reduced-motion: reduce) { .match-half, .match-seal { transition: none; } }
 
 /* How It Works: four stops on a line, a quiz that waits, and the days slider. */
-.path { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); }
-.path::before, .path::after { content: ''; position: absolute; top: 26px; left: 12.5%; height: 4px; border-radius: 4px; }
-.path::before { width: 75%; background: var(--color-oatDeep); }
-.path::after { width: calc(25% * var(--at)); background: var(--color-wine); transition: width 480ms var(--ease-standard); }
-.path-stop { position: relative; z-index: 1; display: grid; justify-items: center; gap: 10px; width: 100%; cursor: pointer; }
-.path-dot { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; background: var(--color-oatDeep); box-shadow: 0 0 0 8px var(--color-body); font-size: 1.25rem; font-weight: 700; transition: background-color 300ms var(--ease-standard), color 300ms var(--ease-standard), scale 360ms var(--ease-spring); }
-.path-stop:hover .path-dot { scale: 1.06; }
-.path-stop[data-done='true'] .path-dot { background: var(--color-wineMuted); color: var(--color-oxblood); }
-.path-stop[aria-current] .path-dot { background: var(--color-wine); color: #fff; scale: 1.14; }
-.path-name { font-weight: 600; color: var(--color-slateWarm); }
-.path-stop[aria-current] .path-name { color: var(--color-ink); }
 .try-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; border-radius: 16px; background: #fff; text-align: left; cursor: pointer; transition: background-color 240ms var(--ease-standard); }
 .try-row:not(:disabled):hover, .try-row[aria-pressed='true'], .try-row[data-mark='wrong'] { background: var(--color-wineSoft); }
 .try-row:disabled { cursor: default; }
@@ -619,7 +607,37 @@ button:not(:disabled):active,
 .away[data-away='true'] .away-note { pointer-events: auto; }
 .slide { height: 44px; accent-color: var(--color-wine); cursor: pointer; }
 @media (min-width: 640px) { .away-quiz { margin: 32px; padding: 28px; } }
-@media (prefers-reduced-motion: reduce) { .path::after, .path-dot, .away-quiz { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .away-quiz { transition: none; } }
+
+/* How It Works: a line down the page. It fills, and the dot lights, as each stop comes into view. */
+.night-stop { --dot: 28px; --x: 0px; position: relative; padding: 0 0 48px calc(var(--x) + var(--dot) + 14px); }
+.night-stop:last-child { padding-bottom: 0; }
+.night-stop::before, .night-stop::after { content: ''; position: absolute; top: 8px; bottom: -8px; left: calc(var(--x) + var(--dot) / 2 - 2px); width: 4px; background: var(--color-oatDeep); }
+.night-stop::after { background: var(--color-wineMuted); scale: 1 0; transform-origin: 50% 0; transition: scale 900ms 200ms var(--ease-standard); }
+.night-stop:has(.is-visible)::after { scale: 1 1; }
+.night-stop:last-child::before, .night-stop:last-child::after { display: none; }
+.night-dot { position: absolute; z-index: 1; top: 0; left: var(--x); width: var(--dot); height: var(--dot); border-radius: 999px; background: var(--color-oatDeep); box-shadow: 0 0 0 6px var(--color-body); transition: background-color 400ms var(--ease-standard); }
+.night-stop:has(.is-visible) .night-dot { background: var(--color-wine); }
+.night-row { position: relative; display: grid; gap: 24px; }
+.night-row > * { min-width: 0; }
+.night-time { margin-bottom: 8px; font-size: 1.0625rem; font-weight: 600; line-height: 28px; color: var(--color-wine); }
+@media (min-width: 1024px) {
+  .night-stop { --x: 140px; padding-bottom: 64px; padding-left: calc(var(--x) + var(--dot) + 32px); }
+  .night-row { grid-template-columns: 5fr 6fr; gap: 48px; }
+  .night-time { position: absolute; top: 0; left: calc(-1 * (var(--x) + var(--dot) + 32px)); width: 124px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .night-stop::after, .night-dot { transition: none; } }
+
+/* Pods & Matching: two doors that open on to the same panel. */
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.door { display: flex; align-items: center; gap: 16px; padding: 16px 16px 14px; border-radius: 24px 24px 0 0; background: var(--color-oatDeep); text-align: left; cursor: pointer; transition: background-color 240ms var(--ease-standard); }
+.door:hover { background: var(--color-wineSoft); }
+.door[aria-pressed='true'] { background: var(--color-body); }
+.door-icon { flex: none; color: var(--color-slateWarm); }
+.door[aria-pressed='true'] .door-icon { color: var(--color-wine); }
+.door-panel { padding: 32px 16px; border-radius: 0 0 28px 28px; background: var(--color-body); }
+@media (min-width: 640px) { .door { padding: 22px 28px 20px; } .door-panel { padding: 40px 32px; } }
+@media (min-width: 1024px) { .door-panel { padding: 48px; } }
 
 /* About: a letter on one sheet, with a second sheet showing behind it and a marker over the lines that matter. */
 .letter { position: relative; isolation: isolate; max-width: 820px; margin-inline: auto; padding: 36px 20px; border-radius: 20px; background: #fff; font-size: 1.1875rem; line-height: 1.7; }

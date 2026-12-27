@@ -37,23 +37,20 @@ export function PublicCoursesPage() {
   };
 
   return (
-    <>
-      <section className="bg-oat">
-        <div className="page pb-28 pt-14 text-center lg:pb-36 lg:pt-24">
-          <h1 className="t-page text-oxblood rise-in">Which course is stressing you?</h1>
-          <p className="mx-auto mt-5 max-w-[46ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
-            Pick a course, then log in to open its topic checklist, past papers and practice quizzes.
-          </p>
+    <section className="bg-body">
+      <div className="page grid items-start gap-x-10 gap-y-8 py-6 lg:grid-cols-12 lg:py-12">
+        <div className="rounded-[28px] bg-oat p-5 sm:p-8 lg:sticky lg:top-28 lg:col-span-4 rise-in">
+          <h1 className="t-page !text-[clamp(2.125rem,1.7rem+1.5vw,2.875rem)] text-oxblood">Which course is stressing you?</h1>
+          <p className="mt-4 text-slateWarm">Pick it, then log in for its topic checklist, past papers and practice quizzes.</p>
           <form
             role="search"
-            className="mx-auto mt-8 max-w-[520px] rise-in"
-            style={{ animationDelay: '160ms' }}
+            className="mt-6"
             onSubmit={(e) => {
               e.preventDefault();
               listRef.current?.scrollIntoView({ block: 'start' });
             }}
           >
-            <div className="flex items-center gap-2 rounded-full bg-white p-2 pl-5 shadow-[var(--shadow-card)] focus-within:ring-4 focus-within:ring-wine/25 transition-shadow">
+            <div className="flex items-center gap-3 rounded-full bg-white px-5 py-1.5 transition-shadow focus-within:ring-4 focus-within:ring-wine/25">
               <Search size={20} aria-hidden="true" className="shrink-0 text-stoneWarm" />
               <input
                 id="public-courses-search"
@@ -62,72 +59,50 @@ export function PublicCoursesPage() {
                 aria-label="Filter courses by code or title"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Try CSC 301 or algorithms"
+                placeholder="CSC 301 or algorithms"
                 autoComplete="off"
                 className="bare-input min-w-0 flex-1 bg-transparent py-2 text-base text-ink placeholder-stoneWarm"
               />
-              <button type="submit" className="btn btn-primary shrink-0 !px-5">
-                Show me
-              </button>
             </div>
           </form>
-        </div>
-      </section>
-
-      <section ref={listRef} className="slab slab-lift scroll-mt-16 bg-body !pt-14 lg:!pt-20" aria-label="Course list">
-        <div className="page">
-          <div className="mb-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <p role="status" className="t-heading">
-              {filtered.length ? `${count} ${needle ? (filtered.length === 1 ? 'matches' : 'match') : 'to pick from'}` : 'No match yet'}
-            </p>
-            <div className="flex flex-col items-start gap-3 sm:flex-row">
-              <Segments label="Track" options={TRACKS} value={track} onChange={setTrack} />
-              <Segments label="Level" options={LEVELS} value={level} onChange={setLevel} />
-            </div>
+          <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row lg:flex-col">
+            <Segments label="Track" options={TRACKS} value={track} onChange={setTrack} className="bg-white" />
+            <Segments label="Level" options={LEVELS} value={level} onChange={setLevel} className="bg-white" />
           </div>
-          {filtered.length > 0 ? (
-            <ScrollReveal className="reveal-parts">
-              <CourseCards courses={filtered} perPage={6} />
-            </ScrollReveal>
-          ) : (
-            <div className="rounded-[32px] bg-oat px-6 py-14 text-center">
-              <p className="t-lead mx-auto">
-                No course matches that. Try a code such as CSC 301, part of the title, or a different track or level.
-              </p>
-              <button type="button" onClick={clear} className="btn btn-primary mt-6">
-                Show every course
-              </button>
-            </div>
-          )}
+          <p role="status" className="mt-6 font-semibold">
+            {filtered.length ? `${count} ${needle ? (filtered.length === 1 ? 'matches' : 'match') : 'to pick from'}` : 'No match yet'}
+          </p>
         </div>
-      </section>
 
-      <section className="slab bg-white">
-        <div className="page grid items-center gap-x-8 gap-y-12 lg:grid-cols-12">
-          <ScrollReveal effect="stagger" className="lg:col-span-6">
-            <h2 className="t-title">Not seeing yours?</h2>
-            <p className="t-lead mt-4 max-w-[46ch]">
-              The pilot starts with LASU Computer Science, 300 and 400 level. Tell us what you are offering, and it helps us decide what
-              comes next.
-            </p>
-            <Link to="/faq#message" className="btn btn-primary mt-8">
+        <div className="lg:col-span-8">
+          <section ref={listRef} aria-label="Course list" className="scroll-mt-24">
+            {filtered.length > 0 ? (
+              <CourseCards courses={filtered} perPage={6} columns={2} />
+            ) : (
+              <div className="rounded-[28px] bg-oat px-6 py-14 text-center">
+                <p className="t-lead mx-auto">
+                  No course matches that. Try a code such as CSC 301, part of the title, or a different track or level.
+                </p>
+                <button type="button" onClick={clear} className="btn btn-primary mt-6">
+                  Show every course
+                </button>
+              </div>
+            )}
+          </section>
+          <ScrollReveal className="mt-10 flex flex-col items-start justify-between gap-5 rounded-[28px] bg-white p-6 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:p-8">
+            <div>
+              <h2 className="t-heading">Not seeing yours?</h2>
+              <p className="mt-2 max-w-[46ch] text-slateWarm">
+                We are starting with LASU Computer Science, 300 and 400 level. Tell us what you are offering and it helps us decide what
+                comes next.
+              </p>
+            </div>
+            <Link to="/faq#message" className="btn btn-primary shrink-0">
               Tell us your course
             </Link>
           </ScrollReveal>
-          <ScrollReveal effect="side" className="lg:col-span-5 lg:col-start-8">
-            <div aria-hidden="true" className="slip mx-auto max-w-[420px]">
-              <p className="t-subheading">Course wanted</p>
-              {['Code', 'Title', 'Department'].map((field, i) => (
-                <p key={field} className="slip-line">
-                  <span className="text-slateWarm">{field}</span>
-                  <span className={`h-2 rounded-full bg-white ${['w-1/4', 'w-3/5', 'w-2/5'][i]}`} />
-                </p>
-              ))}
-              <p className="mt-5 text-slateWarm">Signed, a student who needs it</p>
-            </div>
-          </ScrollReveal>
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
