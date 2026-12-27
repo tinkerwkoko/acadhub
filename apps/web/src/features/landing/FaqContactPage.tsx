@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { Plus } from 'lucide-react';
 import { ApiClientError, apiClient } from '../../lib/apiClient';
@@ -35,9 +36,10 @@ const FAQ_GROUPS = [
 
 export function FaqContactPage() {
   // Links such as /faq#message land on the form.
+  const { hash } = useLocation();
   useEffect(() => {
-    if (window.location.hash === '#message') document.getElementById('message')?.scrollIntoView();
-  }, []);
+    if (hash === '#message') document.getElementById('message')?.scrollIntoView();
+  }, [hash]);
 
   const [openKey, setOpenKey] = useState<string>('0-0');
   const [sending, setSending] = useState(false);

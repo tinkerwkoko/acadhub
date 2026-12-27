@@ -1,8 +1,9 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 /**
  * Canonical public landing page route for the AcadHub brand logo and write-up.
  * Always navigates to `/` regardless of authentication state without signing the user out.
+ * On the home page itself, the logo scrolls back to the top.
  */
 export const BRAND_HOME_PATH = '/';
 
@@ -50,6 +51,7 @@ export function BrandLogo({ size = 'md', onDark = false, showWordmark = true }: 
 interface BrandLinkProps extends BrandLogoProps {
   className?: string;
   ariaLabel?: string;
+  onClick?: () => void;
 }
 
 export function BrandLink({
@@ -57,12 +59,21 @@ export function BrandLink({
   onDark = false,
   showWordmark = true,
   className = '',
-  ariaLabel = 'acadhub home'
+  ariaLabel = 'acadhub home',
+  onClick
 }: BrandLinkProps) {
+  const { pathname } = useLocation();
   return (
     <Link
       to={BRAND_HOME_PATH}
       aria-label={ariaLabel}
+      onClick={(e) => {
+        onClick?.();
+        const newTab = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+        if (newTab || pathname !== BRAND_HOME_PATH) return;
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: still ? 'instant' : 'smooth' });
+      }}
       className={`inline-flex items-center gap-3 hover:opacity-90 transition-opacity ${className}`.trim()}
     >
       <BrandLogo size={size} onDark={onDark} showWordmark={showWordmark} />
