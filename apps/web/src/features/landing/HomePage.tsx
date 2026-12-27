@@ -73,11 +73,7 @@ export function HomePage() {
         <PaperFan />
       </section>
 
-      <section className="slab-lift bg-white" aria-labelledby="semester-heading">
-        <SemesterSlider />
-      </section>
-
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Past questions and course materials, from day one</h2>
@@ -96,7 +92,11 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-white">
+      <section className="bg-white" aria-labelledby="semester-heading">
+        <SemesterSlider />
+      </section>
+
+      <section className="slab bg-body">
         <div className="page">
           <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-10">
             <div>
