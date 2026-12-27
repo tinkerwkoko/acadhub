@@ -4,9 +4,9 @@ import { TESTIMONIALS } from '../testimonials';
 import { Buddy } from './Buddy';
 
 const NOTES = [
-  { start: 'The course that nearly finished me was', color: 'bg-sun', turn: '-rotate-3' },
-  { start: 'My pod carried me through', color: 'bg-bubble', turn: 'rotate-2' },
-  { start: 'At 1am I finally understood', color: 'bg-sky', turn: '-rotate-1' }
+  { start: 'The course that nearly finished me was', color: 'bg-honeySoft', turn: '-rotate-3' },
+  { start: 'My pod carried me through', color: 'bg-white', turn: 'rotate-2' },
+  { start: 'At 1am I finally understood', color: 'bg-wineSoft', turn: '-rotate-1' }
 ];
 
 /** Student quotes on sticky notes. Until the first real one arrives, the notes are blanks to fill in. */
@@ -51,7 +51,7 @@ export function StudentWall() {
       </ScrollReveal>
       <div className="mt-12 flex items-center justify-center gap-4">
         <Buddy kind="paper" mood="happy" className="wobble w-20 aspect-square" />
-        <Link to="/faq#message" className="btn btn-ink">
+        <Link to="/faq#message" className="btn btn-primary">
           Write us a note
         </Link>
       </div>

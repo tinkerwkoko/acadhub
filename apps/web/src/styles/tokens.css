@@ -125,12 +125,10 @@
   --color-stoneWarm: #6B625B;
   --color-divider: #EAE3D3;
 
-  /* Public website only: loud companions to the wine. Ink text sits on all of them. */
-  --color-sun: #FFC53D;
-  --color-bubble: #FFB0CE;
-  --color-sky: #8ECBFF;
-  --color-mint: #9BE3AE;
-  --color-tango: #FF9466;
+  /* The one accent that joins the wine: warm honey, a lighter step for small text on wine, and a pale tint for fills. */
+  --color-honey: #E9B44C;
+  --color-honeyLight: #F3CB74;
+  --color-honeySoft: #F8E9C8;
 }
 
 :root {
@@ -333,9 +331,28 @@ button:not(:disabled):active,
   .t-mega { font-size: clamp(2.875rem, 1.5rem + 5.6vw, 6rem); line-height: 0.98; letter-spacing: -0.03em; }
   .site .t-title { font-size: clamp(2.25rem, 1.6rem + 2.7vw, 4rem); line-height: 1.03; }
 
-  /* Full-width website section whose rounded top slides over the one before it. */
-  .slab { position: relative; margin-top: -48px; padding-block: 72px 120px; border-radius: 40px 40px 0 0; }
-  @media (min-width: 1024px) { .slab { padding-block: 104px 152px; border-radius: 48px 48px 0 0; } }
+  /* Full-width website section. Only the first one after the hero, .slab-lift, has the rounded top. */
+  .slab { padding-block: 72px; }
+  .slab-lift { position: relative; margin-top: -48px; border-radius: 40px 40px 0 0; }
+  @media (min-width: 1024px) { .slab { padding-block: 112px; } .slab-lift { border-radius: 48px 48px 0 0; } }
+  /* The top of the page, behind the header, continues the hero. */
+  .site-oat { background-image: linear-gradient(var(--color-oat) 160px, transparent 160px); }
+
+  /* How is your semester going: the pane holds still while the track scrolls past, one stage per 70% of a screen. */
+  .semester-pane { padding-block: 40px 24px; }
+  .semester-title { font-family: "Fraunces Soft", var(--font-serif); font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-size: clamp(2.25rem, min(1rem + 5vw, 11svh), 5.5rem); }
+  .semester-disc { display: grid; place-items: center; aspect-ratio: 1; border-radius: 9999px; background: var(--color-oat); width: min(56vw, 26svh); }
+  @media (max-width: 767px) and (max-height: 740px) { .semester-disc { width: 104px; } .semester-hint { display: none; } .semester-pane .t-heading { font-size: 1.5rem; } }
+  @media (min-width: 768px) { .semester-disc { width: clamp(220px, min(34vw, 50svh), 440px); } }
+  .semester-stage { transition: opacity 320ms var(--ease-standard), transform 480ms var(--ease-enter), visibility 480ms; }
+  .semester-stage[data-place="past"] { opacity: 0; visibility: hidden; transform: translateY(-48px); }
+  .semester-stage[data-place="next"] { opacity: 0; visibility: hidden; transform: translateY(48px); }
+  @media (min-height: 600px) {
+    /* Keep in step with PINS in SemesterSlider.tsx. */
+    .semester-track { height: 310svh; }
+    .semester-pane { position: sticky; top: 0; height: 100svh; padding-block: 88px 20px; }
+  }
+  @media (min-height: 600px) and (min-width: 1024px) { .semester-pane { padding-block: 112px 32px; } }
 
   /* ----------------------------------------------------------- Buttons */
   .btn {
@@ -353,19 +370,17 @@ button:not(:disabled):active,
   .btn-light { background: var(--color-body); color: var(--color-oxblood); }
   .btn-light:hover { background: var(--color-oat); }
 
-  .btn-ink { background: var(--color-ink); color: var(--color-body); }
-  .btn-ink:hover { background: #3A322E; }
-  .btn-sun { background: var(--color-sun); color: var(--color-ink); }
-  .btn-sun:hover { background: #FFD36B; }
+  .btn-honey { background: var(--color-honey); color: var(--color-ink); }
+  .btn-honey:hover { background: #F0C368; }
   .site .btn:hover:not(:disabled) { transform: rotate(-1.5deg) scale(1.03); }
   .site .btn:active { transform: scale(0.96); }
 
   .pager {
     display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding-inline: 12px; border-radius: 9999px;
-    background: #fff; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
+    background: #fff; box-shadow: var(--shadow-card); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
     transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard);
   }
-  .pager:hover:not(:disabled) { background: var(--color-sun); }
+  .pager:hover:not(:disabled) { background: var(--color-wineSoft); }
   .pager[aria-current="page"] { background: var(--color-wine); color: #fff; }
   .pager:disabled { opacity: 0.4; cursor: default; }
 
@@ -415,7 +430,7 @@ button:not(:disabled):active,
 .shiver { animation: shiver 440ms linear; }
 .confetti { position: absolute; width: 10px; height: 16px; border-radius: 3px; animation: confetti 1500ms var(--ease-enter) both; }
 .buddy-eyes { animation: blink 5s linear infinite; transform-box: fill-box; transform-origin: center; }
-.buddy-pupils { transform: translate(calc(var(--look-x, 0) * 3.4px), calc(var(--look-y, 0) * 3.4px)); }
+.buddy-pupils { transform: translate(calc(var(--look-x, 0) * 2.6px), calc(var(--look-y, 0) * 2.4px)); }
 /* A sideways drag grabs a character, an up or down swipe still scrolls the page. */
 .buddy-drag { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; border-radius: 9999px; }
 .buddy-drag:active { cursor: grabbing; }
@@ -423,12 +438,12 @@ button:not(:disabled):active,
 .fun-range { appearance: none; height: 44px; background: transparent; cursor: grab; }
 .fun-range:active { cursor: grabbing; }
 .fun-range:focus-visible { outline: none; }
-.fun-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--color-ink); outline-offset: 3px; }
-.fun-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--color-ink); outline-offset: 3px; }
-.fun-range::-webkit-slider-runnable-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-wine) var(--fill), var(--color-oat) var(--fill)); }
-.fun-range::-moz-range-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-wine) var(--fill), var(--color-oat) var(--fill)); }
-.fun-range::-webkit-slider-thumb { appearance: none; width: 40px; height: 40px; margin-top: -13px; border-radius: 9999px; border: 10px solid var(--color-wine); background: var(--color-sun); }
-.fun-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 9999px; border: 10px solid var(--color-wine); background: var(--color-sun); }
+.fun-range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--color-honey); outline-offset: 3px; }
+.fun-range:focus-visible::-moz-range-thumb { outline: 3px solid var(--color-honey); outline-offset: 3px; }
+.fun-range::-webkit-slider-runnable-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-honey) var(--fill), rgba(252, 249, 239, 0.22) var(--fill)); }
+.fun-range::-moz-range-track { height: 14px; border-radius: 9999px; background: linear-gradient(90deg, var(--color-honey) var(--fill), rgba(252, 249, 239, 0.22) var(--fill)); }
+.fun-range::-webkit-slider-thumb { appearance: none; width: 40px; height: 40px; margin-top: -13px; border-radius: 9999px; border: 10px solid var(--color-body); background: var(--color-honey); }
+.fun-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 9999px; border: 10px solid var(--color-body); background: var(--color-honey); }
 
 .flip-digit { animation: flipDown 240ms var(--ease-enter); transform-origin: top; }
 

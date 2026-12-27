@@ -14,10 +14,9 @@ export function AboutPage() {
       <PageIntro
         title="Built around how university semesters actually unfold."
         lead="AcadHub started from a simple truth: motivated students lose momentum chasing scattered PDFs across group chats, guessing which past questions match their syllabus, and studying alone on unreliable networks."
-        color="bg-mint"
         buddies={[['paper', 'worried'], ['book', 'smug'], ['eraser', 'happy']]}
       />
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
           <div className="lg:col-span-5">
             <h2 className="t-heading">Starting small, on purpose</h2>

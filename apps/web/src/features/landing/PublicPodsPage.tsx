@@ -31,7 +31,6 @@ export function PublicPodsPage() {
       <PageIntro
         title="Study with people who actually show up."
         lead="Join a five-person Course Pod, or pair privately with one coursemate whose schedule overlaps yours."
-        color="bg-bubble"
         buddies={[['mug', 'happy'], ['jollof', 'happy'], ['puff', 'smug']]}
       >
         <div className="flex flex-wrap gap-3">
@@ -43,7 +42,7 @@ export function PublicPodsPage() {
           </Link>
         </div>
       </PageIntro>
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
         <ScrollReveal effect="stagger" className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
           {WAYS.map((way) => (
             <div key={way.title}>
@@ -61,7 +60,7 @@ export function PublicPodsPage() {
           ))}
         </ScrollReveal>
       </section>
-      <section className="slab bg-sky">
+      <section className="slab bg-oat">
         <ScrollReveal className="page grid lg:grid-cols-12 gap-x-8 gap-y-8 items-center">
           <h2 className="t-title lg:col-span-4">Try filling a pod</h2>
           <div className="lg:col-span-7 lg:col-start-6">

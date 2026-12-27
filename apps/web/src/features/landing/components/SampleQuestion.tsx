@@ -34,7 +34,7 @@ const QUESTIONS = [
   }
 ];
 
-const CONFETTI = ['var(--color-sun)', 'var(--color-bubble)', 'var(--color-tango)', 'var(--color-mint)', 'var(--color-wine)'];
+const CONFETTI = ['var(--color-wine)', 'var(--color-honey)', 'var(--color-wineMuted)'];
 
 /** Working questions so visitors can feel Study Mode before signing up. Nothing is stored. */
 export function SampleQuestion() {
@@ -117,7 +117,7 @@ export function SampleQuestion() {
                 if (i === question.answer) setScore((s) => s + 1);
               }}
               className={`min-h-13 px-5 py-3 rounded-2xl text-left text-base font-semibold flex items-center justify-between gap-4 transition-colors ${
-                right ? 'bg-mint' : wrong ? 'bg-bubble' : picked === null ? 'bg-oatSoft hover:bg-sun cursor-pointer' : 'bg-oatSoft text-slateWarm'
+                right ? 'bg-emerald-100' : wrong ? 'bg-wineSoft' : picked === null ? 'bg-oatSoft hover:bg-oat cursor-pointer' : 'bg-oatSoft text-slateWarm'
               }`}
             >
               <span>{option.text}</span>
@@ -138,7 +138,7 @@ export function SampleQuestion() {
               setAt(at + 1);
               setPicked(null);
             }}
-            className="btn btn-sm btn-ink shrink-0"
+            className="btn btn-sm btn-primary shrink-0"
           >
             {at + 1 < QUESTIONS.length ? 'Next' : 'My score'}
             <ArrowRight size={16} aria-hidden="true" />

@@ -4,19 +4,18 @@ interface PageIntroProps {
   title: string;
   lead?: React.ReactNode;
   children?: React.ReactNode;
-  color?: 'bg-sun' | 'bg-bubble' | 'bg-sky' | 'bg-mint' | 'bg-tango';
   buddies?: [BuddyKind, BuddyMood][];
 }
 
 /** Opening block shared by every public page except the home page. */
-export function PageIntro({ title, lead, children, color = 'bg-sun', buddies = [] }: PageIntroProps) {
+export function PageIntro({ title, lead, children, buddies = [] }: PageIntroProps) {
   return (
-    <header className={`${color} overflow-hidden`}>
+    <header className="bg-oat overflow-hidden">
       <div className="page grid lg:grid-cols-[minmax(0,1fr)_auto] items-end gap-x-12">
         <div className="pt-12 lg:pt-20 pb-10 lg:pb-32">
           <h1 className="t-title max-w-[18ch] rise-in">{title}</h1>
           {lead ? (
-            <div className="mt-5 max-w-[56ch] text-lg leading-7 rise-in" style={{ animationDelay: '80ms' }}>
+            <div className="mt-5 max-w-[56ch] text-lg leading-7 text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
               {lead}
             </div>
           ) : null}

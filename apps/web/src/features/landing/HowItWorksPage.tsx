@@ -23,10 +23,9 @@ export function HowItWorksPage() {
       <PageIntro
         title="From week one to exam week in four steps."
         lead="Everything adapts to your institution, programme, level and courses, so you spend less time chasing files and more time studying with people who match your grit."
-        color="bg-sky"
         buddies={[['clock', 'happy'], ['puff', 'happy'], ['mug', 'sleepy']]}
       />
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-start">
           <div className="lg:col-span-5 lg:sticky lg:top-28">
             <h2 className="t-title">The short version</h2>
@@ -47,7 +46,7 @@ export function HowItWorksPage() {
           </ScrollReveal>
         </div>
       </section>
-      <section className="slab bg-sun">
+      <section className="slab bg-oat">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-end">
         <ScrollReveal className="lg:col-span-5">
           <h2 className="t-title">Study Tiers without toxic leaderboards</h2>
@@ -64,7 +63,7 @@ export function HowItWorksPage() {
             <li key={tier.name} className="flex flex-col">
               <div aria-hidden="true" className="h-40 sm:h-56 flex items-end">
                 <div
-                  className={`w-full rounded-t-2xl ${['bg-body', 'bg-tango', 'bg-bubble', 'bg-wine'][i]}`}
+                  className={`w-full rounded-t-2xl ${['bg-white', 'bg-wineMuted', 'bg-wine', 'bg-honey'][i]}`}
                   style={{ height: tier.height }}
                 />
               </div>

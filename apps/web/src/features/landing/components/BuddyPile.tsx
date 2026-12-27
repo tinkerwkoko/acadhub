@@ -11,7 +11,7 @@ const CAST: { kind: BuddyKind; mood: BuddyMood; size: number; says: string[] }[]
   { kind: 'mug', mood: 'sleepy', size: 0.94, says: ['8am lecture? Abeg.', 'Five more minutes…'] },
   { kind: 'paper', mood: 'worried', size: 1.04, says: ['Question 1 is compulsory.', 'I may come out again.'] },
   { kind: 'eraser', mood: 'happy', size: 0.84, says: ['Mistakes? What mistakes?', 'No wahala, start again.'] },
-  { kind: 'puff', mood: 'smug', size: 0.74, says: ['Do not share me.', 'I am the last one.'] },
+  { kind: 'bag', mood: 'happy', size: 0.98, says: ['Everything is in here. Somewhere.', 'New semester, new me.'] },
   { kind: 'clock', mood: 'happy', size: 0.8, says: ['You have time.', 'Tick tock.'] }
 ];
 
@@ -235,7 +235,7 @@ export function BuddyPile() {
           {speech?.text}
         </p>
       </div>
-      <button type="button" onClick={shake} className="btn btn-sm btn-ink absolute right-4 top-4 z-10 hidden sm:inline-flex">
+      <button type="button" onClick={shake} className="btn btn-sm btn-quiet absolute right-4 top-4 z-10 hidden sm:inline-flex">
         Shake the table
       </button>
     </>

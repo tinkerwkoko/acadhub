@@ -55,13 +55,13 @@ export function HomePage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-sun">
-        <div className="page pt-12 sm:pt-16 lg:pt-20 pb-[250px] sm:pb-[210px] lg:pb-[236px] text-center">
+      <section className="relative overflow-hidden bg-oat">
+        <div className="page pt-10 sm:pt-14 lg:pt-16 pb-[250px] sm:pb-[210px] lg:pb-[236px] text-center">
           <h1 className="t-mega rise-in">
             Your whole semester, <br className="hidden sm:block" />
-            minus the wahala.
+            <span className="text-wine">minus the wahala.</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium rise-in" style={{ animationDelay: '80ms' }}>
+          <p className="mx-auto mt-5 max-w-[44ch] text-lg sm:text-xl font-medium text-slateWarm rise-in" style={{ animationDelay: '80ms' }}>
             Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
           </p>
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
@@ -74,21 +74,11 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-body" aria-labelledby="semester-heading">
-        <div className="page">
-          <ScrollReveal className="mb-8 lg:mb-12 text-center">
-            <h2 id="semester-heading" className="t-title">
-              How is your semester going?
-            </h2>
-            <p className="mt-3 text-lg text-slateWarm">Drag the line. There is something here for every week.</p>
-          </ScrollReveal>
-          <ScrollReveal>
-            <SemesterSlider />
-          </ScrollReveal>
-        </div>
+      <section className="slab-lift bg-wine text-body on-dark" aria-labelledby="semester-heading">
+        <SemesterSlider />
       </section>
 
-      <section className="slab bg-oat">
+      <section className="slab bg-body">
         <div className="page">
           <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-12">
             <h2 className="t-title max-w-[14ch]">Find your exact course</h2>
@@ -105,7 +95,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-sky">
+      <section className="slab bg-oat">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-20 items-center">
           <ScrollReveal className="lg:col-span-5">
             <h2 className="t-title">Go on, test yourself</h2>
@@ -120,7 +110,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-bubble">
+      <section className="slab bg-body">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
           <ScrollReveal className="lg:col-span-7 order-2 lg:order-1">
             <PodTable />
@@ -153,7 +143,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="slab bg-mint">
+      <section className="slab bg-oat">
         <StudentWall />
       </section>
 
@@ -164,7 +154,7 @@ export function HomePage() {
           </ScrollReveal>
           <ScrollReveal effect="stagger" className="mx-auto mt-10 lg:mt-14 grid max-w-[1040px] md:grid-cols-2 gap-6">
             {PLANS.map((plan) => (
-              <div key={plan.name} className={`flex flex-col rounded-[36px] p-7 sm:p-10 ${plan.primary ? 'bg-sun' : 'bg-white shadow-[var(--shadow-card)]'}`}>
+              <div key={plan.name} className={`flex flex-col rounded-[36px] p-7 sm:p-10 ${plan.primary ? 'bg-wine text-body on-dark' : 'bg-white shadow-[var(--shadow-card)]'}`}>
                 <h3 className="text-lg font-bold">{plan.name}</h3>
                 <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
                   <span className="t-mega">{plan.price}</span>
@@ -174,12 +164,12 @@ export function HomePage() {
                 <ul className="mt-6 mb-8 space-y-3 flex-1">
                   {plan.points.map((point) => (
                     <li key={point} className="flex gap-3 text-base">
-                      <Check size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-wine" />
+                      <Check size={20} aria-hidden="true" className={`mt-0.5 shrink-0 ${plan.primary ? 'text-honey' : 'text-wine'}`} />
                       <span>{point}</span>
                     </li>
                   ))}
                 </ul>
-                <Link to={plan.to} className={`btn ${plan.primary ? 'btn-primary' : 'btn-quiet'}`}>
+                <Link to={plan.to} className={`btn ${plan.primary ? 'btn-light' : 'btn-quiet'}`}>
                   {plan.cta}
                 </Link>
               </div>

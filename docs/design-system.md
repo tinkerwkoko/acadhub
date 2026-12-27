@@ -1,6 +1,6 @@
 # AcadHub web design system
 
-The public website and the signed-in app share type, spacing, buttons and accessibility rules, but not a mood. The **website** is loud and playful (see "The website" below). The **app** stays ivory and wine so students can concentrate.
+The public website and the signed-in app share type, spacing, buttons and accessibility rules, but not a mood. The **website** is playful (see "The website" below). The **app** stays ivory and wine so students can concentrate.
 
 One spec for `apps/web`. Tokens and shared classes live in `apps/web/src/styles/tokens.css`; this page says how to use them. `apps/admin` has its own stylesheet and is not covered yet.
 
@@ -55,7 +55,7 @@ Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for th
 
 ## Buttons
 
-`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark), plus `.btn-ink` and `.btn-sun` on the website. 48px tall, or 44px with `.btn-sm`. One primary button per view.
+`.btn` with `.btn-primary`, `.btn-quiet` or `.btn-light` (on dark), plus `.btn-honey` on the website, on wine only. 48px tall, or 44px with `.btn-sm`. One primary button per view.
 
 Inside the app, dense secondary controls (filters, chips, row actions) are still 32 to 40px tall. Give new ones 44px, and raise the old ones as each screen is next worked on.
 
@@ -73,9 +73,12 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 
 ## The website
 
-- **Colour:** each section is a `.slab` in one flat colour (`sun`, `bubble`, `sky`, `mint`, `tango`, or `oat`, `body`, `oxblood`), its rounded top sliding over the section before. Neighbours never share a colour. The footer is always `wine`. Text on the bright colours is `ink`. `wine` text passes AA on all of them except `tango`; `slateWarm` belongs on ivory and white only.
-- **Characters:** `Buddy` draws eight study characters with five moods. They react to what the visitor does (hop for a right answer, shiver for a wrong one, sleep until the timer starts). Use them to show a feeling, not to fill a gap.
-- **Play:** every home page section gives the visitor something to do. `BuddyPile` is decoration, so it is hidden from screen readers and stops using the processor once everything has settled. A sideways drag grabs a character; an up or down swipe scrolls the page.
+- **Colour:** ivory, oat and wine carry every page, with `oxblood` for one dark section. `honey` is the only extra colour: a button on wine, a highlight, a few details. Use `honeyLight` for text on wine and `honeySoft` for pale fills. Do not add another hue. The green `emerald` steps are for a right answer only.
+- **Header:** it has no background of its own at the top, so it sits on the hero. Once the page scrolls it becomes a floating ivory bar.
+- **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top the characters stand on.
+- **Characters:** `Buddy` draws nine study characters in brand colours with five moods. The face is small and close-set and always sits on a light area. They react to what the visitor does; use them to show a feeling, not to fill a gap.
+- **Semester section:** `SemesterSlider` pins and moves one stage per scroll. A mouse or trackpad gesture is one step; touch, keyboard and the line follow the scroll position. Visitors who ask for reduced motion keep ordinary scrolling, and screens under 600px tall skip the pinning. Pin at most one section per page.
+- **Play:** `BuddyPile` is decoration, so it is hidden from screen readers and stops using the processor once everything has settled. A sideways drag grabs a character; an up or down swipe scrolls the page.
 - **Courses:** `CourseCards` shows one page at a time and shortens the page list as the catalogue grows.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 

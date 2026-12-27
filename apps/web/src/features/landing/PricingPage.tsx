@@ -17,14 +17,13 @@ export function PricingPage() {
       <PageIntro
         title="Free core tools forever. ₦500 a month if you want more."
         lead="Everything is free during our opening pilot. After it, choose optional auto-renew or pay one month at a time through Paystack."
-        color="bg-tango"
         buddies={[['puff', 'smug'], ['calc', 'happy'], ['eraser', 'happy']]}
       >
         <Link to="/auth/signup" className="btn btn-primary">
           Get started free
         </Link>
       </PageIntro>
-      <section className="slab bg-white">
+      <section className="slab slab-lift bg-white">
         <ScrollReveal className="page">
           <table className="w-full table-fixed border-collapse text-left text-sm sm:text-base">
             <caption className="sr-only">Free and Student Plus compared</caption>

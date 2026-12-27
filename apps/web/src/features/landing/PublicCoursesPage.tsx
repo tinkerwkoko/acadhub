@@ -27,10 +27,9 @@ export function PublicCoursesPage() {
       <PageIntro
         title="Every course, by level and track."
         lead="Pick a course, then log in to open its topic checklist, past papers and practice quizzes."
-        color="bg-sun"
         buddies={[['eraser', 'happy'], ['book', 'smug'], ['clock', 'shock']]}
       />
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
         <div className="page">
           <div className="mb-8 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-3">
             <input

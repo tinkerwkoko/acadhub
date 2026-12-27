@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { CourseItem } from '../../../lib/seedData';
 import { pageWindow } from './pagination';
 
-const COLORS = ['bg-sun', 'bg-bubble', 'bg-sky', 'bg-mint', 'bg-tango'];
+const COLORS = ['bg-wine text-body', 'bg-honeySoft', 'bg-wineSoft'];
 
 /** Course cards, one page at a time, so the list stays tidy however many courses there are. */
 export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPage: number }) {
@@ -33,7 +33,7 @@ export function CourseCards({ courses, perPage }: { courses: CourseItem[]; perPa
               <span className={`flex min-h-40 flex-col justify-between gap-6 rounded-[20px] p-5 ${COLORS[(start + i) % COLORS.length]}`}>
                 <span className="flex items-center justify-between gap-3">
                   <span className="font-mono text-base font-bold">{c.code}</span>
-                  <span className="rounded-full bg-white px-3 py-1 text-sm font-bold">{c.level}</span>
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-ink">{c.level}</span>
                 </span>
                 <span className="t-subheading">{c.title}</span>
               </span>
@@ -96,7 +96,7 @@ export function TrackToggle({
   onChange: (value: CourseItem['programme']) => void;
 }) {
   return (
-    <div role="group" aria-label="Programme track" className="relative inline-grid grid-cols-2 rounded-full bg-white p-1">
+    <div role="group" aria-label="Programme track" className="relative inline-grid grid-cols-2 rounded-full bg-oat p-1">
       <span
         aria-hidden="true"
         className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-wine transition-transform duration-240"

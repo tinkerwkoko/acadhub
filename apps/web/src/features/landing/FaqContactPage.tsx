@@ -89,10 +89,9 @@ export function FaqContactPage() {
     <>
       <PageIntro
         title="Got questions? Ask away."
-        color="bg-sky"
         buddies={[['clock', 'happy'], ['mug', 'happy'], ['paper', 'worried']]}
       />
-      <section className="slab bg-body">
+      <section className="slab slab-lift bg-body">
       <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
         <div className="lg:col-span-7 space-y-12">
           {FAQ_GROUPS.map((group, gIdx) => (
