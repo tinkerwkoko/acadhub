@@ -29,12 +29,12 @@ export function SampleQuestion() {
               type="button"
               aria-pressed={picked === i}
               onClick={() => setPicked(i)}
-              className={`min-h-12 px-4 py-3 rounded-xl border text-left text-base flex items-center justify-between gap-4 transition-colors cursor-pointer ${
+              className={`min-h-12 px-4 py-3 rounded-xl text-left text-base flex items-center justify-between gap-4 transition-colors cursor-pointer ${
                 right
-                  ? 'border-ink bg-ink text-body font-semibold'
+                  ? 'bg-ink text-body font-semibold'
                   : wrong
-                    ? 'border-wine bg-wineSoft text-wineSoftInk'
-                    : 'border-divider hover:border-ink'
+                    ? 'bg-wineSoft text-wineSoftInk'
+                    : 'bg-oatSoft hover:bg-oat'
               }`}
             >
               <span>{option.text}</span>

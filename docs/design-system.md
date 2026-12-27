@@ -49,7 +49,7 @@ Ivory `body`, white `card`, `oat` for quiet fills, `ink` for text, `wine` for th
 
 ## Shape
 
-8px small controls, 12px inputs and rows, 16px surfaces, full for buttons and chips. Avoid boxing content that a rule or space can separate.
+10px small controls, 14px inputs and rows, 20px surfaces, 28 to 40px for the large home page panels, full for buttons and chips. No dark outlines: fields and quiet buttons use a soft fill and a faint edge, and a wine glow when focused. Avoid boxing content that a rule or space can separate.
 
 ## Buttons
 
@@ -64,9 +64,10 @@ Inside the app, dense secondary controls (filters, chips, row actions) are still
 | Hover, press, colour | 150ms | `--ease-standard` |
 | Drawer, toggle, accordion | 240ms | `--ease-standard` / `--ease-enter` |
 | Entrance | 400 to 600ms | `--ease-enter` |
+| Scroll reveal, once per block | 700ms, 90ms apart | `--ease-enter` |
 | Ink drawing, once per page | 1400ms | `--ease-standard` |
 
-Text stays visible before its entrance runs. `prefers-reduced-motion` turns all of it off.
+Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a list. Never on the first screen. `prefers-reduced-motion` turns all of it off.
 
 ## Checks before merging UI work
 

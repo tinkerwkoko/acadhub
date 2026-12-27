@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { Check } from 'lucide-react';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const WAYS = [
@@ -51,9 +52,9 @@ export function PublicPodsPage() {
         </div>
       </div>
       <section className="bg-white band">
-        <div className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
+        <ScrollReveal effect="stagger" className="page grid lg:grid-cols-2 gap-x-16 gap-y-12">
           {WAYS.map((way) => (
-            <div key={way.title} className="border-t border-ink pt-6">
+            <div key={way.title}>
               <h2 className="t-heading">{way.title}</h2>
               <p className="t-body mt-4">{way.body}</p>
               <ul className="mt-6 space-y-3">
@@ -66,7 +67,7 @@ export function PublicPodsPage() {
               </ul>
             </div>
           ))}
-        </div>
+        </ScrollReveal>
       </section>
     </>
   );

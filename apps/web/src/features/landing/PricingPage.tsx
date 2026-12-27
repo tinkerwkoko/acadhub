@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const ROWS = [
@@ -22,11 +23,11 @@ export function PricingPage() {
         </Link>
       </PageIntro>
       <section className="bg-white pt-12 pb-16 lg:pb-24">
-        <div className="page">
+        <ScrollReveal className="page">
           <table className="w-full table-fixed border-collapse text-left text-sm sm:text-base">
             <caption className="sr-only">Free and Student Plus compared</caption>
             <thead>
-              <tr className="border-b border-ink align-bottom">
+              <tr className="border-b border-divider align-bottom">
                 <th scope="col" className="w-[40%] py-4 pr-3 font-semibold text-slateWarm">What you get</th>
                 <th scope="col" className="py-4 px-2 sm:px-6">
                   <span className="t-subheading">Free</span>
@@ -47,7 +48,7 @@ export function PricingPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollReveal>
       </section>
     </>
   );

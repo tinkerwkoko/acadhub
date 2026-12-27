@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const STEPS = [
@@ -31,9 +32,9 @@ export function HowItWorksPage() {
             alt="A student ticking answers on a practice paper"
             className="ink-in illus-blend lg:col-span-5 w-full max-w-[480px] h-auto lg:sticky lg:top-28"
           />
-          <ol className="lg:col-span-6 lg:col-start-7 border-t border-ink">
+          <ScrollReveal as="ol" effect="stagger" className="lg:col-span-6 lg:col-start-7">
             {STEPS.map((step, i) => (
-              <li key={step.title} className="grid grid-cols-[48px_minmax(0,1fr)] py-8 border-b border-divider">
+              <li key={step.title} className="grid grid-cols-[48px_minmax(0,1fr)] py-8 border-b border-divider last:border-b-0">
                 <span className="t-heading text-wine" aria-hidden="true">
                   {i + 1}
                 </span>
@@ -43,11 +44,11 @@ export function HowItWorksPage() {
                 </div>
               </li>
             ))}
-          </ol>
+          </ScrollReveal>
         </div>
       </section>
       <section className="page band grid lg:grid-cols-12 gap-x-8 gap-y-10 items-end">
-        <div className="lg:col-span-5">
+        <ScrollReveal className="lg:col-span-5">
           <h2 className="t-heading">Study Tiers without toxic leaderboards</h2>
           <p className="t-body mt-6">
             Your Study Tier reflects consistency over a rolling four weeks, never your grades. New students start with a
@@ -56,8 +57,8 @@ export function HowItWorksPage() {
           <Link to="/auth/signup" className="btn btn-primary mt-8">
             Get started free
           </Link>
-        </div>
-        <ul className="lg:col-span-6 lg:col-start-7 grid grid-cols-4 gap-2 sm:gap-4">
+        </ScrollReveal>
+        <ScrollReveal as="ul" effect="stagger" className="lg:col-span-6 lg:col-start-7 grid grid-cols-4 gap-2 sm:gap-4">
           {TIERS.map((tier, i) => (
             <li key={tier.name} className="flex flex-col">
               <div aria-hidden="true" className="h-40 sm:h-56 flex items-end">
@@ -70,7 +71,7 @@ export function HowItWorksPage() {
               <p className="text-xs text-slateWarm">{tier.note}</p>
             </li>
           ))}
-        </ul>
+        </ScrollReveal>
       </section>
     </>
   );

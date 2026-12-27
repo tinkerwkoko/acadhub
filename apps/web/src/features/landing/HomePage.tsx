@@ -4,6 +4,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { ScrollReveal } from '../../components/ScrollReveal';
 import { trackVisitorEvent } from '../../lib/analyticsClient';
 import { INITIAL_COURSES } from '../../lib/seedData';
+import { CourseFinder } from './components/CourseFinder';
 import { CourseIndex, TrackToggle } from './components/CourseIndex';
 import { FlipStopwatch } from './components/FlipStopwatch';
 import { SampleQuestion } from './components/SampleQuestion';
@@ -78,48 +79,47 @@ export function HomePage() {
 
   return (
     <>
-      <section className="page pt-10 lg:pt-12 pb-16 lg:pb-20 grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
-        <div className="lg:col-span-7">
-          <h1 className="t-display rise-in">Study with the right materials and the right people from week one.</h1>
-          <p className="t-lead mt-6 rise-in" style={{ animationDelay: '80ms' }}>
-            Your past questions, lecture handouts, practice quizzes and study partners in one quiet workspace that keeps
-            working offline.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3 rise-in" style={{ animationDelay: '160ms' }}>
-            <Link to="/auth/signup" className="btn btn-primary">
-              Get started free
-            </Link>
-            <Link to="/courses" className="btn btn-quiet">
-              Browse courses
-            </Link>
+      <section className="px-2 sm:px-4 pt-2 sm:pt-4">
+        <div className="mx-auto max-w-[1408px] overflow-hidden rounded-[28px] lg:rounded-[40px] bg-oat">
+          <div className="grid lg:grid-cols-12 gap-x-8 px-4 sm:px-8 lg:px-12 xl:px-24 pt-10 sm:pt-14 lg:pt-16">
+            <div className="lg:col-span-6 lg:pb-12 self-center">
+              <h1 className="t-display rise-in">Right materials. Right people. From week one.</h1>
+              <p className="t-lead mt-5 rise-in" style={{ animationDelay: '80ms' }}>
+                Past questions, handouts, quizzes and study partners for your exact course, even when you are offline.
+              </p>
+              <div className="mt-8 max-w-[540px] rise-in" style={{ animationDelay: '160ms' }}>
+                <CourseFinder />
+              </div>
+            </div>
+            <div className="lg:col-span-6 self-end">
+              {/* The desk stands on the bottom edge of the panel. */}
+              <img
+                src="/illustrations/hero-study.webp"
+                width={660}
+                height={592}
+                alt="A student working at a desk with a laptop and a stack of course books"
+                className="ink-in illus-blend w-full max-w-[400px] sm:max-w-[480px] lg:max-w-[620px] mx-auto lg:mr-0 h-auto -mb-2"
+              />
+            </div>
           </div>
-        </div>
-        <div className="lg:col-span-5 lg:-ml-8 xl:-mr-8">
-          <img
-            src="/illustrations/hero-study.webp"
-            width={660}
-            height={592}
-            alt="A student working at a desk with a laptop and a stack of course books"
-            className="ink-in illus-blend w-full max-w-[480px] lg:max-w-none mx-auto h-auto"
-          />
         </div>
       </section>
 
-      <section className="page pb-16 lg:pb-24" aria-labelledby="semester-heading">
+      <section className="page band" aria-labelledby="semester-heading">
         <h2 id="semester-heading" className="t-heading max-w-[24ch]">
           From week one to exam week
         </h2>
         <ScrollReveal effect="none" className="mt-8 lg:mt-12">
-          <div aria-hidden="true" className="hidden lg:block h-0.5 bg-ink draw-line" />
-          <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8">
+          <div aria-hidden="true" className="hidden lg:block h-0.5 rounded-full bg-wineMuted draw-line" />
+          <ScrollReveal as="ol" effect="stagger" className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8">
             {STEPS.map((step, i) => (
               <li
                 key={step.title}
-                className="relative flex flex-col border-t-2 border-ink lg:border-t-0 pt-6 pb-8 lg:pb-0"
+                className="relative flex flex-col border-t-2 border-wineMuted lg:border-t-0 pt-6 pb-8 lg:pb-0"
               >
                 <span
                   aria-hidden="true"
-                  className="seat absolute -top-[9px] left-0 size-4 rounded-full border-2 border-ink bg-body"
+                  className="seat absolute -top-[9px] left-0 size-4 rounded-full border-[3px] border-wine bg-body"
                   style={{
                     animationDelay: `${i * 240}ms`,
                     backgroundColor: i === STEPS.length - 1 ? 'var(--color-wine)' : undefined
@@ -133,16 +133,16 @@ export function HomePage() {
                 </Link>
               </li>
             ))}
-          </ol>
+          </ScrollReveal>
         </ScrollReveal>
       </section>
 
       <section className="bg-white band">
         <div className="page">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-12">
+          <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 lg:mb-12">
             <h2 className="t-heading max-w-[18ch]">Start from your exact course</h2>
             <TrackToggle value={track} onChange={setTrack} />
-          </div>
+          </ScrollReveal>
           <div key={track} className="step-enter">
             <CourseIndex courses={shownCourses} />
           </div>
@@ -170,23 +170,23 @@ export function HomePage() {
               className="illus-blend mt-8 w-full max-w-[360px] h-auto"
             />
           </ScrollReveal>
-          <div className="lg:col-span-6 lg:col-start-7">
+          <ScrollReveal delayMs={120} className="lg:col-span-6 lg:col-start-7">
             <SampleQuestion />
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       <section className="page band grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
-        <div className="lg:col-span-6">
+        <ScrollReveal effect="none" className="lg:col-span-6">
           <img
             src="/illustrations/partners.webp"
             width={769}
             height={678}
             loading="lazy"
             alt="Two students working through a notebook together"
-            className="illus-blend w-full h-auto"
+            className="ink-reveal illus-blend w-full h-auto"
           />
-        </div>
+        </ScrollReveal>
         <ScrollReveal className="lg:col-span-5 lg:col-start-8">
           <h2 className="t-heading">Five seats. Everyone reads.</h2>
           <p className="t-body mt-6">
@@ -214,22 +214,24 @@ export function HomePage() {
 
       <section className="bg-oxblood text-body on-dark band">
         <div className="page grid lg:grid-cols-12 gap-x-8 gap-y-10 items-center">
-          <div className="lg:col-span-5">
+          <ScrollReveal className="lg:col-span-5">
             <h2 className="t-heading">Your hours count. Nobody ranks them.</h2>
             <p className="t-body mt-6 !text-body/85">
               Set study goals across five courses or run an open stopwatch. Your Study Tier follows your consistency over
               four weeks, never your grades, and it stays off any public leaderboard.
             </p>
-          </div>
-          <div className="lg:col-span-6 lg:col-start-7">
+          </ScrollReveal>
+          <ScrollReveal delayMs={120} className="lg:col-span-6 lg:col-start-7">
             <FlipStopwatch />
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       <section className="page band">
-        <h2 className="t-heading max-w-[22ch]">Free during the pilot. ₦500 a month after, only if you want more.</h2>
-        <div className="mt-8 lg:mt-12 grid lg:grid-cols-2 rounded-2xl bg-white shadow-[var(--shadow-card)] divide-y lg:divide-y-0 lg:divide-x divide-divider">
+        <ScrollReveal>
+          <h2 className="t-heading max-w-[22ch]">Free during the pilot. ₦500 a month after, only if you want more.</h2>
+        </ScrollReveal>
+        <ScrollReveal className="mt-8 lg:mt-12 grid lg:grid-cols-2 rounded-2xl bg-white shadow-[var(--shadow-card)] divide-y lg:divide-y-0 lg:divide-x divide-divider">
           {PLANS.map((plan) => (
             <div key={plan.name} className="p-6 sm:p-8 lg:p-12 flex flex-col">
               <h3 className="text-lg font-semibold">{plan.name}</h3>
@@ -251,16 +253,16 @@ export function HomePage() {
               </Link>
             </div>
           ))}
-        </div>
+        </ScrollReveal>
       </section>
 
-      <section className="bg-oat">
-        <div className="page pt-16 lg:pt-24 pb-12 lg:pb-16 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-          <h2 className="t-title max-w-[16ch]">Be ready for your semester from day one.</h2>
-          <Link to="/auth/signup" className="btn btn-primary self-start lg:self-auto">
+      <section className="px-2 sm:px-4 pb-4">
+        <ScrollReveal className="mx-auto max-w-[1408px] rounded-[28px] lg:rounded-[40px] bg-oat px-6 py-12 lg:py-16 flex flex-col items-center text-center gap-6">
+          <h2 className="t-heading">Be ready for your semester from day one.</h2>
+          <Link to="/auth/signup" className="btn btn-primary">
             Get started free
           </Link>
-        </div>
+        </ScrollReveal>
       </section>
     </>
   );

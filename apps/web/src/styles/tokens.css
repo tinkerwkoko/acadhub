@@ -82,10 +82,10 @@
   --color-emerald-900: #2B4023;
   --color-emerald-950: #1D2C17;
 
-  /* Radius: 8 controls, 12 inputs and rows, 16 surfaces, full for pills. */
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  /* Radius: 10 small controls, 14 inputs and rows, 20 surfaces, full for pills. */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
 
   /* Motion: quick for feedback, standard for state, slow for entrances. */
   --ease-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
@@ -107,7 +107,7 @@
   --color-ink: #1D1917;
   --color-slateWarm: #5E5650;
   --color-stoneWarm: #6B625B;
-  --color-divider: #E4DCCB;
+  --color-divider: #EAE3D3;
 }
 
 :root {
@@ -131,7 +131,7 @@ body {
 
 .card-float {
   background-color: #FFFFFF;
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: var(--shadow-card);
   transition: transform 240ms var(--ease-standard), box-shadow 240ms var(--ease-standard);
 }
@@ -143,13 +143,13 @@ body {
 
 .card-soft-wine {
   background-color: #F7E8EB;
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: 0 4px 18px -4px rgba(142, 45, 62, 0.08);
 }
 
 .card-oxblood {
   background-color: #44020F;
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: 0 14px 32px -10px rgba(68, 2, 15, 0.28);
 }
 
@@ -173,7 +173,7 @@ body {
   position: relative;
   background: #231817;
   color: #FCF9EF;
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: 0 10px 24px -8px rgba(29, 25, 23, 0.32);
   overflow: hidden;
 }
@@ -272,6 +272,20 @@ p { text-wrap: pretty; }
   outline: 2px solid var(--color-wine);
   outline-offset: 2px;
 }
+/* Fields and bordered buttons: a faint edge at rest, a soft wine glow in use. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], .bare-input), textarea, select) {
+  border-color: rgba(29, 25, 23, 0.12);
+  transition: border-color 150ms var(--ease-standard), box-shadow 150ms var(--ease-standard);
+}
+:where(button, a):is(.border-divider, [class*="border-divider/"], [class*="border-stoneWarm/"]) { border-color: rgba(29, 25, 23, 0.08); }
+input:not([type="checkbox"], [type="radio"], [type="range"], .bare-input):focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--color-wine);
+  box-shadow: 0 0 0 4px rgba(142, 45, 62, 0.14);
+}
+.bare-input, .bare-input:focus { border: 0; outline: none; box-shadow: none; }
+/* Keeps a long-press from offering to save someone else's photo. */
+.no-save { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; }
 .on-dark :focus-visible { outline-color: var(--color-body); }
 
 button:not(:disabled):active,
@@ -303,8 +317,8 @@ button:not(:disabled):active,
   .btn-sm { min-height: 44px; padding: 8px 20px; font-size: 0.875rem; line-height: 1.25rem; }
   .btn-primary { background: var(--color-wine); color: #fff; }
   .btn-primary:hover { background: var(--color-wineHover); }
-  .btn-quiet { background: transparent; color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-ink); }
-  .btn-quiet:hover { background: var(--color-ink); color: var(--color-body); }
+  .btn-quiet { background: rgba(110, 80, 30, 0.1); color: var(--color-ink); }
+  .btn-quiet:hover { background: rgba(110, 80, 30, 0.18); }
   .btn-light { background: var(--color-body); color: var(--color-oxblood); }
   .btn-light:hover { background: var(--color-oat); }
 
@@ -330,6 +344,19 @@ button:not(:disabled):active,
   mask-size: 300% 100%;
   animation: inkIn 1400ms var(--ease-standard) both;
 }
+.reveal-rise, .reveal-stagger > * {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity 700ms var(--ease-enter), transform 700ms var(--ease-enter);
+}
+.reveal-rise.is-visible, .reveal-stagger.is-visible > * { opacity: 1; transform: none; }
+.reveal-stagger > :nth-child(2) { transition-delay: 90ms; }
+.reveal-stagger > :nth-child(3) { transition-delay: 180ms; }
+.reveal-stagger > :nth-child(4) { transition-delay: 270ms; }
+.reveal-stagger > :nth-child(n + 5) { transition-delay: 360ms; }
+.ink-reveal { mask-image: linear-gradient(90deg, #000 50%, transparent 65%); mask-size: 300% 100%; mask-position: 100% 0; }
+.is-visible .ink-reveal { animation: inkIn 1400ms var(--ease-standard) both; }
+@media print { .reveal-rise, .reveal-stagger > * { opacity: 1; transform: none; } .ink-reveal { mask-image: none; } }
 .is-visible .draw-line { animation: drawLine 1000ms var(--ease-standard) both; transform-origin: left; }
 .is-visible .seat { animation: seatIn 400ms var(--ease-enter) both; }
 .flip-digit { animation: flipDown 240ms var(--ease-enter); transform-origin: top; }

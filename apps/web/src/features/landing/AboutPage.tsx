@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const PRINCIPLES = [
@@ -30,14 +31,14 @@ export function AboutPage() {
               Computer Science, Full-Time and Part-Time, so course coverage is complete before we expand.
             </p>
           </div>
-          <dl className="lg:col-span-6 lg:col-start-7 border-t border-ink">
+          <ScrollReveal as="dl" effect="stagger" className="lg:col-span-6 lg:col-start-7">
             {PRINCIPLES.map((item) => (
-              <div key={item.title} className="py-6 border-b border-divider">
+              <div key={item.title} className="py-6 border-b border-divider last:border-b-0">
                 <dt className="t-subheading">{item.title}</dt>
                 <dd className="t-body mt-2">{item.body}</dd>
               </div>
             ))}
-          </dl>
+          </ScrollReveal>
         </div>
       </section>
       <section className="bg-oxblood text-body on-dark">
