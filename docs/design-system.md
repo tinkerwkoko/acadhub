@@ -34,6 +34,7 @@ The **website** uses one family, Onest, set by the `.site` wrapper; its ₦ is a
 | Class | Size | Use |
 | --- | --- | --- |
 | `t-mega` | 40 to 72 | Home page headline only |
+| `t-page` | 38 to 60 | Inner page headline, in `oxblood` |
 | `t-title` | 30 to 44 (app 36 to 56) | Page title, website section heading, prices |
 | `t-heading` | 24 to 28 (app 28 to 40) | Heading inside a card or a smaller section |
 | `t-subheading` | 20 (app 22) | Item heading |
@@ -77,12 +78,11 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 
 - **Colour:** ivory, white and oat carry every page. `wine` is for buttons, links, the logo and small highlights, never a full-width background. `oatDeep` is the footer. Do not add another hue. The green `emerald` steps are for a right answer only.
 - **Header:** a solid ivory bar with a hairline under it, the same on every page.
-- **Section height:** sections are as tall as their content. Only the steps section holds still while scrolling; pin at most one section per page.
 - **Sections:** `.slab` is a flat, full-width band. Only the first section after a hero adds `.slab-lift`, the rounded top.
-- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, and three line drawings sit on inner pages. No faces or mascots.
+- **Pictures:** `Papers` draws study papers (past question, checklist, quiz, course list, pod) in brand colours, No faces or mascots. The line drawings of people still on some inner pages are being replaced page by page, starting with About.
 - **Weeks section:** `SemesterPanels` keeps all four weeks in sight as side-by-side panels (stacked below 1200px). Pointing at, tapping or tabbing to one opens it. `StepScene` draws what the app does that week. Never tie it to page scrolling: people should always be able to scroll straight past.
 - **Scroll reveals:** `ScrollReveal` brings things in once, with a movement people can see: text lifts in line by line (`stagger`), the picture beside it swings in from the right (`side`), and list rows, week panels and study days follow one by one (`.cascade`, `.week`, `.day`). Never hold or slow the page scroll. Everything simply shows under reduced motion and in print.
-- **Section height:** home sections use `slab-tall`: roomy, at least 88% of the window on a computer, never forced to fill it.
+- **Section height:** sections on the home and About pages use `slab-tall`: roomy, at least 88% of the window on a computer, never forced to fill it.
 - **Hero papers:** point at a paper in `PaperFan`, or tap it, and it rises, straightens and plays what is on it while its neighbours make room.
 - **Hero scene:** `HeroScene` is pressed into the hero background in the background's own colour, a shade darker, with a light lower edge. It runs off the edges, moves only in place, and never uses wine or white fills. No faces, nothing falling. It stands still under reduced motion.
 - **True or false:** `TrueFalseDeck` is a pile of five cards on the right and an answer sheet on the left. Drag a card left or right, or use the buttons; it flips to say why, and the sheet is shaded and marked. Keep the statements short and the reasons to one or two lines.
@@ -90,6 +90,8 @@ Use `ScrollReveal` for scroll entrances: `rise` for a block, `stagger` for a lis
 - **Materials:** `MaterialsShelf` is a labelled example. Say materials appear once checked and published; the app does not send alerts for new ones.
 - **Courses:** `CoursePicker` on the home page shows what is inside a course; `CourseCards` is the full list. Both use `Pager`.
 - **Hero:** one headline colour, `oxblood`, with a `wineMuted` pen line through "wahala". The papers behind the curved edge stay.
+- **About:** `FileSorter` turns a mess of group-chat files into labelled course shelves, once by itself and then by button. `Principles` gives each rule a small picture that moves under the pointer. `PilotWall` lists the real pilot courses by track.
+- **Logo:** `BrandLink` goes to the home page; on the home page it scrolls to the top.
 - **Course Pod:** `PodTable` seats five coursemates round a table and adds a message for each. It is labelled as an example and uses roles, never made-up names.
 - **Testimonials:** real quotes only, in `features/landing/testimonials.ts`. While the list is empty the wall invites students to write the first one.
 

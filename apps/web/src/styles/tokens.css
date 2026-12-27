@@ -338,6 +338,7 @@ button:not(:disabled):active,
   /* Course codes read as words here, so their figures sit naturally instead of in columns. */
   .site .font-mono { font-variant-numeric: normal; }
   .t-mega { font-family: var(--font-serif); font-weight: 700; font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem); line-height: 1.05; letter-spacing: -0.035em; }
+  .t-page { font-family: var(--font-serif); font-weight: 700; font-size: clamp(2.375rem, 1.7rem + 2.7vw, 3.75rem); line-height: 1.07; letter-spacing: -0.034em; text-wrap: balance; }
   .site .t-title { font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.75rem); line-height: 1.14; font-weight: 700; letter-spacing: -0.028em; }
   .site .t-heading { font-size: clamp(1.5rem, 1.4rem + 0.4vw, 1.75rem); line-height: 1.25; letter-spacing: -0.02em; }
   .site .t-subheading { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: -0.012em; }
@@ -539,6 +540,42 @@ button:not(:disabled):active,
   .quiz-deck { grid-area: deck; }
   .quiz-sheet { grid-area: sheet; align-self: start; justify-self: start; }
 }
+
+/* About page. A drawing pressed into an inner hero, in the same way as the home page scene. */
+.pressed { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--color-oatDeep), var(--color-oat) 45%); stroke: color-mix(in srgb, var(--color-oatDeep), var(--color-oxblood) 11%); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pressed .pressed-line { fill: none; }
+@media (min-width: 1024px) { .pressed { filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
+@media (max-width: 1023px) { .pressed { opacity: 0.55; } }
+
+/* Group-chat files that fly on to their course shelves. */
+.sorter { position: relative; height: 440px; font-size: 0.9375rem; font-weight: 600; }
+@media (min-width: 640px) { .sorter { font-size: 1rem; } }
+.sorter-file {
+  position: absolute; z-index: 2; display: flex; align-items: center; gap: 8px; width: 45%; min-height: 60px; padding: 8px 14px;
+  border-radius: 16px; background: #fff; box-shadow: 0 14px 28px -14px rgba(68, 2, 15, 0.3), 0 1px 4px rgba(29, 25, 23, 0.06);
+  transition: left 800ms var(--ease-land), top 800ms var(--ease-land), rotate 800ms var(--ease-land);
+}
+.sorter-chat { position: absolute; z-index: 1; padding: 10px 16px; border-radius: 18px; background-color: var(--color-body); font-weight: 400; transition: opacity 300ms, scale 300ms; }
+.sorter-chat:nth-child(2) { background-color: var(--color-wineSoft); }
+.sorter-shelf { position: absolute; inset-inline: 0; height: 30.5%; padding: 12px 20px; border-radius: 24px; background: var(--color-body); color: var(--color-wine); opacity: 0; scale: 0.94; transition: opacity 400ms, scale 500ms var(--ease-land); }
+.sorter[data-sorted="true"] .sorter-shelf { opacity: 1; scale: 1; }
+.sorter[data-sorted="true"] .sorter-chat { opacity: 0; scale: 0.8; }
+
+/* The four rules: each card carries a small picture that wakes up under the pointer. */
+.rule { padding: 28px 28px 0; }
+@media (min-width: 1024px) { .rule { padding: 40px 40px 0; } }
+.rule-tab { display: block; width: 132px; height: 170px; padding: 16px; border-radius: 20px 20px 0 0; font-weight: 700; box-shadow: 0 -6px 24px -12px rgba(68, 2, 15, 0.25); translate: 0 calc(var(--i) * var(--i) * 6px); rotate: calc(var(--i) * 4deg); transform-origin: 50% 100%; transition: translate 420ms var(--ease-spring), rotate 420ms var(--ease-spring); }
+@media (max-width: 639px) { .rule-tab:last-child { display: none; } }
+.rule-noise { transition: opacity 300ms, translate 420ms var(--ease-spring), rotate 420ms var(--ease-spring); rotate: 3deg; }
+.rule-phone { display: block; width: 240px; height: 200px; padding: 18px 16px 0; border: 8px solid var(--color-oxblood); border-bottom: 0; border-radius: 34px 34px 0 0; background: #fff; overflow: hidden; transition: translate 420ms var(--ease-spring); translate: 0 14px; }
+.rule-paper { transition: translate 480ms var(--ease-spring), rotate 480ms var(--ease-spring); translate: 0 24px; rotate: -3deg; }
+li:hover > .rule .rule-tab { translate: calc(var(--i) * 16px) calc(var(--i) * var(--i) * 6px - 10px); rotate: calc(var(--i) * 7deg); }
+li:hover > .rule .rule-noise { opacity: 0.35; translate: 12px -8px; rotate: 9deg; }
+li:hover > .rule .rule-phone { translate: 0 0; }
+li:hover > .rule .rule-paper { translate: 0 0; rotate: 2deg; }
+
+.wall-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; height: 100%; min-height: 148px; padding: 18px; border-radius: 24px; transition: rotate 300ms var(--ease-spring), translate 300ms var(--ease-spring); }
+.wall-tile:hover { rotate: -2deg; translate: 0 -6px; }
 
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }

@@ -122,7 +122,7 @@ export function PublicLayout() {
         open={drawerOpen}
         onClose={closeDrawer}
         title="Menu"
-        header={<BrandLink size="sm" />}
+        header={<BrandLink size="sm" onClick={closeDrawer} />}
         footer={
           isAuthenticated ? (
             <Link
