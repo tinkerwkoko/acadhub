@@ -347,26 +347,41 @@ button:not(:disabled):active,
   @media (min-width: 1024px) { .slab { padding-block: 96px; } .slab-lift { border-radius: 48px 48px 0 0; } }
   .paper { padding: 1.4em; border-radius: 1em; background: #fff; box-shadow: 0 14px 30px -12px rgba(68, 2, 15, 0.22), 0 2px 6px rgba(29, 25, 23, 0.05); }
 
-  /* From week one to exam week: a row that scrolls sideways by itself, by swipe or by button. The page never waits for it. */
-  .story-fill { animation: storyFill 6500ms linear both; transform-origin: left; }
-  @keyframes storyFill { from { transform: scaleX(0); } }
-  /* What happens that week plays out when its card arrives: ticks land, bars grow. */
-  .scene-pop, .scene-fill { transition: transform 420ms var(--ease-spring) calc(180ms + var(--i, 0) * 130ms); }
+  /* Four weeks side by side: the open one takes the room the slim ones leave. Stacked below 1200px. */
+  .weeks { display: grid; gap: 12px; }
+  .week { position: relative; overflow: hidden; border-radius: 28px; }
+  .week-tab { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 80px; padding: 12px 20px; text-align: left; cursor: pointer; }
+  .week-mark { grid-column: 1; grid-row: 1; font-size: 3rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; color: var(--color-oxblood); text-align: center; transition: rotate 420ms var(--ease-spring), scale 420ms var(--ease-spring); }
+  .week-name { font-weight: 600; }
+  .week-mood { color: var(--color-slateWarm); transition: opacity 200ms; }
+  .week[data-open="true"] .week-mood { opacity: 0; }
+  .week[data-open="true"] .week-tab { cursor: default; }
+  .week[data-open="true"] .week-mark { rotate: -8deg; scale: 1.1; }
+  .week-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 420ms var(--ease-enter), opacity 260ms; }
+  .week[data-open="true"] .week-body { grid-template-rows: 1fr; opacity: 1; }
+  .week-inside { min-height: 0; overflow: hidden; display: grid; gap: 20px; padding-inline: 20px; }
+  .week-inside::after { content: ""; height: 4px; }
+  @media (min-width: 768px) { .week-inside { grid-template-columns: 1fr 1fr; align-items: center; gap: 32px; } .week-inside::after { grid-column: 1 / -1; } }
+  @media (min-width: 1200px) {
+    .weeks { --slim: 116px; --wide: calc(100cqw - 3 * var(--slim) - 36px); display: flex; height: 452px; }
+    .weeks-room { container-type: inline-size; }
+    .week { flex: none; width: var(--slim); transition: width 520ms var(--ease-enter); }
+    .week[data-open="true"] { width: var(--wide); }
+    .week-tab { position: absolute; inset: 0; height: 100%; padding: 28px 0; grid-template: auto 1fr auto / var(--slim); justify-items: center; gap: 16px; }
+    .week-name { grid-row: 1; }
+    .week-mark { grid-row: 2; align-self: center; font-size: 6.5rem; }
+    .week-mood { grid-row: 3; }
+    .week-body { position: absolute; inset: 0 0 0 var(--slim); display: block; pointer-events: none; }
+    .week[data-open="true"] .week-body { pointer-events: auto; transition: opacity 320ms 180ms; }
+    .week-inside { width: calc(var(--wide) - var(--slim)); height: 100%; padding: 32px 40px 32px 16px; gap: 40px; }
+    .week-inside::after { content: none; }
+    .week:not([data-open="true"]):hover .week-mark { rotate: -8deg; }
+  }
+  /* What happens that week plays out when its panel opens: ticks land, bars grow. */
+  .scene-pop, .scene-fill { transition: transform 420ms var(--ease-spring) calc(300ms + var(--i, 0) * 130ms); }
   .scene-pop { transform: scale(0); }
   .scene-fill { transform: scaleX(0); transform-origin: left; transition-timing-function: var(--ease-enter); transition-duration: 700ms; }
-  .semester-card[aria-current] :is(.scene-pop, .scene-fill) { transform: none; }
-  .semester-cards {
-    --card: 88%; --gap: 12px; --edge: 16px;
-    display: flex; gap: var(--gap); padding-inline: max(var(--edge), 50% - 656px + var(--edge));
-    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
-  }
-  .semester-cards::-webkit-scrollbar { display: none; }
-  .semester-card { flex: 0 0 var(--card); overflow: hidden; border-radius: 28px; scroll-snap-align: center; opacity: 0.55; transition: opacity 300ms var(--ease-standard); }
-  .semester-card[aria-current] { opacity: 1; }
-  .semester-card:not([aria-current]):hover { opacity: 0.8; }
-  @media (min-width: 640px) { .semester-cards { --edge: 32px; } }
-  @media (min-width: 768px) { .semester-cards { --card: 80%; --gap: 20px; } }
-  @media (min-width: 1024px) { .semester-cards { --edge: 48px; } .semester-card { min-height: 340px; } }
+  .week[data-open="true"] :is(.scene-pop, .scene-fill) { transform: none; }
 
   /* ----------------------------------------------------------- Buttons */
   .btn {
@@ -445,45 +460,41 @@ button:not(:disabled):active,
 .paper-slot[data-up] .play-talk { animation: talk 700ms var(--ease-standard) calc(var(--i, 0) * 120ms) infinite; }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 
-/* Study things drifting beside the hero headline. Each side is exactly the room the headline leaves
-   (its half width is about 5 times its own font size), and every piece is a share of that room. */
-.hero-drift { position: absolute; inset: 0; z-index: 10; pointer-events: none; --lean-x: 0; --lean-y: 0; }
-.drift-side { position: absolute; top: 0; width: 50%; height: 104px; }
-.drift-left { right: 50%; }
-.drift-right { left: 50%; }
-.drift {
-  position: absolute; left: var(--x); top: var(--y); width: var(--w); rotate: var(--r, 0deg); pointer-events: auto;
-  translate: calc(var(--lean-x) * var(--depth, 0px)) calc(var(--lean-y) * var(--depth, 0px));
-  transition: translate 700ms var(--ease-enter); animation: popIn 520ms var(--ease-spring) var(--in, 0ms) both;
+/* The hero desk scene, pressed into the background like a stamp in paper: the background's own colour a shade
+   darker, with a light lower edge. Each half is anchored to the headline and runs off the outer edge. */
+.scene { --press: color-mix(in srgb, var(--color-oatDeep), var(--color-oxblood) 11%); position: absolute; inset: 0; overflow: hidden; animation: sceneIn 900ms 200ms both; }
+@keyframes sceneIn { from { opacity: 0; } }
+.scene svg { position: absolute; top: 0; overflow: visible; width: 312px; height: auto; fill: var(--color-oatDeep); stroke: var(--press); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.scene-left { right: 50%; }
+.scene-right { left: 50%; }
+.scene .scene-line { fill: none; }
+.scene .scene-hole { fill: var(--color-oat); }
+.scene .scene-band { stroke: var(--color-oatDeep); stroke-width: 13; }
+.scene text { fill: var(--press); stroke: none; }
+.scene [stroke-width="14"] + .scene-band { stroke-width: 8; }
+.scene-glide { animation: glide 7s ease-in-out infinite; }
+@keyframes glide { 50% { transform: translate(-16px, 10px) rotate(-1.5deg); } }
+.scene-nod { transform-box: fill-box; transform-origin: 50% 100%; animation: nod 1.6s ease-in-out infinite alternate; }
+@keyframes nod { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.scene-steam { animation: steam 3.6s ease-in-out infinite; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(8px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+.scene-hand { transform-origin: 450px 130px; animation: tickRound 12s linear infinite; }
+@keyframes tickRound { to { transform: rotate(360deg); } }
+.scene-page { transform-origin: 246px 0; animation: turn 9s ease-in-out infinite; }
+@keyframes turn { 0%, 60% { transform: none; } 78%, 100% { transform: scaleX(-1); } }
+.scene-write { stroke-dasharray: 1; animation: write 7s linear infinite; }
+@keyframes write { 0%, 8% { stroke-dashoffset: 1; opacity: 1; } 55%, 88% { stroke-dashoffset: 0; opacity: 1; } 96%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.scene-pencil { animation: pencil 7s linear infinite; }
+@keyframes pencil { 0%, 8% { transform: none; } 20% { transform: translate(27px, 6px); } 32% { transform: translate(54px, -4px); } 44% { transform: translate(80px, 6px); } 55%, 88% { transform: translateX(104px); } 100% { transform: none; } }
+@media (max-width: 639px) {
+  .scene { height: 112px; mask-image: linear-gradient(#000 78%, transparent); }
+  .scene svg { top: -16px; }
 }
-.drift-bob { display: block; animation: bob var(--t, 7s) ease-in-out var(--in, 0ms) infinite; }
-.drift svg { display: block; width: 100%; height: auto; overflow: visible; transition: scale 320ms var(--ease-spring), rotate 320ms var(--ease-spring); }
-.drift:hover svg { scale: 1.12; rotate: -8deg; }
-@keyframes bob { 50% { transform: translateY(-12px) rotate(4deg); } }
-.drift[data-name="plane"] { --x: 10%; --y: 30px; --w: 44%; --t: 8s; --in: 300ms; }
-.drift[data-name="headphones"] { --x: 12%; --y: 32px; --w: 27%; --r: -10deg; --t: 7s; --in: 420ms; }
-.drift[data-name="calculator"] { --x: 62%; --y: 26px; --w: 23%; --r: 10deg; --t: 9s; --in: 540ms; }
-.drift:is([data-name="book"], [data-name="pencil"], [data-name="mug"]) { display: none; }
 @media (min-width: 640px) {
-  .drift-side { width: calc(50% - 5 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); max-width: 400px; height: 440px; }
-  .drift-left { right: auto; left: max(0px, 50% - 5 * 4.5rem - 400px); }
-  .drift-right { left: auto; right: max(0px, 50% - 5 * 4.5rem - 400px); }
-  .drift[data-name="plane"] { --x: 38%; --y: 8%; --w: 50%; }
-  .drift[data-name="book"] { display: block; --x: 8%; --y: 42%; --w: 40%; --r: -8deg; --t: 9s; --in: 460ms; }
-  .drift[data-name="pencil"] { display: block; --x: 52%; --y: 76%; --w: 42%; --r: -32deg; --t: 6.5s; --in: 620ms; }
-  .drift[data-name="headphones"] { --x: 16%; --y: 9%; --w: 32%; }
-  .drift[data-name="calculator"] { --x: 60%; --y: 32%; --w: 27%; }
-  .drift[data-name="mug"] { display: block; --x: 20%; --y: 66%; --w: 30%; --r: 6deg; --t: 7.5s; --in: 700ms; }
+  .scene-left { right: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
+  .scene-right { left: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
 }
-/* Only wide screens have room to lean. */
-@media (min-width: 1024px) {
-  .drift[data-name="plane"] { --depth: 44px; }
-  .drift[data-name="book"] { --depth: 20px; }
-  .drift[data-name="pencil"] { --depth: 32px; }
-  .drift[data-name="headphones"] { --depth: 28px; }
-  .drift[data-name="calculator"] { --depth: 44px; }
-  .drift[data-name="mug"] { --depth: 20px; }
-}
+@media (min-width: 1024px) { .scene svg { width: 520px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
 
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
 .deck { display: grid; grid-template: "pile pile" auto "no yes" auto "marks marks" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }

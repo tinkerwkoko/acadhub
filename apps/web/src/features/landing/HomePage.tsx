@@ -7,11 +7,12 @@ import { INITIAL_COURSES } from '../../lib/seedData';
 import { TrackToggle } from './components/CourseCards';
 import { CourseFinder } from './components/CourseFinder';
 import { CoursePicker } from './components/CoursePicker';
-import { HeroDrift } from './components/HeroDrift';
+import { HeroScene } from './components/HeroScene';
 import { MaterialsShelf } from './components/MaterialsShelf';
 import { PaperFan } from './components/Papers';
 import { PodTable } from './components/PodTable';
-import { SemesterSlider } from './components/SemesterSlider';
+import { SemesterPanels } from './components/SemesterPanels';
+import { Struck } from './components/Struck';
 import { StudentWall } from './components/StudentWall';
 import { StudyDays } from './components/StudyDays';
 import { TrueFalseDeck } from './components/TrueFalseDeck';
@@ -59,17 +60,12 @@ export function HomePage() {
   return (
     <>
       <section className="relative isolate overflow-hidden bg-oat">
-        <HeroDrift />
-        <div className="page pt-28 sm:pt-14 lg:pt-16 pb-8 lg:pb-10 text-center">
+        <HeroScene />
+        <div className="page relative pt-28 sm:pt-14 lg:pt-16 pb-14 lg:pb-20 text-center">
           <h1 className="t-mega text-oxblood rise-in">
             Your whole semester, <br className="hidden sm:block" />
             minus the{' '}
-            <span className="relative inline-block">
-              wahala
-              <svg aria-hidden="true" viewBox="0 0 300 40" preserveAspectRatio="none" className="strike absolute -inset-x-[4%] top-[44%] h-[0.3em] w-[108%] overflow-visible text-wineMuted">
-                <path d="M4 25 C60 12 120 30 176 17 S262 12 296 20" fill="none" stroke="currentColor" strokeWidth="0.09em" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-              </svg>
-            </span>
+            <Struck>wahala</Struck>
             .
           </h1>
           <p className="mx-auto mt-5 max-w-[44ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
@@ -102,7 +98,17 @@ export function HomePage() {
       </section>
 
       <section className="slab bg-white" aria-labelledby="semester-heading">
-        <SemesterSlider />
+        <div className="page">
+          <ScrollReveal className="mx-auto max-w-2xl text-center">
+            <h2 id="semester-heading" className="t-title">
+              Every week has its own <Struck>wahala</Struck>
+            </h2>
+            <p className="t-lead mx-auto mt-4">Four moments every student knows, and what AcadHub does about them.</p>
+          </ScrollReveal>
+          <ScrollReveal delayMs={120} className="mt-10 lg:mt-12">
+            <SemesterPanels />
+          </ScrollReveal>
+        </div>
       </section>
 
       <section className="slab bg-body">
