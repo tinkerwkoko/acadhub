@@ -50,7 +50,8 @@ export function StudyDays() {
                 aria-pressed={on}
                 aria-label={`Week ${week + 1}, ${day}`}
                 onClick={() => setRead(on ? read.filter((x) => x !== id) : [...read, id])}
-                className={`grid h-11 sm:h-12 place-items-center rounded-xl cursor-pointer transition-colors ${on ? 'bg-wine text-white' : 'bg-white hover:bg-wineSoft'}`}
+                style={{ '--n': id } as React.CSSProperties}
+                className={`day grid h-11 sm:h-12 place-items-center rounded-xl cursor-pointer transition-colors ${on ? 'bg-wine text-white' : 'bg-white hover:bg-wineSoft'}`}
               >
                 {on ? <Check size={18} strokeWidth={3} aria-hidden="true" className="pop-in" /> : null}
               </button>

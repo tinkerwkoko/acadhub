@@ -54,7 +54,7 @@ export function CoursePicker({ courses }: { courses: CourseItem[] }) {
   return (
     <div className="grid lg:grid-cols-12 gap-x-12 items-start">
       <div className="lg:col-span-5">
-        <ul className="space-y-1">
+        <ul className="cascade space-y-1">
           {shown.map((c) => {
             const active = c.slug === open.slug;
             return (

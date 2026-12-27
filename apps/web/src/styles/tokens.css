@@ -106,6 +106,7 @@
   --ease-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
   --ease-enter: cubic-bezier(0, 0, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-land: cubic-bezier(0.22, 1.25, 0.36, 1);
   --default-transition-duration: 150ms;
   --default-transition-timing-function: var(--ease-standard);
 
@@ -342,9 +343,9 @@ button:not(:disabled):active,
   .site .t-subheading { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: -0.012em; }
 
   /* Full-width website section. Only the first one after the hero, .slab-lift, has the rounded top. */
-  .slab { padding-block: 72px; }
+  .slab { padding-block: 88px; overflow-x: clip; }
   .slab-lift { position: relative; margin-top: -48px; border-radius: 40px 40px 0 0; }
-  @media (min-width: 1024px) { .slab { padding-block: 96px; } .slab-lift { border-radius: 48px 48px 0 0; } }
+  @media (min-width: 1024px) { .slab { padding-block: 128px; } .slab-tall { display: grid; align-content: center; min-height: min(88svh, 860px); } .slab-lift { border-radius: 48px 48px 0 0; } }
   .paper { padding: 1.4em; border-radius: 1em; background: #fff; box-shadow: 0 14px 30px -12px rgba(68, 2, 15, 0.22), 0 2px 6px rgba(29, 25, 23, 0.05); }
 
   /* Four weeks side by side: the open one takes the room the slim ones leave. Stacked below 1200px. */
@@ -363,13 +364,13 @@ button:not(:disabled):active,
   .week-inside::after { content: ""; height: 4px; }
   @media (min-width: 768px) { .week-inside { grid-template-columns: 1fr 1fr; align-items: center; gap: 32px; } .week-inside::after { grid-column: 1 / -1; } }
   @media (min-width: 1200px) {
-    .weeks { --slim: 116px; --wide: calc(100cqw - 3 * var(--slim) - 36px); display: flex; height: 452px; }
+    .weeks { --slim: 116px; --wide: calc(100cqw - 3 * var(--slim) - 36px); display: flex; height: clamp(500px, 62svh, 600px); }
     .weeks-room { container-type: inline-size; }
     .week { flex: none; width: var(--slim); transition: width 520ms var(--ease-enter); }
     .week[data-open="true"] { width: var(--wide); }
     .week-tab { position: absolute; inset: 0; height: 100%; padding: 28px 0; grid-template: auto 1fr auto / var(--slim); justify-items: center; gap: 16px; }
     .week-name { grid-row: 1; }
-    .week-mark { grid-row: 2; align-self: center; font-size: 6.5rem; }
+    .week-mark { grid-row: 2; align-self: center; font-size: 7.5rem; }
     .week-mood { grid-row: 3; }
     .week-body { position: absolute; inset: 0 0 0 var(--slim); display: block; pointer-events: none; }
     .week[data-open="true"] .week-body { pointer-events: auto; transition: opacity 320ms 180ms; }
@@ -427,17 +428,44 @@ button:not(:disabled):active,
 @keyframes drawerIn { from { transform: translateX(-100%); } to { transform: none; } }
 .drawer-in { animation: drawerIn 240ms var(--ease-enter) both; }
 .rise-in { animation: riseIn 600ms var(--ease-enter) both; }
-.reveal-rise, .reveal-stagger > * {
+.reveal-rise, .reveal-side, .reveal-stagger > * {
   opacity: 0;
-  transform: translateY(40px);
-  transition: opacity 700ms var(--ease-enter), transform 700ms var(--ease-enter);
+  transition: opacity 600ms var(--ease-enter), transform 950ms var(--ease-land);
 }
-.reveal-rise.is-visible, .reveal-stagger.is-visible > * { opacity: 1; transform: none; }
-.reveal-stagger > :nth-child(2) { transition-delay: 90ms; }
-.reveal-stagger > :nth-child(3) { transition-delay: 180ms; }
-.reveal-stagger > :nth-child(4) { transition-delay: 270ms; }
-.reveal-stagger > :nth-child(n + 5) { transition-delay: 360ms; }
-@media print, (prefers-reduced-motion: reduce) { .reveal-rise, .reveal-stagger > * { opacity: 1; transform: none; } }
+.reveal-rise, .reveal-stagger > * { transform: translateY(84px) scale(0.96); }
+.reveal-side { transform: translate(110px, 48px) rotate(5deg) scale(0.92); transform-origin: 0 100%; }
+:is(.reveal-rise, .reveal-side).is-visible, .reveal-stagger.is-visible > * { opacity: 1; transform: none; }
+.reveal-stagger > :nth-child(2) { transition-delay: 130ms; }
+.reveal-stagger > :nth-child(3) { transition-delay: 260ms; }
+.reveal-stagger > :nth-child(4) { transition-delay: 390ms; }
+.reveal-stagger > :nth-child(n + 5) { transition-delay: 520ms; }
+/* The parts of a block follow it in, one after the other: list rows, week panels, study days. */
+@keyframes partIn { from { opacity: 0; transform: translateY(var(--from, 40px)) scale(0.94); } }
+.is-visible :is(.cascade > *, .week, .day) { animation: partIn 700ms var(--ease-land) calc(180ms + var(--n, 0) * var(--gap-ms, 90ms)) both; }
+.reveal-rise.reveal-parts { opacity: 1; transform: none; }
+:is(.reveal-rise, .reveal-side, .reveal-stagger):not(.is-visible) :is(.cascade > *, .week, .day) { opacity: 0; }
+:is(.reveal-rise, .reveal-side, .reveal-stagger):not(.is-visible) .strike { animation: none; clip-path: inset(0 100% 0 0); }
+.week { --from: 160px; --gap-ms: 130ms; }
+.day { --from: 20px; --gap-ms: 24ms; }
+:is(.cascade > *, .week):nth-child(2) { --n: 1; }
+:is(.cascade > *, .week):nth-child(3) { --n: 2; }
+:is(.cascade > *, .week):nth-child(4) { --n: 3; }
+.cascade > :nth-child(5) { --n: 4; }
+.cascade > :nth-child(n + 6) { --n: 5; }
+/* Browsers that can tie motion to scrolling also let the hero slip away in layers. The page itself is never held. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .hero-copy { animation: heroAway linear both; animation-timeline: scroll(root); animation-range: 0 640px; }
+    .scene svg { animation: sceneAway linear both; animation-timeline: scroll(root); animation-range: 0 760px; }
+  }
+}
+@keyframes heroAway { to { transform: translateY(110px) scale(0.94); opacity: 0.25; } }
+@keyframes sceneAway { to { transform: translateY(190px); } }
+@media print, (prefers-reduced-motion: reduce) {
+  .reveal-rise, .reveal-side, .reveal-stagger > * { opacity: 1; transform: none; }
+  .reveal-rise :is(.cascade > *, .week, .day), .reveal-side :is(.cascade > *, .week, .day), .reveal-stagger .cascade > * { opacity: 1 !important; }
+  .reveal-stagger .strike { clip-path: none !important; }
+}
 
 
 /* Quiz and pod feedback */
@@ -496,12 +524,27 @@ button:not(:disabled):active,
 }
 @media (min-width: 1024px) { .scene svg { width: 520px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
 
+/* The quiz: words and answer sheet on the left, cards on the right. On a phone the sheet comes last. */
+.quiz { display: grid; gap: 48px; }
+.quiz-sheet { width: 100%; max-width: 420px; justify-self: center; }
+.sheet { padding: 24px; border-radius: 20px; background: #fff; box-shadow: var(--shadow-card); rotate: -2deg; }
+.sheet-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-inline: 12px; border-radius: 14px; transition: background-color 300ms; }
+.sheet-bubble { position: relative; display: grid; place-items: center; width: 38px; height: 26px; border: 2px solid var(--color-wineMuted); border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--color-slateWarm); overflow: hidden; }
+.sheet-shaded { border-color: var(--color-oxblood); color: transparent; }
+.sheet-shaded::after { content: ""; position: absolute; inset: 0; background: var(--color-oxblood); animation: shade 420ms var(--ease-standard) both; }
+@keyframes shade { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (min-width: 1024px) {
+  .quiz { grid-template: "intro deck" auto "sheet deck" auto / minmax(0, 5fr) minmax(0, 7fr); gap: 36px 48px; align-items: center; }
+  .quiz-intro { grid-area: intro; align-self: end; }
+  .quiz-deck { grid-area: deck; }
+  .quiz-sheet { grid-area: sheet; align-self: start; justify-self: start; }
+}
+
 /* True or false: a pile of cards with a button on each side. On a phone the buttons sit under the pile. */
-.deck { display: grid; grid-template: "pile pile" auto "no yes" auto "marks marks" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
+.deck { display: grid; grid-template: "pile pile" auto "no yes" auto / 1fr 1fr; gap: 24px 12px; justify-items: center; align-items: center; }
 .deck-pile { grid-area: pile; position: relative; width: min(100%, 360px); height: 400px; margin-bottom: 8px; }
 .deck-false { grid-area: no; }
 .deck-true { grid-area: yes; }
-.deck-marks { grid-area: marks; display: flex; gap: 8px; }
 .deck-choice {
   display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 64px;
   border-radius: 24px; font-size: 1.25rem; font-weight: 600; box-shadow: var(--shadow-card);
@@ -518,11 +561,15 @@ button:not(:disabled):active,
 }
 .deck-back { transform: rotateY(180deg); align-items: flex-start; }
 @media (min-width: 768px) {
-  .deck { grid-template: "no pile yes" auto "marks marks marks" auto / 1fr 380px 1fr; gap: 40px clamp(16px, 6vw, 88px); }
-  .deck-pile { width: 380px; }
-  .deck-choice { flex-direction: column; width: clamp(104px, 11vw, 136px); aspect-ratio: 1; border-radius: 999px; }
+  .deck { grid-template: "no pile yes" auto / 1fr 380px 1fr; gap: 0 clamp(12px, 2.4vw, 36px); }
+  .deck-pile { width: 380px; height: 460px; }
+  .deck-choice { flex-direction: column; width: clamp(100px, 8.4vw, 128px); aspect-ratio: 1; border-radius: 999px; }
   .deck-false { justify-self: end; }
   .deck-true { justify-self: start; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .deck { grid-template-columns: 1fr 312px 1fr; gap: 0 12px; }
+  .deck-pile { width: 312px; height: 420px; }
 }
 
 /* The pen line through "wahala", then the papers sliding up from behind the edge. */
