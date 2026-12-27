@@ -1,16 +1,17 @@
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
+import { ScrollReveal } from '../../../components/ScrollReveal';
 import type { CourseItem } from '../../../lib/seedData';
 
 /** Courses set as a library index: code, title, details, all on one line where there is room. */
 export function CourseIndex({ courses }: { courses: CourseItem[] }) {
   return (
-    <ul className="border-t border-ink">
+    <ScrollReveal as="ul" effect="stagger">
       {courses.map((c) => (
-        <li key={c.slug} className="border-b border-divider">
+        <li key={c.slug} className="border-b border-divider last:border-b-0">
           <Link
             to={`/app/courses/${c.slug}`}
-            className="row-link group grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[136px_minmax(0,1fr)_200px_auto] items-center gap-x-6 gap-y-1 py-5 md:px-4 hover:bg-wineSoft transition-colors"
+            className="row-link group grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[136px_minmax(0,1fr)_200px_auto] items-center gap-x-6 gap-y-1 py-5 md:px-4 rounded-xl hover:bg-wineSoft transition-colors"
           >
             <span className="font-mono text-sm font-semibold text-wine">{c.code}</span>
             <span className="t-subheading col-start-1 md:col-start-auto text-ink">{c.title}</span>
@@ -25,7 +26,7 @@ export function CourseIndex({ courses }: { courses: CourseItem[] }) {
           </Link>
         </li>
       ))}
-    </ul>
+    </ScrollReveal>
   );
 }
 

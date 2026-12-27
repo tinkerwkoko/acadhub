@@ -109,7 +109,9 @@ export function PodImageThumbnail({
         src={objectUrl}
         alt={attachment.originalFilename}
         loading="lazy"
-        className={`w-full object-cover transition-transform duration-200 group-hover:scale-[1.01] motion-reduce:transition-none ${
+        draggable={isMine}
+        onContextMenu={isMine ? undefined : (e) => e.preventDefault()}
+        className={`${isMine ? '' : 'no-save '}w-full object-cover transition-transform duration-200 group-hover:scale-[1.01] motion-reduce:transition-none ${
           isSingle ? 'max-h-72 aspect-auto' : 'h-32 sm:h-40'
         }`}
       />
@@ -121,6 +123,7 @@ interface PodImageLightboxModalProps {
   image: {
     attachment: PodMessageAttachmentItem;
     objectUrl: string;
+    isMine: boolean;
     senderName?: string;
   } | null;
   onClose: () => void;
@@ -202,8 +205,10 @@ export function PodImageLightboxModal({ image, onClose }: PodImageLightboxModalP
           <img
             src={image.objectUrl}
             alt={image.attachment.originalFilename}
+            draggable={image.isMine}
+            onContextMenu={image.isMine ? undefined : (e) => e.preventDefault()}
             style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-            className="max-w-full max-h-[72dvh] object-contain rounded-2xl shadow-sm transition-transform duration-150 motion-reduce:transition-none"
+            className={`${image.isMine ? '' : 'no-save '}max-w-full max-h-[72dvh] object-contain rounded-2xl shadow-sm transition-transform duration-150 motion-reduce:transition-none`}
           />
         </div>
       </div>

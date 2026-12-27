@@ -147,6 +147,7 @@ export function PodConversationPanel({
   const [lightboxImage, setLightboxImage] = useState<{
     attachment: PodMessageAttachmentItem;
     objectUrl: string;
+    isMine: boolean;
     senderName?: string;
   } | null>(null);
 
@@ -884,6 +885,7 @@ export function PodConversationPanel({
                                     setLightboxImage({
                                       attachment,
                                       objectUrl,
+                                      isMine: msg.isMine,
                                       senderName: msg.isMine ? 'You' : msg.sender.fullName
                                     })
                                   }

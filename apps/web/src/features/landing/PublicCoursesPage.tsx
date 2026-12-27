@@ -23,7 +23,7 @@ export function PublicCoursesPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filter by code or title"
-          className="min-h-12 px-5 rounded-full bg-white border border-stoneWarm text-base text-ink placeholder-stoneWarm focus:border-wine w-full max-w-md"
+          className="min-h-12 px-5 rounded-full bg-white border border-divider text-base text-ink placeholder-stoneWarm focus:border-wine w-full max-w-md"
         />
       </PageIntro>
       <section className="bg-white pt-12 pb-16 lg:pb-24">

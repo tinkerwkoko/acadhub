@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ACADHUB_CONFIG } from '@acadhub/shared';
 import { Plus } from 'lucide-react';
 import { ApiClientError, apiClient } from '../../lib/apiClient';
+import { ScrollReveal } from '../../components/ScrollReveal';
 import { PageIntro } from './components/PageIntro';
 
 const FAQ_GROUPS = [
@@ -85,8 +86,8 @@ export function FaqContactPage() {
       <div className="page pb-16 lg:pb-24 grid lg:grid-cols-12 gap-x-8 gap-y-12 items-start">
         <div className="lg:col-span-7 space-y-12">
           {FAQ_GROUPS.map((group, gIdx) => (
-            <section key={group.heading}>
-              <h2 className="t-subheading pb-4 border-b border-ink">{group.heading}</h2>
+            <ScrollReveal key={group.heading}>
+              <h2 className="t-subheading pb-4 border-b border-divider">{group.heading}</h2>
               {group.items.map((item, iIdx) => {
                 const key = `${gIdx}-${iIdx}`;
                 const isOpen = openKey === key;
@@ -120,7 +121,7 @@ export function FaqContactPage() {
                   </div>
                 );
               })}
-            </section>
+            </ScrollReveal>
           ))}
         </div>
 
@@ -140,7 +141,7 @@ export function FaqContactPage() {
                   required
                   type="text"
                   placeholder="Your name"
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <div>
@@ -153,7 +154,7 @@ export function FaqContactPage() {
                   required
                   type="email"
                   placeholder="you@example.com"
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <div>
@@ -165,7 +166,7 @@ export function FaqContactPage() {
                   required
                   rows={4}
                   placeholder="Tell us how we can help..."
-                  className="w-full px-4 py-3 rounded-xl bg-body border border-stoneWarm text-base focus:border-wine"
+                  className="w-full px-4 py-3 rounded-xl bg-body border border-divider text-base focus:border-wine"
                 />
               </div>
               <button

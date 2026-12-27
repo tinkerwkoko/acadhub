@@ -177,54 +177,29 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      {/* Responsive Structured Landing Footer */}
-      <footer className="w-full bg-oat py-12 sm:py-16 mt-auto">
-        <div className="page space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-5 space-y-3 max-w-sm">
-              <BrandLink
-                size="sm"
-                tagline="A calm study platform built for university students."
-              />
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
-              {FOOTER_SECTIONS.map((section) => (
-                <div key={section.heading} className="space-y-3">
-                  <h2 className="text-sm font-semibold text-ink">
-                    {section.heading}
-                  </h2>
-                  <ul className="space-y-1 text-sm text-slateWarm">
-                    {section.links.map((item) => (
-                      <li key={item.to}>
-                        <Link
-                          to={item.to}
-                          className="inline-flex items-center min-h-9 hover:text-ink transition-colors"
-                        >
-                          {item.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
+      <footer className="mt-auto">
+        <div className="page py-8 lg:py-10 flex flex-col lg:flex-row justify-between gap-8">
+          <div>
+            <BrandLink size="sm" />
+            <p className="mt-3 text-sm text-slateWarm">A calm study platform built for university students.</p>
+            <p className="mt-1 text-sm text-stoneWarm">&copy; {new Date().getFullYear()} AcadHub</p>
           </div>
-
-          <div className="pt-6 border-t border-divider/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm text-stoneWarm">
-            <p>&copy; {new Date().getFullYear()} AcadHub. Built for focused university study.</p>
-            <div className="flex flex-wrap items-center gap-5">
-              <Link to="/privacy" className="hover:text-ink transition-colors">
-                Privacy
-              </Link>
-              <Link to="/terms" className="hover:text-ink transition-colors">
-                Terms
-              </Link>
-              <Link to="/faq" className="hover:text-ink transition-colors">
-                Support
-              </Link>
-            </div>
-          </div>
+          <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
+            {FOOTER_SECTIONS.map((section) => (
+              <div key={section.heading} className="first:row-span-2">
+                <h2 className="text-sm font-semibold text-ink">{section.heading}</h2>
+                <ul className="mt-1 text-sm text-slateWarm">
+                  {section.links.map((item) => (
+                    <li key={item.to}>
+                      <Link to={item.to} className="inline-flex items-center min-h-8 hover:text-wine transition-colors">
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
         </div>
       </footer>
     </div>

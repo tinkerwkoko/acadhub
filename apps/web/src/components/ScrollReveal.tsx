@@ -2,52 +2,51 @@ import { useEffect, useRef, useState } from 'react';
 
 interface ScrollRevealProps {
   children: React.ReactNode;
+  as?: 'div' | 'ol' | 'ul' | 'dl';
   className?: string;
+  /** 'rise' fades the block up. 'stagger' does the same to each child in turn. 'none' only starts the drawing animations inside. */
+  effect?: 'rise' | 'stagger' | 'none';
   delayMs?: number;
-  /** Text is never hidden while it waits: 'rise' only shifts it. 'none' leaves the block in place and only starts the drawing animations inside it. */
-  effect?: 'rise' | 'none';
 }
 
-export function ScrollReveal({ children, className = '', delayMs = 0, effect = 'rise' }: ScrollRevealProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+/** Brings a block in the first time it scrolls into view. Without IntersectionObserver it simply shows. */
+export function ScrollReveal({
+  children,
+  as: Tag = 'div',
+  className = '',
+  effect = 'rise',
+  delayMs = 0
+}: ScrollRevealProps) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
 
   useEffect(() => {
     const node = ref.current;
-    if (!node) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-
+    if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+      ([entry]) => {
+        // Also show blocks already scrolled past, e.g. after a jump to the end of the page.
+        if (entry && (entry.isIntersecting || entry.boundingClientRect.top < 0)) {
           setVisible(true);
           observer.disconnect();
         }
       },
-      { rootMargin: '0px 0px -10% 0px' }
+      { rootMargin: '0px 0px -12% 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
-  const hidden = effect === 'rise' && !visible;
+  const effectClass = effect === 'none' ? '' : `reveal-${effect}`;
   return (
-    <div
-      ref={ref}
-      className={`${className} ${visible ? 'is-visible' : ''}`.trim()}
-      style={
-        effect === 'rise'
-          ? {
-              transform: hidden ? 'translateY(24px)' : 'none',
-              transition: `transform 600ms var(--ease-enter) ${delayMs}ms`
-            }
-          : undefined
-      }
+    <Tag
+      ref={ref as React.RefObject<never>}
+      className={[className, effectClass, visible && 'is-visible'].filter(Boolean).join(' ')}
+      style={delayMs ? { transitionDelay: `${delayMs}ms` } : undefined}
+      // Keyboard focus must never land on something still hidden.
+      onFocus={() => setVisible(true)}
     >
       {children}
-    </div>
+    </Tag>
   );
 }
