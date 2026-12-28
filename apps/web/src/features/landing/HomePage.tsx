@@ -76,9 +76,6 @@ export function HomePage() {
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
             <CourseFinder />
           </div>
-          <p className="mt-4 text-balance text-base text-slateWarm rise-in" style={{ animationDelay: '220ms' }}>
-            Free during the pilot, starting with LASU Computer Science.
-          </p>
         </div>
         <PaperFan />
       </section>
