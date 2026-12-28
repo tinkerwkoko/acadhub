@@ -57,7 +57,7 @@ npm run build
 
 ## Monorepo Structure and Staging Deployments
 
-- **`apps/web`**: React + Vite PWA frontend and Cloudflare Worker (`acadhub-staging` on `staging.acadhub.study`; `acadhub` on `acadhub.study`).
+- **`apps/web`**: Next.js 16 (static export) PWA frontend and Cloudflare Worker (`acadhub-staging` on `staging.acadhub.study`; `acadhub` on `acadhub.study`).
 - **`apps/api`**: NestJS + Fastify backend API deployed on Render (`acadhub-api-staging` on `api-staging.acadhub.study`).
 - **`packages/shared`**: Shared constants, schemas, and utilities consumed by workspace packages.
 

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useSession } from './context/SessionContext';
 import { shouldPreserveNextOnUnauthenticated } from './lib/navigationGuards';
+import { titleForPath } from './lib/publicPages';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -37,10 +38,11 @@ import { PodWorkspacePage } from './features/pods/PodWorkspacePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { StudyTimerPage } from './features/timer/StudyTimerPage';
 
-function ScrollToTop() {
+function RouteChange() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    document.title = titleForPath(pathname);
   }, [pathname]);
   return null;
 }
@@ -100,7 +102,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <>
-      <ScrollToTop />
+      <RouteChange />
       <RecoveryRouteGuard />
       <Routes>
         {/* Public Marketing & Info Site */}

@@ -9,7 +9,7 @@ It is anchored to the single living master roadmap in [docs/product-roadmap.md](
 
 Monorepo using npm workspaces (`apps/*`, `packages/*`):
 
-- **`apps/web`** — React + TypeScript + Vite PWA frontend deployed on Cloudflare Workers.
+- **`apps/web`** — Next.js 16 (static export) + React + TypeScript PWA frontend deployed on Cloudflare Workers.
 - **`apps/api`** — NestJS 11 + Fastify 5 + Drizzle ORM + `pg` REST API (`/api/v1`) deployed on Render.
 - **`packages/shared`** — Shared constants, validation schemas, and utilities consumed by `web` and `api`.
 - **`supabase/migrations/`** — Authoritative forward-only SQL migrations (`0001`–`0015`+) and RLS policies.

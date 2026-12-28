@@ -244,7 +244,7 @@ export function createAdminApiClient(deps: {
     }
   ): Promise<T> {
     if (!baseUrl) {
-      throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+      throw new AdminApiError('NEXT_PUBLIC_API_BASE_URL is not configured.', 0);
     }
     const token = await deps.getAccessToken();
     if (!token) {
@@ -855,7 +855,7 @@ export function createAdminApiClient(deps: {
     },
 
     async downloadCsvExport(dataset: string): Promise<void> {
-      if (!baseUrl) throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+      if (!baseUrl) throw new AdminApiError('NEXT_PUBLIC_API_BASE_URL is not configured.', 0);
       const token = await deps.getAccessToken();
       if (!token) throw new AdminApiError('Sign in required.', 401);
       const res = await fetchFn(`${baseUrl}/api/v1/admin/exports/${encodeURIComponent(dataset)}`, {

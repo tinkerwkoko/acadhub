@@ -28,5 +28,5 @@
 
 - **46 files** currently import from `react-router` across `apps/web` and `apps/admin`.
 - **Zero forced React/Vite upgrades:** `next@16.5.3` supports existing `react@19.1.0` cleanly.
-- **PWA / Offline:** `apps/web/public/manifest.webmanifest` and service worker remain served directly from `public/` so Dexie offline reading and installability continue working with zero public caching of `/api/*` or authenticated responses.
+- **PWA / Offline:** `apps/web/public/manifest.webmanifest` and service worker remain served directly from `public/` so Dexie offline reading and installability continue working with zero public caching of `/api/*` or authenticated responses. `apps/web/scripts/write-precache.mjs` lists the exported files in `out/sw.js` after each build, so the app shell opens offline.
 - **Dynamic URL safety:** Static export preserves `not_found_handling: "single-page-application"` in `wrangler.staging.jsonc` so deep links like `/app/courses/:slug`, `/app/pods/:podId`, and `/users/:userId` resolve cleanly without SSR CPU overhead.

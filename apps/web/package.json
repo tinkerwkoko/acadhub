@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 5173",
-    "build": "next build --webpack",
+    "prebuild": "npm --prefix ../../packages/shared run build",
+    "build": "next build --webpack && node scripts/write-precache.mjs",
     "preview": "npx serve out -l 4173",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit",
