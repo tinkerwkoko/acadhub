@@ -12,10 +12,11 @@ const Lines = ({ widths }: { widths: string[] }) => (
   </span>
 );
 
-const Head = ({ kind, title }: { kind: string; title: string }) => (
-  <span className="mb-[1em] block">
-    <span className="block text-[0.8em] font-bold text-wine">{kind}</span>
-    <span className="mt-[0.2em] block font-serif text-[1.25em] font-semibold leading-tight">{title}</span>
+/** Say what the paper is first, in the biggest words, then which course it belongs to. */
+const Head = ({ title, course }: { title: string; course: string }) => (
+  <span className="mb-[0.9em] block">
+    <span className="block font-serif text-[1.4em] font-bold leading-tight tracking-tight">{title}</span>
+    <span className="mt-[0.25em] block text-[0.9em] font-semibold text-wine">{course}</span>
   </span>
 );
 
@@ -31,7 +32,7 @@ const Tick = ({ on, children }: { on?: boolean; children: React.ReactNode }) => 
 const PAPERS: Record<PaperKind, React.ReactNode> = {
   courses: (
     <>
-      <Head kind="First semester" title="My courses" />
+      <Head title="Your courses" course="LASU CS, 300 level" />
       <Tick on>CSC 301</Tick>
       <Tick on>CSC 305</Tick>
       <Tick on>CSC 311</Tick>
@@ -40,7 +41,7 @@ const PAPERS: Record<PaperKind, React.ReactNode> = {
   ),
   past: (
     <>
-      <Head kind="Past question" title="CSC 301" />
+      <Head title="Past questions" course="CSC 301" />
       <span className="mb-[0.6em] block font-semibold">Answer question 1 and any other three.</span>
       <Lines widths={['100%', '92%', '64%']} />
       <span className="mt-[1.1em] block">
@@ -50,7 +51,7 @@ const PAPERS: Record<PaperKind, React.ReactNode> = {
   ),
   checklist: (
     <>
-      <Head kind="Topic checklist" title="Data structures" />
+      <Head title="Topic checklist" course="CSC 301" />
       <Tick on>Linked lists</Tick>
       <Tick on>Stacks, queues</Tick>
       <Tick on>Trees</Tick>
@@ -59,7 +60,7 @@ const PAPERS: Record<PaperKind, React.ReactNode> = {
   ),
   pod: (
     <>
-      <Head kind="Course Pod" title="Four in, one seat left" />
+      <Head title="Study groups of 5" course="All taking CSC 301" />
       <span className="flex">
         {['bg-wine', 'bg-wineMuted', 'bg-oatDeep', 'bg-oxblood', ''].map((color, i) => (
           <span key={i} className={`play-pop -mr-[0.4em] size-[2.6em] rounded-full border-[0.2em] ${color ? `border-white ${color}` : 'border-dashed border-wineMuted bg-white'}`} />
@@ -79,7 +80,8 @@ const PAPERS: Record<PaperKind, React.ReactNode> = {
   ),
   quiz: (
     <>
-      <Head kind="Practice quiz" title="Which sort stays O(n log n)?" />
+      <Head title="Practice quizzes" course="CSC 301" />
+      <span className="mb-[0.6em] block font-semibold">Always O(n log n)?</span>
       {['Quicksort', 'Merge sort', 'Bubble sort'].map((option) => (
         <span
           key={option}
@@ -104,17 +106,18 @@ export function Paper({ kind, className = '' }: { kind: PaperKind; className?: s
 
 const FAN: { kind: PaperKind; place: string; tilt: string }[] = [
   { kind: 'courses', place: 'relative hidden md:block', tilt: '-rotate-6 translate-y-10' },
-  { kind: 'past', place: 'relative', tilt: '-rotate-3 translate-y-4' },
-  { kind: 'checklist', place: 'relative z-10', tilt: 'rotate-1' },
-  { kind: 'quiz', place: 'relative hidden sm:block', tilt: 'rotate-3 translate-y-5' },
-  { kind: 'pod', place: 'relative hidden md:block', tilt: 'rotate-6 translate-y-11' }
+  { kind: 'past', place: 'relative', tilt: '-rotate-3 sm:translate-y-4' },
+  { kind: 'checklist', place: 'relative sm:z-10', tilt: 'rotate-2 sm:rotate-1' },
+  { kind: 'quiz', place: 'relative', tilt: 'rotate-1 sm:rotate-3 sm:translate-y-5' },
+  { kind: 'pod', place: 'relative sm:hidden md:block', tilt: '-rotate-2 translate-y-1 md:rotate-6 md:translate-y-11' }
 ];
 
-/** Papers tucked behind the edge of the next section. Point at one, or tap it, and it pops up and plays. */
+/** Papers tucked behind the edge of the next section. Point at one, or tap it, and it pops up and plays.
+ *  Between them they say what a student gets for one course. A phone stacks them two by two so all four titles show. */
 export function PaperFan() {
   const [up, setUp] = useState<number | null>(null);
   return (
-    <div aria-hidden="true" className="flex h-[240px] lg:h-[250px] items-start justify-center text-[14px] lg:text-[17px]">
+    <div aria-hidden="true" className="grid h-[300px] auto-rows-[126px] grid-cols-[repeat(2,auto)] items-start justify-center text-[12.5px] sm:flex sm:h-[240px] sm:text-[14px] lg:h-[250px] lg:text-[17px]">
       {FAN.map((p, i) => (
         <span
           key={p.kind}
