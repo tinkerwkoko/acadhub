@@ -61,7 +61,7 @@ export function HomePage() {
     <>
       <section className="relative isolate overflow-hidden bg-oat">
         <HeroScene />
-        <div className="hero-copy page relative focus-within:z-20 pt-24 sm:pt-12 lg:pt-14 pb-10 lg:pb-14 text-center">
+        <div className="hero-copy page relative focus-within:z-20 pt-24 sm:pt-12 lg:pt-14 pb-10 lg:pb-24 text-center">
           <h1 className="t-mega text-oxblood rise-in">
             Your exact courses, <br className="hidden sm:block" />
             minus the{' '}
