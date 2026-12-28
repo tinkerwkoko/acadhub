@@ -1,8 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getAdminPublicEnv } from './env';
 
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-const supabaseUrl = (env.VITE_SUPABASE_URL ?? '').trim();
-const supabaseAnonKey = (env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+const { supabaseUrl, supabaseAnonKey } = getAdminPublicEnv();
 
 export const isAdminSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 

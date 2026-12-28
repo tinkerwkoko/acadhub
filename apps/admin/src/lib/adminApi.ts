@@ -1,4 +1,5 @@
 import type { AdminPermission, AdminRoleKey } from '@acadhub/shared';
+import { getAdminPublicEnv } from './env';
 import { adminSupabase } from './supabase';
 
 export class AdminApiError extends Error {
@@ -874,10 +875,8 @@ export function createAdminApiClient(deps: {
   };
 }
 
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-
 export const adminApi = createAdminApiClient({
-  baseUrl: env.VITE_API_BASE_URL,
+  baseUrl: getAdminPublicEnv().apiBaseUrl,
   getAccessToken: async () => {
     if (!adminSupabase) return null;
     const { data } = await adminSupabase.auth.getSession();
