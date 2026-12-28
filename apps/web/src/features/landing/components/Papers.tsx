@@ -117,7 +117,7 @@ const FAN: { kind: PaperKind; place: string; tilt: string }[] = [
 export function PaperFan() {
   const [up, setUp] = useState<number | null>(null);
   return (
-    <div aria-hidden="true" className="grid h-[300px] auto-rows-[126px] grid-cols-[repeat(2,auto)] items-start justify-center text-[12.5px] sm:flex sm:h-[240px] sm:text-[14px] lg:h-[250px] lg:text-[17px]">
+    <div aria-hidden="true" className="grid min-h-[300px] flex-1 auto-rows-[126px] grid-cols-[repeat(2,auto)] items-start justify-center text-[12.5px] sm:flex sm:h-[clamp(240px,32svh,300px)] sm:min-h-0 sm:flex-none sm:text-[14px] lg:h-[clamp(250px,36svh,380px)] lg:text-[17px]">
       {FAN.map((p, i) => (
         <span
           key={p.kind}
@@ -128,7 +128,7 @@ export function PaperFan() {
           className={`paper-slot deal ${p.place}`}
           style={{ animationDelay: `${250 + Math.abs(i - 2) * 110}ms`, translate: up === null || up === i ? undefined : `${i < up ? -14 : 14}px 0` }}
         >
-          <Paper kind={p.kind} className={`paper-lift -mx-1.5 min-h-[21em] ${p.tilt}`} />
+          <Paper kind={p.kind} className={`paper-lift -mx-1.5 min-h-[32em] sm:min-h-[24em] ${p.tilt}`} />
         </span>
       ))}
     </div>
