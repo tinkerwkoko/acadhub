@@ -343,6 +343,9 @@ button:not(:disabled):active,
   .site .t-heading { font-size: clamp(1.5rem, 1.4rem + 0.4vw, 1.75rem); line-height: 1.25; letter-spacing: -0.02em; }
   .site .t-subheading { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: -0.012em; }
 
+  /* The hero fills the screen under the header. The next section overlaps it by --lift, so that is added back. */
+  .hero { --header: 69px; --lift: 48px; display: flex; flex-direction: column; min-height: calc(100svh - var(--header) + var(--lift)); }
+  @media (min-width: 1024px) { .hero { --header: 77px; } }
   /* Full-width website section. Only the first one after the hero, .slab-lift, has the rounded top. */
   .slab { padding-block: 88px; overflow-x: clip; }
   .slab-lift { position: relative; margin-top: -48px; border-radius: 40px 40px 0 0; }
@@ -491,7 +494,7 @@ button:not(:disabled):active,
 
 /* The hero desk scene, pressed into the background like a stamp in paper: the background's own colour a shade
    darker, with a light lower edge. Each half is anchored to the headline and runs off the outer edge. */
-.scene { --press: color-mix(in srgb, var(--color-oatDeep), var(--color-oxblood) 11%); position: absolute; inset: 0; overflow: hidden; animation: sceneIn 900ms 200ms both; }
+.scene { --press: color-mix(in srgb, var(--color-oatDeep), var(--color-oxblood) 11%); position: absolute; inset: 0; animation: sceneIn 900ms 200ms both; }
 @keyframes sceneIn { from { opacity: 0; } }
 .scene svg { position: absolute; top: 0; overflow: visible; width: 312px; height: auto; fill: var(--color-oatDeep); stroke: var(--press); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .scene-left { right: 50%; }
@@ -523,7 +526,8 @@ button:not(:disabled):active,
   .scene-left { right: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
   .scene-right { left: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
 }
-@media (min-width: 1024px) { .scene svg { width: 520px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
+@media (min-width: 640px) { .scene svg { top: 50%; margin-top: -160px; } }
+@media (min-width: 1024px) { .scene svg { margin-top: -238px; width: 520px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
 
 /* The quiz: words and answer sheet on the left, cards on the right. On a phone the sheet comes last. */
 .quiz { display: grid; gap: 48px; }
