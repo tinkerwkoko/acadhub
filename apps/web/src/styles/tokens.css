@@ -520,8 +520,8 @@ button:not(:disabled):active,
   .scene svg { top: -16px; }
 }
 @media (min-width: 640px) {
-  .scene-left { right: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
-  .scene-right { left: calc(50% + 4.95 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
+  .scene-left { right: calc(50% + 5.45 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
+  .scene-right { left: calc(50% + 5.45 * clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem)); }
 }
 @media (min-width: 1024px) { .scene svg { width: 520px; filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.75)); } }
 
