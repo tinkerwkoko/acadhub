@@ -63,15 +63,15 @@ export function HomePage() {
         <HeroScene />
         <div className="hero-copy page relative focus-within:z-20 pt-24 sm:pt-12 lg:pt-14 pb-10 lg:pb-14 text-center">
           <h1 className="t-mega text-oxblood rise-in">
-            Study for every course, <br className="hidden sm:block" />
+            Your exact courses, <br className="hidden sm:block" />
             minus the{' '}
             <Struck>wahala</Struck>
             .
           </h1>
           <p className="mx-auto mt-5 !max-w-[720px] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
-            <strong className="font-semibold text-ink">AcadHub is a study app for Nigerian university students.</strong>{' '}
+            <strong className="font-semibold text-ink">Past questions, notes and quizzes for your school, department and level.</strong>{' '}
             <br className="hidden md:block" />
-            Get past questions, notes, quizzes and study partners for each of your courses.
+            Plus up to four coursemates taking the same course, to read them with.
           </p>
           <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
             <CourseFinder />

@@ -32,7 +32,7 @@ const Tick = ({ on, children }: { on?: boolean; children: React.ReactNode }) => 
 const PAPERS: Record<PaperKind, React.ReactNode> = {
   courses: (
     <>
-      <Head title="Your courses" course="First semester" />
+      <Head title="Your courses" course="LASU CS, 300 level" />
       <Tick on>CSC 301</Tick>
       <Tick on>CSC 305</Tick>
       <Tick on>CSC 311</Tick>
@@ -60,7 +60,7 @@ const PAPERS: Record<PaperKind, React.ReactNode> = {
   ),
   pod: (
     <>
-      <Head title="Study groups of 5" course="CSC 301, one seat left" />
+      <Head title="Study groups of 5" course="All taking CSC 301" />
       <span className="flex">
         {['bg-wine', 'bg-wineMuted', 'bg-oatDeep', 'bg-oxblood', ''].map((color, i) => (
           <span key={i} className={`play-pop -mr-[0.4em] size-[2.6em] rounded-full border-[0.2em] ${color ? `border-white ${color}` : 'border-dashed border-wineMuted bg-white'}`} />
