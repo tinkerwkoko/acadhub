@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, Check, Plus } from 'lucide-react';
-import { AuthFrame } from '../auth/AuthFrame';
 import { Segments } from '../landing/components/Segments';
 import { useSession } from '../../context/SessionContext';
 import { resolvePostOnboardingDestination } from '../../lib/navigationGuards';
@@ -33,7 +32,6 @@ import {
   type OnboardingDirtySections,
   type OnboardingSelectionState
 } from './onboardingController';
-import { SetupCard } from './SetupCard';
 
 const LEVEL_OPTIONS: AcademicLevel[] = ['100L', '200L', '300L', '400L', '500L'];
 const SEMESTER_OPTIONS: Array<{ value: AcademicSemester; label: string }> = [
@@ -437,11 +435,6 @@ export function OnboardingPage() {
     return orderedOfferings.filter((o) => o.semester === courseSemesterFilter);
   }, [orderedOfferings, courseSemesterFilter]);
 
-  const pickedOfferings = useMemo(
-    () => orderedOfferings.filter((o) => selection.selectedOfferingIds.includes(o.id)),
-    [orderedOfferings, selection.selectedOfferingIds]
-  );
-
   const selectedProgramme = useMemo(
     () => programmes.find((p) => p.id === selection.programmeId) ?? null,
     [programmes, selection.programmeId]
@@ -538,16 +531,7 @@ export function OnboardingPage() {
   })).filter((group) => group.items.length > 0);
 
   return (
-    <AuthFrame
-      wide
-      aside={
-        <SetupCard
-          name={profile.fullName}
-          track={selectedProgramme ? `${selection.academicLevel} ${selectedProgramme.name}, ${programmeLabel.toLowerCase()}` : null}
-          courses={pickedOfferings}
-        />
-      }
-    >
+    <div className="mx-auto w-full max-w-[680px] flex-1 px-4 pb-10 pt-4 sm:px-6">
       <ol aria-label="Set-up steps" className="grid grid-cols-3 gap-2 sm:gap-3">
         {STEP_NAMES.map((name, i) => (
           <li key={name} aria-current={i + 1 === shownStep ? 'step' : undefined}>
@@ -1007,7 +991,7 @@ export function OnboardingPage() {
         ) : null}
 
         {finishing ? (
-          <div role="status" aria-live="polite" className="py-8">
+          <div role="status" aria-live="polite" className="grid justify-items-center py-16 text-center">
             {saved ? (
               <span className="grid size-16 place-items-center rounded-full bg-wineSoft text-wine">
                 <Check size={30} strokeWidth={2.5} aria-hidden="true" />
@@ -1024,6 +1008,6 @@ export function OnboardingPage() {
           </div>
         ) : null}
       </div>
-    </AuthFrame>
+    </div>
   );
 }
