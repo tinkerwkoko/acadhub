@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 5174",
+    "prebuild": "npm --prefix ../../packages/shared run build",
     "build": "next build --webpack",
     "preview": "npx serve out -l 4174",
     "typecheck": "tsc --noEmit",

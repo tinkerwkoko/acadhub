@@ -1,16 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, SITE_URL } from '../lib/publicPages';
 import '../styles/tokens.css';
-
-const SITE_URL = 'https://acadhub.study';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: {
-    default: 'acadhub — Study Platform for University Students',
-    template: '%s | acadhub'
-  },
-  description:
-    'acadhub helps university students organise courses, read past papers and handouts offline, practise syllabus-grounded quizzes, join five-person Course Pods, and match with study partners.',
+  title: DEFAULT_TITLE,
+  description: DEFAULT_DESCRIPTION,
   applicationName: 'acadhub',
   keywords: [
     'acadhub',
@@ -26,33 +21,6 @@ export const metadata: Metadata = {
   authors: [{ name: 'acadhub' }],
   creator: 'acadhub',
   publisher: 'acadhub',
-  alternates: {
-    canonical: '/'
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_NG',
-    url: SITE_URL,
-    siteName: 'acadhub',
-    title: 'acadhub — Study Platform for University Students',
-    description:
-      'Organised past papers, syllabus quizzes, five-person Course Pods, and study timers built for university students. Works offline.',
-    images: [
-      {
-        url: '/icon-512.png',
-        width: 512,
-        height: 512,
-        alt: 'acadhub study platform logo'
-      }
-    ]
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'acadhub — Study Platform for University Students',
-    description:
-      'Organised past papers, syllabus quizzes, five-person Course Pods, and study timers built for university students.',
-    images: ['/icon-512.png']
-  },
   robots: {
     index: true,
     follow: true,
