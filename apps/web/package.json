@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "dev": "next dev -p 5173",
+    "build": "next build --webpack",
+    "preview": "npx serve out -l 4173",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run --passWithNoTests",
@@ -22,6 +22,7 @@
     "@tanstack/react-query": "^5.71.5",
     "dexie": "^4.0.11",
     "lucide-react": "^0.487.0",
+    "next": "^16.5.3",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261208.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/vite": "^4.1.3",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

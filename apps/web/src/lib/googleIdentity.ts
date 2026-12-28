@@ -46,8 +46,10 @@ declare global {
 
 export const GOOGLE_GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
+import { getWebPublicEnv } from './env';
+
 export function getGoogleClientId(): string {
-  return ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
+  return getWebPublicEnv().googleClientId;
 }
 
 export interface GoogleOAuthRequestConfig {

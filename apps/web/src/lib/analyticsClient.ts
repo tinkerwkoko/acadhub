@@ -5,6 +5,7 @@ import {
   type AnalyticsFeatureArea,
   type OperationalTelemetryKind
 } from '@acadhub/shared';
+import { getWebPublicEnv } from './env';
 import { supabase } from './supabase';
 
 const ANON_ID_KEY = 'acadhub_anon_id_v1';
@@ -21,12 +22,7 @@ interface QueuedEvent {
   timestamp: string;
 }
 
-const envApiBaseUrl = (
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_API_BASE_URL ?? ''
-)
-  .trim()
-  .replace(/\/+$/, '');
+const envApiBaseUrl = getWebPublicEnv().apiBaseUrl;
 
 let consentEnabled = true;
 const queue: QueuedEvent[] = [];
