@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Flag, X } from 'lucide-react';
+import { getWebPublicEnv } from '../lib/env';
 import { supabase } from '../lib/supabase';
 import { trackAnalyticsEvent } from '../lib/analyticsClient';
 
@@ -20,12 +21,7 @@ interface ReportContentModalProps {
   targetLabel?: string;
 }
 
-const apiBaseUrl = (
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-    ?.VITE_API_BASE_URL ?? ''
-)
-  .trim()
-  .replace(/\/+$/, '');
+const apiBaseUrl = getWebPublicEnv().apiBaseUrl;
 
 export function ReportContentModal({
   open,

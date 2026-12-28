@@ -1,0 +1,29 @@
+# acadhub
+
+> acadhub is a course-organised study platform for university students bringing together past papers, lecture handouts, syllabus-grounded practice quizzes, five-person Course Pods, 1-to-1 study partner matching, and study timers in one offline-capable web app.
+
+## Core Capabilities
+
+- **Course Bank & Offline Reading:** Browse published past questions, handouts, and lecture notes by course code, with offline reading support in the installable Progressive Web App (PWA).
+- **Practice Quizzes & Personal Notes:** Syllabus-grounded quizzes with instant review and private topic-linked notes.
+- **Course Pods:** Focused, small study groups (up to five students) scoped to an enrolled course for sharing notes, links, files, and quiet check-ins.
+- **1-to-1 Study Partner Matching:** Privacy-conscious partner matching respecting academic cohorts (full-time and part-time remain separated).
+- **Study Timer & Scheduled Blocks:** Track focused study sessions against enrolled courses with overlap protection and analytics.
+
+## Public Pages
+
+- Home: https://acadhub.study/
+- Courses & Quizzes: https://acadhub.study/courses
+- Course Pods & Matching: https://acadhub.study/pods-matching
+- How It Works: https://acadhub.study/how-it-works
+- Pricing: https://acadhub.study/pricing
+- About: https://acadhub.study/about
+- FAQ & Contact: https://acadhub.study/faq
+- Privacy Policy: https://acadhub.study/privacy
+- Terms of Service: https://acadhub.study/terms
+
+## Privacy & Access Model
+
+- Private notes, pod messages, and partner direct messages are strictly isolated and never indexed.
+- Original PDF downloads are restricted to material uploaders/owners.
+- Authenticated routes (`/app/*`, `/auth/*`, `/onboarding`) and APIs (`/api/*`) are disallowed for crawlers.

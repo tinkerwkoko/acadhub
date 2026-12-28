@@ -1,3 +1,4 @@
+import { getWebPublicEnv } from './env';
 import { supabase } from './supabase';
 
 export type AcademicLevel = '100L' | '200L' | '300L' | '400L' | '500L';
@@ -3045,8 +3046,7 @@ async function getSupabaseSessionAccessToken(): Promise<string | null> {
   }
 }
 
-const envApiBaseUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  ?.VITE_API_BASE_URL;
+const envApiBaseUrl = getWebPublicEnv().apiBaseUrl;
 
 export const apiClient = createApiClient({
   baseUrl: envApiBaseUrl,
