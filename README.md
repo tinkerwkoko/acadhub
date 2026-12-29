@@ -21,7 +21,7 @@ acadhub/
 │           ├── utils.ts          # Password strength, private Study Tier, Exam Timetable priority
 │           └── utils.test.ts     # Vitest unit tests
 ├── apps/
-│   └── web/                      # @acadhub/web: React 19 + Vite 6 + Tailwind v4 PWA + CF Worker
+│   └── web/                      # @acadhub/web: Next.js 16 + React 19 + Tailwind v4 PWA + CF Worker
 │       ├── wrangler.jsonc        # Cloudflare Workers Static Assets + native R2 binding + observability
 │       ├── worker/index.ts       # Edge /api/health & HMAC-verified /api/media/* R2 streaming
 │       ├── public/               # Favicon, security _headers, editorial illustrations

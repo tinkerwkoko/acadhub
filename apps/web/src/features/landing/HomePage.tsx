@@ -59,20 +59,24 @@ export function HomePage() {
 
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-oat">
-        <HeroScene />
-        <div className="hero-copy page relative focus-within:z-20 pt-28 sm:pt-14 lg:pt-16 pb-14 lg:pb-20 text-center">
-          <h1 className="t-mega text-oxblood rise-in">
-            Your whole semester, <br className="hidden sm:block" />
-            minus the{' '}
-            <Struck>wahala</Struck>
-            .
-          </h1>
-          <p className="mx-auto mt-5 max-w-[44ch] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
-            Past questions, quizzes and coursemates who actually show up, all sorted by your course code.
-          </p>
-          <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
-            <CourseFinder />
+      <section className="hero relative isolate overflow-hidden bg-oat">
+        <div className="relative focus-within:z-20 sm:grid sm:flex-1 sm:content-center">
+          <HeroScene />
+          <div className="hero-copy page relative pt-24 sm:pt-10 pb-10 sm:pb-14 text-center">
+            <h1 className="t-mega text-oxblood rise-in">
+              Your exact courses, <br className="hidden sm:block" />
+              minus the{' '}
+              <Struck>wahala</Struck>
+              .
+            </h1>
+            <p className="mx-auto mt-5 !max-w-[720px] t-lead text-balance rise-in" style={{ animationDelay: '80ms' }}>
+              <strong className="font-semibold text-ink">Past questions, notes and quizzes for your school, department and level.</strong>{' '}
+              <br className="hidden md:block" />
+              Plus up to four coursemates taking the same course, to read them with.
+            </p>
+            <div className="relative focus-within:z-20 mx-auto mt-8 max-w-[520px] rise-in" style={{ animationDelay: '160ms' }}>
+              <CourseFinder />
+            </div>
           </div>
         </div>
         <PaperFan />

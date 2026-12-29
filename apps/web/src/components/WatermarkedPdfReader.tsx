@@ -12,7 +12,7 @@ import {
   ZoomOut
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+const pdfWorkerUrl = '/pdf.worker.min.mjs';
 import {
   computeReadingPercent,
   loadMaterialReadingState,

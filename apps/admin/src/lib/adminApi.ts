@@ -1,4 +1,5 @@
 import type { AdminPermission, AdminRoleKey } from '@acadhub/shared';
+import { getAdminPublicEnv } from './env';
 import { adminSupabase } from './supabase';
 
 export class AdminApiError extends Error {
@@ -243,7 +244,7 @@ export function createAdminApiClient(deps: {
     }
   ): Promise<T> {
     if (!baseUrl) {
-      throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+      throw new AdminApiError('NEXT_PUBLIC_API_BASE_URL is not configured.', 0);
     }
     const token = await deps.getAccessToken();
     if (!token) {
@@ -854,7 +855,7 @@ export function createAdminApiClient(deps: {
     },
 
     async downloadCsvExport(dataset: string): Promise<void> {
-      if (!baseUrl) throw new AdminApiError('VITE_API_BASE_URL is not configured.', 0);
+      if (!baseUrl) throw new AdminApiError('NEXT_PUBLIC_API_BASE_URL is not configured.', 0);
       const token = await deps.getAccessToken();
       if (!token) throw new AdminApiError('Sign in required.', 401);
       const res = await fetchFn(`${baseUrl}/api/v1/admin/exports/${encodeURIComponent(dataset)}`, {
@@ -874,10 +875,8 @@ export function createAdminApiClient(deps: {
   };
 }
 
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-
 export const adminApi = createAdminApiClient({
-  baseUrl: env.VITE_API_BASE_URL,
+  baseUrl: getAdminPublicEnv().apiBaseUrl,
   getAccessToken: async () => {
     if (!adminSupabase) return null;
     const { data } = await adminSupabase.auth.getSession();

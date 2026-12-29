@@ -1,12 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
+import { getWebPublicEnv } from './env';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const { supabaseUrl, supabaseAnonKey } = getWebPublicEnv();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+  ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
         flowType: 'pkce',
         persistSession: true,
