@@ -57,6 +57,12 @@ const STRUCTURED_DATA = {
       name: 'acadhub',
       url: SITE_URL,
       logo: `${SITE_URL}/icon-512.png`,
+      founder: {
+        '@type': 'Person',
+        '@id': 'https://kosiso.site/#person',
+        name: 'Kosiso Amamchukwu',
+        url: 'https://kosiso.site/'
+      },
       description:
         'A quiet, course-organised academic workspace for university students featuring offline reading, practice quizzes, Course Pods, and study partner matching.'
     },

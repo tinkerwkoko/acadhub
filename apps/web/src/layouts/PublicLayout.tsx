@@ -191,6 +191,12 @@ export function PublicLayout() {
               <BrandLink size="sm" />
               <p className="mt-3 text-sm text-slateWarm">Built for university students.</p>
               <p className="mt-1 text-sm text-slateWarm">&copy; {new Date().getFullYear()} AcadHub</p>
+              <p className="mt-1 text-sm text-slateWarm">
+                Made by{' '}
+                <a href="https://kosiso.site" className="underline underline-offset-4 hover:text-ink transition-colors">
+                  Kosiso Amamchukwu
+                </a>
+              </p>
             </div>
             <nav aria-label="Footer" className="grid grid-cols-2 sm:flex gap-x-8 sm:gap-x-14 gap-y-6">
               {FOOTER_SECTIONS.map((section) => (
